@@ -1,6 +1,6 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/do-228-100.json (Dornier Do 228-100 (Carenado)). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
-  "source": "StormATC Dornier Do 228-100 (Carenado) checklist set",
+  "source": "flightchecklist.app/msfs/do-228-100",
   "match": [
     "100",
     "228",
@@ -10,10 +10,866 @@
   ],
   "checklists": {
     "preflight": {
-      "title": {
-        "en": "preflight"
-      },
+      "title": "preflight",
       "items": [
+        {
+          "challenge": "Weather Briefing (METAR / TAF)",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "The Do 228 is unpressurised. Maximum operating altitude is 15,000 ft, or 25,000 ft only if the maximum allowable airspeed indicator (SCN D08) is fitted, so weather is flown through rather than over. The Do 228 is unpressurised. Maximum operating altitude is 15,000 ft, or 25,000 ft only if the maximum allowable airspeed indicator (SCN D08) is fitted, so weather is flown through rather than over. The Do 228 is unpressurised. Maximum operating altitude is 15,000 ft, or 25,000 ft only if the maximum allowable airspeed indicator (SCN D08) is fitted, so weather is flown through rather than over. The Do 228 is unpressurised. Maximum operating altitude is 15,000 ft, or 25,000 ft only if the maximum allowable airspeed indicator (SCN D08) is fitted, so weather is flown through rather than over. The Do 228 is unpressurised. Maximum operating altitude is 15,000 ft, or 25,000 ft only if the maximum allowable airspeed indicator (SCN D08) is fitted, so weather is flown through rather than over. The Do 228 is unpressurised. Maximum operating altitude is 15,000 ft, or 25,000 ft only if the maximum allowable airspeed indicator (SCN D08) is fitted, so weather is flown through rather than over. The Do 228 is unpressurised. Maximum operating altitude is 15,000 ft, or 25,000 ft only if the maximum allowable airspeed indicator (SCN D08) is fitted, so weather is flown through rather than over. The Do 228 is unpressurised. Maximum operating altitude is 15,000 ft, or 25,000 ft only if the maximum allowable airspeed indicator (SCN D08) is fitted, so weather is flown through rather than over. The Do 228 is unpressurised. Maximum operating altitude is 15,000 ft, or 25,000 ft only if the maximum allowable airspeed indicator (SCN D08) is fitted, so weather is flown through rather than over. Check current conditions and forecast.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Check for runway closures and airspace restrictions."
+        },
+        {
+          "challenge": "Fuel Required",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "2,386 litres (4,156 lb) consumable of 2,441 litres (4,251 lb) total. 2,386 litres (4,156 lb) consumable of 2,441 litres (4,251 lb) total. 2,386 litres (4,156 lb) consumable of 2,441 litres (4,251 lb) total. 2,386 litres (4,156 lb) consumable of 2,441 litres (4,251 lb) total. 2,386 litres (4,156 lb) consumable of 2,441 litres (4,251 lb) total. 2,386 litres (4,156 lb) consumable of 2,441 litres (4,251 lb) total. 2,386 litres (4,156 lb) consumable of 2,441 litres (4,251 lb) total. 2,386 litres (4,156 lb) consumable of 2,441 litres (4,251 lb) total. 2,386 litres (4,156 lb) consumable of 2,441 litres (4,251 lb) total. Calculate fuel required for trip plus reserve.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: MTOW and max landing weight are both 5,700 kg (12,566 lb). Max ramp weight 5,730 kg, max zero fuel weight 5,540 kg (12,214 lb). Forward baggage limit 90 kg, rear baggage limit 150 kg. CAUTION: MTOW and max landing weight are both 5,700 kg (12,566 lb). Max ramp weight 5,730 kg, max zero fuel weight 5,540 kg (12,214 lb). Forward baggage limit 90 kg, rear baggage limit 150 kg. CAUTION: MTOW and max landing weight are both 5,700 kg (12,566 lb). Max ramp weight 5,730 kg, max zero fuel weight 5,540 kg (12,214 lb). Forward baggage limit 90 kg, rear baggage limit 150 kg. CAUTION: MTOW and max landing weight are both 5,700 kg (12,566 lb). Max ramp weight 5,730 kg, max zero fuel weight 5,540 kg (12,214 lb). Forward baggage limit 90 kg, rear baggage limit 150 kg. CAUTION: MTOW and max landing weight are both 5,700 kg (12,566 lb). Max ramp weight 5,730 kg, max zero fuel weight 5,540 kg (12,214 lb). Forward baggage limit 90 kg, rear baggage limit 150 kg. CAUTION: MTOW and max landing weight are both 5,700 kg (12,566 lb). Max ramp weight 5,730 kg, max zero fuel weight 5,540 kg (12,214 lb). Forward baggage limit 90 kg, rear baggage limit 150 kg. CAUTION: MTOW and max landing weight are both 5,700 kg (12,566 lb). Max ramp weight 5,730 kg, max zero fuel weight 5,540 kg (12,214 lb). Forward baggage limit 90 kg, rear baggage limit 150 kg. CAUTION: MTOW and max landing weight are both 5,700 kg (12,566 lb). Max ramp weight 5,730 kg, max zero fuel weight 5,540 kg (12,214 lb). Forward baggage limit 90 kg, rear baggage limit 150 kg. CAUTION: MTOW and max landing weight are both 5,700 kg (12,566 lb). Max ramp weight 5,730 kg, max zero fuel weight 5,540 kg (12,214 lb). Forward baggage limit 90 kg, rear baggage limit 150 kg. Verify within limits.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff and Landing Distances",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "The weight-altitude-temperature limit sets the maximum takeoff weight for the conditions, and is what guarantees climb performance after an engine failure at or above V1.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Charts and Flight Plan",
+          "response": "prepared",
+          "accept": [
+            "check"
+          ],
+          "note": "The Do 228 is a STOL commuter. Confirm runway length, surface and obstacles.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passenger Briefing",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Plan",
+          "response": "filed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airplane Records and Documents",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MASTER and BATT Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "unlocked, locks secured",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PARKBRAKE Handle",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fire Extinguishers",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ELT 10 Connections",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "If installed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ELT ON-OFF-ARM Switch",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "All Surfaces",
+          "response": "no cracks, distortion or loose fasteners",
+          "accept": [
+            "check"
+          ],
+          "note": "The walkaround follows a fixed path around the aircraft. Four things are checked everywhere: damage, leaks, security of doors and caps, and removal of ground safety guards and covers.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel, Oil and Hydraulic Fluids",
+          "response": "no leaks",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Access Doors, Panels and Filler Caps",
+          "response": "secure",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ground Safety Guards and Covers",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hydraulic Check Light Button",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "note": "If installed. Left landing gear area.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hydraulic Reservoir",
+          "response": "check quantity",
+          "accept": [
+            "check"
+          ],
+          "note": "Between the upper and lower markings.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Main Landing Gear Door",
+          "response": "secure",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Strut Extension",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Uplock",
+          "response": "check open",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "check for leakage",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "execution": "manual",
+          "note": "TEST and SET."
+        },
+        {
+          "challenge": "Tire",
+          "response": "check wear and flat spots",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "CHECK inflation and condition."
+        },
+        {
+          "challenge": "Landing / Taxi Lights",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps and Aileron",
+          "response": "condition, gust lock removed",
+          "accept": [
+            "check"
+          ],
+          "note": "Left wing area.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Static Dischargers",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wing and Position Light",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lift Transducer",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "note": "Drives the stall warning. Damage here is not obvious from the cockpit.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lower Wing Area",
+          "response": "no fuel leaks",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Drain Valves",
+          "response": "drain, then closed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Vent Line",
+          "response": "open",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Leading Edge and De-Icing Boots",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Tank Filler Cap",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fire Extinguisher Pressure and Blow Out Plug",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "If installed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Surface Inspection Light",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "note": "If installed. Left engine area.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exhaust Pipe",
+          "response": "cover removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oil Quantity",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Total oil tank capacity is 5.9 litres (6.25 US qt). FULL on the dipstick is 5.8 litres; the ADD OIL mark is at 4.7 litres (5 US qt). Do not add oil until the sump has been purged by rotating the propeller. Total oil tank capacity is 5.9 litres (6.25 US qt). FULL on the dipstick is 5.8 litres; the ADD OIL mark is at 4.7 litres (5 US qt). Do not add oil until the sump has been purged by rotating the propeller. Total oil tank capacity is 5.9 litres (6.25 US qt). FULL on the dipstick is 5.8 litres; the ADD OIL mark is at 4.7 litres (5 US qt). Do not add oil until the sump has been purged by rotating the propeller. Total oil tank capacity is 5.9 litres (6.25 US qt). FULL on the dipstick is 5.8 litres; the ADD OIL mark is at 4.7 litres (5 US qt). Do not add oil until the sump has been purged by rotating the propeller. Total oil tank capacity is 5.9 litres (6.25 US qt). FULL on the dipstick is 5.8 litres; the ADD OIL mark is at 4.7 litres (5 US qt). Do not add oil until the sump has been purged by rotating the propeller. Total oil tank capacity is 5.9 litres (6.25 US qt). FULL on the dipstick is 5.8 litres; the ADD OIL mark is at 4.7 litres (5 US qt). Do not add oil until the sump has been purged by rotating the propeller. Total oil tank capacity is 5.9 litres (6.25 US qt). FULL on the dipstick is 5.8 litres; the ADD OIL mark is at 4.7 litres (5 US qt). Do not add oil until the sump has been purged by rotating the propeller. Total oil tank capacity is 5.9 litres (6.25 US qt). FULL on the dipstick is 5.8 litres; the ADD OIL mark is at 4.7 litres (5 US qt). Do not add oil until the sump has been purged by rotating the propeller. Total oil tank capacity is 5.9 litres (6.25 US qt). FULL on the dipstick is 5.8 litres; the ADD OIL mark is at 4.7 litres (5 US qt). Do not add oil until the sump has been purged by rotating the propeller. CHECK VISUALLY.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cowling",
+          "response": "locked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Air Intakes",
+          "response": "covers removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Compressor Blades",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller",
+          "response": "free rotation, blade condition",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Rotate the propeller in the normal direction only, clockwise as viewed standing in front of it. Turning it backwards shortens starter-generator brush life and can damage engine bearing seals and accessories that are sensitive to reverse rotation.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller Blade Heater Mats",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "note": "If installed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Antennas",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Static Ports (LH)",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Windshields",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wipers",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "wiper_pos",
+            "op": "min",
+            "value": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Nose Baggage Compartment",
+          "response": "baggage secured, door closed and locked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hydraulic Reservoir Fluid Level",
+          "response": "visible",
+          "accept": [
+            "check"
+          ],
+          "note": "Check with a flashlight through the nose baggage compartment. Basic Hydraulic System only.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot Covers",
+          "response": "removed",
+          "accept": [
+            "check",
+            "complete",
+            "on",
+            "off"
+          ],
+          "execution": "manual",
+          "note": "Remove - check for pitot blockage."
+        },
+        {
+          "challenge": "External Power Receptacle",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Anticollision Light (lower)",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose Wheel Tires",
+          "response": "condition, slip marks, inflation",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NWS",
+          "response": "engaged, pin installed",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Failure to install the pin renders the nose wheel steering inoperative with no warning in the cockpit.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Electrical Connections",
+          "response": "connected",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: If the electrical coupling is not connected, the landing gear cannot be retracted.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose Gear Uplock",
+          "response": "check open",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose Gear Strut Extension",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot Drain Valve (LH)",
+          "response": "drain and close",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Static Drain Valve (LH)",
+          "response": "drain and close",
+          "accept": [
+            "check"
+          ],
+          "note": "If the autopilot is installed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot Drain Valve (RH)",
+          "response": "drain and close",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency Landing Gear Extension Pressure Gage",
+          "response": "indicating in the green",
+          "accept": [
+            "green"
+          ],
+          "note": "Hydraulic System MOD1 only.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Static Ports (RH)",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Engine Area",
+          "response": "check as left",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Wing Area",
+          "response": "check as left",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Landing Gear Area",
+          "response": "check as left",
+          "accept": [
+            "check"
+          ],
+          "note": "Gear door, strut extension, uplock, brakes, tire and lights. The hydraulic reservoir and check light are on the left side only.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parkbrake Accumulator Gage",
+          "response": "check pressure (80 to 250 bar)",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "note": "CAUTION: The chocks may only be removed if accumulator pressure is above 80 bar, since the parking brake is what holds the aircraft after that.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Stabilizer (RH) and De-Icing Boots",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevator",
+          "response": "gust lock removed, free movement",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rudder and Trim Tab",
+          "response": "gust lock removed, condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rudder Segment",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Position Light",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Stabilizer (LH) and De-Icing Boots",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Stabilizer Trim",
+          "response": "0",
+          "accept": [
+            "value"
+          ],
+          "note": "If the stabilizer trim is not at 0, crosscheck it against the trim indication in the cockpit.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Anticollision Light (upper)",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rear Baggage Compartment",
+          "response": "baggage secured, door closed and locked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Baggage Door Indicator",
+          "response": "green",
+          "accept": [
+            "green"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PAX / CARGO Door Hinge Lever",
+          "response": "fully in passenger or cargo position",
+          "accept": [
+            "check"
+          ],
+          "note": "Depending on the door configuration fitted.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Chocks",
+          "response": "remove",
+          "accept": [
+            "check"
+          ],
+          "note": "Only if no ground crew is available, and only with parkbrake accumulator pressure above 80 bar.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "PAX Door Indicators",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PAX / Cargo / Baggage Doors",
+          "response": "secured",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency Equipment",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seats and Rudder Pedals",
+          "response": "adjusted",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Control Locks",
+          "response": "secured",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "All Circuit Breakers (both panels)",
+          "response": "in",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Overhead Switch Panels",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Instruments",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG GEAR Lever",
+          "response": "dn and locked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Counter",
+          "response": "zero",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Slaving Unit",
+          "response": "slave in",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pneumatic Panel",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PARKBRAKE",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "on",
+            "off",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Avionics",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "HYDRAULIC",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NWS",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "execution": "manual",
+          "note": "CAUTION: Failure to install the pin renders the nose wheel steering inoperative with no warning in the cockpit."
+        },
+        {
+          "challenge": "SYNCHROPHASER",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLAPS",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "POWER / ENG SPEED Levers",
+          "response": "free movement, groundstart (green line) / low",
+          "accept": [
+            "green"
+          ],
+          "note": "POWER levers to the GROUNDSTART green line, ENG SPEED levers to LOW. LOW sets roughly 68 to 72 percent RPM and is the position used for start and ground taxi.",
+          "execution": "manual"
+        },
         {
           "challenge": "Weather Briefing (METAR / TAF)",
           "response": "check",
@@ -98,14 +954,6 @@
           ]
         },
         {
-          "challenge": "Fuel Quantity",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "CHECK VISUALLY."
-        },
-        {
           "challenge": "Control Surfaces",
           "response": "check",
           "accept": [
@@ -170,18 +1018,14 @@
         {
           "challenge": "Brakes",
           "response": "set",
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          },
           "accept": [
             "set",
             "on",
             "off",
             "check"
           ],
-          "note": "TEST and SET."
+          "note": "TEST and SET.",
+          "execution": "manual"
         },
         {
           "challenge": "Circuit Breakers",
@@ -213,6 +1057,911 @@
             "off",
             "check"
           ]
+        }
+      ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "BATT",
+          "response": "on / ext",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "MASTER",
+          "response": "on, check 24 v min / 28 v",
+          "accept": [
+            "on",
+            "check",
+            "value"
+          ],
+          "note": "24 V minimum on the battery, 28 V on external power.",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "LDG GEAR Lights / TEST",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "STALL Warning",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FIRE Warning",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Quantity",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Maximum permitted difference between tanks is 700 lbs. CAUTION: Maximum permitted difference between tanks is 700 lbs. CAUTION: Maximum permitted difference between tanks is 700 lbs. CAUTION: Maximum permitted difference between tanks is 700 lbs. CAUTION: Maximum permitted difference between tanks is 700 lbs. CAUTION: Maximum permitted difference between tanks is 700 lbs. CAUTION: Maximum permitted difference between tanks is 700 lbs. CHECK VISUALLY.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "LAMP TEST Button",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propellers",
+          "response": "in start locks",
+          "accept": [
+            "check"
+          ],
+          "note": "The start locks hold the blades at a low, negative angle (about minus 8 degrees) so the starter is not fighting propeller drag.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ANTICOLL",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Signs",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FIRE COCK",
+          "response": "open",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Boost PUMPS No. 2",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "Boost Pump No. 1",
+          "response": "on, fuel press light out",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "START Selector",
+          "response": "ground",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Starter",
+          "response": "start, hold moment",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ENRICH",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "POWER Lever",
+          "response": "gi",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oil Pressure",
+          "response": "in the green",
+          "accept": [
+            "green"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GEN (before second engine start)",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Only if the first engine was started on the battery, and only once the load is below 200 A.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "GEN (running engine)",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Applies only when starting the second engine on battery power. Turn it back on after the start.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Second Engine",
+          "response": "perform normal engine start",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GEN (running engine)",
+          "response": "on at 25 percent rpm or above",
+          "accept": [
+            "on",
+            "value",
+            "off"
+          ],
+          "execution": "manual",
+          "note": "Applies only when starting the second engine on battery power. Turn it back on after the start."
+        },
+        {
+          "challenge": "BATT, GEN, INV",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "GPU",
+          "response": "disconnect",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Voltage and Ammeter",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "HYDRAULIC",
+          "response": "norm, press 210 bar",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller Start Locks",
+          "response": "release",
+          "accept": [
+            "check"
+          ],
+          "note": "Momentarily advancing the power levers releases the locks and lets the blades govern normally.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Feeder Tanks",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pneumatic Panel",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Avionics",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NWS",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps, Trims and Flight Controls",
+          "response": "check and set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "taxi": {
+      "title": "taxi",
+      "items": [
+        {
+          "challenge": "Brakes",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight and Engine Instruments",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "All Light Switches",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ice and Rain Protection",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Boost PUMPS",
+          "response": "recheck",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "START Selector",
+          "response": "air",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Moving the selector to AIR arms the in-flight relight capability. It is easy to miss and is not caught by any other check.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG LIMIT / BLEED AIR",
+          "response": "recheck on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "recheck for t/o",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trims",
+          "response": "recheck for t/o",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "check free movement",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Doors and Windows",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Takeoff Briefing",
+          "response": "perform",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "All Warning and Caution Lights",
+          "response": "out",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AIRCOND Master",
+          "response": "ram air",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG SPEED Levers",
+          "response": "high, 97 +/- 0.5 percent rpm",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "POWER Levers",
+          "response": "slowly towards max, check tq and itt",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_takeoff": {
+      "title": "after takeoff",
+      "items": [
+        {
+          "challenge": "LDG GEAR",
+          "response": "check retracted",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLAPS",
+          "response": "up above 100 kias, above 400 ft agl",
+          "accept": [
+            "up",
+            "value"
+          ],
+          "note": "Both conditions have to be met, not either one.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "POWER / ENG SPEED Levers",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SYNCHROPHASER",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pneumatic Panel",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ice and Rain Protection",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Signs",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "POWER / ENG SPEED Levers",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "The ENG SPEED levers are normally pulled aft to around 96 to 97 percent RPM in the cruise. There is no cruise gate, so it is set by the gauge.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "SYNCHROPHASER",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ice and Rain Protection",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "DEMISTING Slider",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "POWER / ENG SPEED Levers",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ice and Rain Protection",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Signs",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "All Light Switches",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ice and Rain Protection",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Feeder Tanks",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PARKBRAKE Handle",
+          "response": "recheck in",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG SPEED Levers",
+          "response": "high",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SYNCHROPHASER",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLAPS Lever",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Flap 1 (5 deg) is limited to 150 KIAS. Flap 2 (20 deg) and flap DN (30 deg) are both limited to 130 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG GEAR Lever",
+          "response": "dn, check 3 green",
+          "accept": [
+            "check",
+            "value",
+            "green"
+          ],
+          "note": "Maximum landing gear operating and extended speed is 160 KIAS, or 135 KIAS on early airframes where SB-228-012 has not been carried out.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "AIRCOND Master",
+          "response": "ram air",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "vref",
+          "accept": [
+            "check"
+          ],
+          "note": "Crosscheck against the reference speed display.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "POWER Levers",
+          "response": "towards gi, beta lights on, then towards reverse",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "apply as necessary",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "execution": "manual",
+          "note": "TEST and SET."
+        },
+        {
+          "challenge": "ENG SPEED Levers",
+          "response": "low, at taxi speed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "All Light Switches",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ice and Rain Protection",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "START Selector",
+          "response": "ground",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pneumatic",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLAPS",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Trims",
+          "response": "set 0 deg",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "PARKBRAKE",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Avionics",
+          "response": "off",
+          "accept": [
+            "off",
+            "set",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "HYDRAULIC",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Boost PUMPS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "INV, GEN",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Starter Switch",
+          "response": "stop, hold for 5 seconds",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "POWER Levers",
+          "response": "reverse",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "POWER Levers",
+          "response": "groundstart (green line) below 10 percent rpm",
+          "accept": [
+            "value",
+            "green",
+            "check"
+          ],
+          "note": "Moving the levers back to the green line below 10 percent RPM re-engages the propeller start locks for the next start.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Signs",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "locked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MASTER, BATT",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
         }
       ]
     }

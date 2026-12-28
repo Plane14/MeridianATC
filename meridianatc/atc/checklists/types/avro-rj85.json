@@ -1,6 +1,6 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/avro-rj85.json (Avro RJ85 (Just Flight)). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
-  "source": "StormATC Avro RJ85 (Just Flight) checklist set",
+  "source": "flightchecklist.app/msfs/avro-rj85",
   "match": [
     "avro",
     "avro-rj85",
@@ -10,10 +10,713 @@
   ],
   "checklists": {
     "preflight": {
-      "title": {
-        "en": "preflight"
-      },
+      "title": "preflight",
       "items": [
+        {
+          "challenge": "Weather (METAR / TAF / SIGMET)",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Maximum demonstrated crosswind is 35 kt for take-off and landing. Maximum tailwind is either 10 kt or 15 kt. For an ILS or autoland the limits are 25 kt headwind, 15 kt crosswind, 10 kt tailwind.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Check for runway closures and airspace restrictions."
+        },
+        {
+          "challenge": "Flight Plan",
+          "response": "prepared",
+          "accept": [
+            "check"
+          ],
+          "note": "The EFB and the GNLU-910A FMS accept the route, SID, STAR and approach. A separate FMS Operations Manual covers the FMS in depth. The EFB and the GNLU-910A FMS accept the route, SID, STAR and approach. A separate FMS Operations Manual covers the FMS in depth. The EFB and the GNLU-910A FMS accept the route, SID, STAR and approach. A separate FMS Operations Manual covers the FMS in depth. The EFB and the GNLU-910A FMS accept the route, SID, STAR and approach. A separate FMS Operations Manual covers the FMS in depth. The EFB and the GNLU-910A FMS accept the route, SID, STAR and approach. A separate FMS Operations Manual covers the FMS in depth. The EFB and the GNLU-910A FMS accept the route, SID, STAR and approach. A separate FMS Operations Manual covers the FMS in depth. The EFB and the GNLU-910A FMS accept the route, SID, STAR and approach. A separate FMS Operations Manual covers the FMS in depth. The EFB and the GNLU-910A FMS accept the route, SID, STAR and approach. A separate FMS Operations Manual covers the FMS in depth. The EFB and the GNLU-910A FMS accept the route, SID, STAR and approach. A separate FMS Operations Manual covers the FMS in depth. LOAD and verify route, fuel, winds, alternates.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Planning",
+          "response": "block fuel calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Fuel capacity 3,096 US gal / 11,728 litres. Reserves are entered on the FMS PERF INIT page in tonnes. Fuel capacity 3,096 US gal / 11,728 litres. Reserves are entered on the FMS PERF INIT page in tonnes. Fuel capacity 3,096 US gal / 11,728 litres. Reserves are entered on the FMS PERF INIT page in tonnes. Fuel capacity 3,096 US gal / 11,728 litres. Reserves are entered on the FMS PERF INIT page in tonnes. Fuel capacity 3,096 US gal / 11,728 litres. Reserves are entered on the FMS PERF INIT page in tonnes. Fuel capacity 3,096 US gal / 11,728 litres. Reserves are entered on the FMS PERF INIT page in tonnes. Fuel capacity 3,096 US gal / 11,728 litres. Reserves are entered on the FMS PERF INIT page in tonnes. Fuel capacity 3,096 US gal / 11,728 litres. Reserves are entered on the FMS PERF INIT page in tonnes. Fuel capacity 3,096 US gal / 11,728 litres. Reserves are entered on the FMS PERF INIT page in tonnes. Block fuel includes taxi, trip, contingency, alternate, final reserve.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Loadsheet",
+          "response": "zfw, tow and cg set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "CAUTION: RJ85 maximum take-off weight 43,998 kg (97,000 lb), maximum landing weight 38,555 kg (85,000 lb), maximum zero fuel weight 35,833 kg (79,000 lb). Forward baggage limit 1,520 kg, aft baggage limit 1,506 kg.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airfield Limits",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Maximum airfield pressure altitude for take-off and landing is between 8,000 ft and 9,300 ft; minimum for take-off is -1,000 ft. Maximum for autoland is 6,000 ft. Maximum ambient temperature is +50 degC below 2,525 ft and ISA +40 above.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Take-off Performance",
+          "response": "v1, vr, v2, vfto and flap calculated",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "note": "Preferred take-off flap is 18 degrees for a better climb gradient, better noise footprint and correct windshear configuration. Contaminated runways use 30 degrees.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Deceleration Plan",
+          "response": "briefed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brake Cooling",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: After a landing or rejected take-off the minimum cooling period with all brake fans operative is 15 minutes, reducible to no less than five minutes only under the manual's stated conditions.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Variant",
+          "response": "confirmed",
+          "accept": [
+            "check"
+          ],
+          "note": "This product covers the RJ70, RJ85 and RJ100. Weights, VMO, flap limit speeds and manoeuvring speeds all differ between them.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Circuit Breakers",
+          "response": "checked in",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weather Radar",
+          "response": "stby - tilt +15 up",
+          "accept": [
+            "up",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "stby",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified",
+          "note": "SET assigned code - STBY."
+        },
+        {
+          "challenge": "Airbrake and Flaps",
+          "response": "in / up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "NAV Lights",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off",
+            "check"
+          ],
+          "note": "Setting NAV lights on now illuminates them as soon as power is applied, indicating to the ground crew that crew are on board.",
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "BATT 1 and BATT 2",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "CAUTION: Confirm the battery ammeter shows a discharge and rotate the DC selector to BATT 1 and BATT 2 in turn to check a minimum of 23 volts.",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Brake Selector and Parking Brake",
+          "response": "yellow / park",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Yaw Damper, Autopilot and Avionics Masters 1 and 2",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "The FGC SELECT switch is alternated daily: 1 on odd days, 2 on even days.",
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ground Ignition",
+          "response": "a or b",
+          "accept": [
+            "check"
+          ],
+          "note": "A on odd days, B on even days.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Anti-Skid and Lift Spoilers (YEL and GRN)",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BUS-TIE Switches",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "STBY INV and STBY GEN",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GEN 1 and GEN 4",
+          "response": "off/reset",
+          "accept": [
+            "off",
+            "value",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU GEN",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fire Handles",
+          "response": "all in",
+          "accept": [
+            "check"
+          ],
+          "note": "Set the engine fire loops by day of the week: LOOP A on odd days, LOOP B on even days.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine and APU Fire and Extinguisher Tests",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "Full test procedures for all ground tests are in the MSFS Checklist window in the simulator.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "L INNER Fuel Pump",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Master",
+          "response": "start",
+          "accept": [
+            "check"
+          ],
+          "note": "Monitor APU RPM and TGT during the start. PWR AVAILABLE illuminates once RPM reaches 97 percent plus four seconds. CAUTION: Maximum APU TGT during starts is 870 degC, or 974 degC for no more than 10 seconds. Maximum TGT while running is 746 degC. Starting envelope maximum altitude is 20,000 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU AIR and One PACK",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Only one pack is required on the ground to extend component life. PACK 1 on odd days, PACK 2 on even days.",
+          "check": {
+            "var": "pack_left_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "MWS Test",
+          "response": "performed",
+          "accept": [
+            "check"
+          ],
+          "note": "Push the MWS CTRL switch fully in, confirm all annunciators illuminate and the chimes sound, cancel, then return the switch to its middle position.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Zero Fuel Weight and Fuel",
+          "response": "entered on the efb - boarding and refuelling started",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "IRS Switches",
+          "response": "aln",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Set the IRS position from the FMS POS INIT page. Do not move the aircraft during alignment.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMS",
+          "response": "ident, pos init, route, dep/arr and perf init complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "Enter ZFW, reserves, cruise altitude, cruise wind and transition altitude on PERF INIT, then EXEC.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "EFIS Masters",
+          "response": "on - brightness adjusted",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "IRS Switches",
+          "response": "nav",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "CAUTION: Set the IRS position from the FMS POS INIT page. Do not move the aircraft during alignment."
+        },
+        {
+          "challenge": "Cabin Emergency Lights",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ground Tests",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "Smoke, stall, fire loops, speed, anti-skid, rear bay temperature, flap and horn tests via the GRND TEST section of the overhead.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "DC PUMP",
+          "response": "on - check yellow brake pressure rise, then off",
+          "accept": [
+            "off",
+            "on",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AC PUMP and PTU",
+          "response": "on - check yellow and green pressure, then off",
+          "accept": [
+            "off",
+            "on",
+            "check",
+            "green"
+          ],
+          "note": "Confirm all hydraulic annunciator lights are extinguished before switching the PTU and AC PUMP back off.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Anti-Ice (four switches)",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "engine_anti_ice_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flight Deck Emergency Lighting",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLT ANNUNS Test",
+          "response": "performed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Altitude",
+          "response": "set on the pressurization panel",
+          "accept": [
+            "on",
+            "set",
+            "value"
+          ],
+          "note": "If neither APU air nor engine air will be available for landing, set LDG ALT to 500 ft above the landing field.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "CVR Test",
+          "response": "performed",
+          "accept": [
+            "check"
+          ],
+          "note": "The CVR LED flashes yellow/green for 10 seconds, then steady green for 10 seconds, then extinguishes.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Standby Attitude Indicator",
+          "response": "fast erected to zero pitch and roll",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EGPWS and TCAS Tests",
+          "response": "performed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FDR Ground Check",
+          "response": "performed - fdr fail light extinguished",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oxygen Main Valve and Pilot Regulators",
+          "response": "open - positive supply, regulators tested",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "oxygen_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Panels and Pedestal",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pins and Covers",
+          "response": "on board",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Aircraft Log",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Park Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "CAUTION: If YELLOW brake pressure is below 2,500 PSI, run the DC PUMP or AC PUMP until it has risen sufficiently.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Quantity and Flow Meters",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Fuel asymmetry within the wings must not exceed 680 kg (1,500 lb).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pressurisation",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "IRS",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMS",
+          "response": "checked",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual",
+          "note": "Enter ZFW, reserves, cruise altitude, cruise wind and transition altitude on PERF INIT, then EXEC."
+        },
+        {
+          "challenge": "Flight Guidance",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "T/O Data",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Set the TRP: TOGA MAX for a fully rated take-off, or TOGA REDU with an assumed temperature for a derate. V1 goes in the V1 window, VR in VCROSS and VFTO in VDOT; V2 is set in the MCP IAS/MACH window.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trims",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Elevator trim is set from the CG% SMC table; rudder and aileron trims centred. The trim setting is the same for all take-off flap settings.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "T/O Briefing",
+          "response": "performed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG AIR",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU AIR",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Packs",
+          "response": "on - pressurising",
+          "accept": [
+            "on"
+          ],
+          "check": [
+            {
+              "var": "pack_left_on",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "var": "pack_right_on",
+              "op": "eq",
+              "value": true
+            }
+          ],
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU",
+          "response": "stop",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: APU AIR must be selected OFF above 15,000 ft and the APU generator must not be used above 25,000 ft. Maximum APU operating altitude is 31,000 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lights",
+          "response": "off",
+          "accept": [
+            "off",
+            "on",
+            "set",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": false
+          },
+          "note": "Setting NAV lights on now illuminates them as soon as power is applied, indicating to the ground crew that crew are on board."
+        },
+        {
+          "challenge": "Flaps",
+          "response": "0 degrees",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: The flaps must not be operated above 19,000 ft.",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Gear",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TRP",
+          "response": "climb",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "x-checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Set STD on the altimeters at the transition altitude.",
+          "execution": "manual"
+        },
         {
           "challenge": "Weather Briefing (METAR / TAF)",
           "response": "check",
@@ -349,6 +1052,1449 @@
             "off",
             "check"
           ]
+        }
+      ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "Hydraulic Panel",
+          "response": "all switches off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ICE DETECT",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fasten Belts",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CABIN EMERG and NO SMKG",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MWS GND OP Switch",
+          "response": "middle (reset) position",
+          "accept": [
+            "value",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Packs and APU Air",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "pack_left_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Beacon / Strobes",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Panel",
+          "response": "set - all four pumps on",
+          "accept": [
+            "on",
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Doors / Windows",
+          "response": "closed / removed",
+          "accept": [
+            "check"
+          ],
+          "note": "The flight deck door is locked with the FLT. DECK DOOR switch; the NOT LOCKED annunciator extinguishes when locked.",
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Slides",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TCAS",
+          "response": "ta/ra",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 4
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Anti-Ice",
+          "response": "all four on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "engine_anti_ice_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "START PWR Switch",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "START MASTER Switch",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Start Selector",
+          "response": "engine 4",
+          "accept": [
+            "value"
+          ],
+          "note": "The engines are started in the order 4, 3, 2, 1.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Start Switch",
+          "response": "start for one second, then release",
+          "accept": [
+            "check"
+          ],
+          "note": "ENG IGN A (B) ON and STARTER OPERATING illuminate.",
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "N1, EGT and N2",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Lever",
+          "response": "fuel off to fuel on at 10 percent n2",
+          "accept": [
+            "off",
+            "on",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Flow and Engine Indications",
+          "response": "confirm rising",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine 4",
+          "response": "stabilised at idle",
+          "accept": [
+            "check"
+          ],
+          "note": "With FADEC on, ground idle N2 must be between 49 and 54 percent. Minimum oil pressure at ground idle is 25 PSI and maximum oil temperature is 133 degC.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engines 3, 2 and 1",
+          "response": "repeat start sequence",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Start Selector and START MASTER",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Generators (GEN 1 and GEN 4)",
+          "response": "online",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brake Fans",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hydraulics",
+          "response": "on / auto",
+          "accept": [
+            "on"
+          ],
+          "note": "Switch on the ENG 2 and 3 hydraulic pumps and confirm 3,000 PSI in each system, then set the AC PUMP to AUTO and the PTU to ON.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ice Protection",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Switch on all five heater switches. Turn engine anti-ice off if no icing conditions are expected.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Air Conditioning",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "APU AIR back ON and both PACK switches ON for taxi and take-off.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Auto-Throttle",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "note": "A white A/T legend is displayed on the PFD. The A/T switch is set to ARM when lining up.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "selected",
+          "accept": [
+            "set"
+          ],
+          "note": "Take-off flap 18 degrees preferred; 30 degrees for a contaminated runway. RJ85 flap limits: 18 deg 215 kt, 24 deg 180 kt, 30 deg 170 kt, 33 deg 150 kt.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Confirm the controls are unlocked and elevator, ailerons and rudder all have full and unrestricted movement.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Chocks and Doors",
+          "response": "removed / closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Clear Signal",
+          "response": "received",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "taxi": {
+      "title": "taxi",
+      "items": [
+        {
+          "challenge": "ATC Clearance",
+          "response": "verified",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Taxi Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Thrust and T/O Data",
+          "response": "rechecked",
+          "accept": [
+            "check"
+          ],
+          "note": "Confirm the correct N1 SET is displayed on the PED and the V-speeds are set on the EFIS, MCP and TRP.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps and Speeds",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Confirm flaps have extended to the take-off position.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "T/O Briefing",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Config",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Press and hold the CONFIG CHECK button. If the config horn is not audible the aircraft is correctly configured for take-off.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "MWS",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "All MWS captions extinguished except appropriate green captions.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin",
+          "response": "secured",
+          "accept": [
+            "check"
+          ],
+          "note": "Press CABIN CALL and await verbal confirmation from the cabin crew.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing and Strobe Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Thrust Levers",
+          "response": "45-55 percent n1 - engines stable",
+          "accept": [
+            "value",
+            "set",
+            "on",
+            "off",
+            "check"
+          ],
+          "note": "Set take-off power before releasing the brakes unless field length and obstacle clearance permit a rolling start.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "TOGA Buttons",
+          "response": "pressed - a/t sets target n1",
+          "accept": [
+            "value",
+            "set"
+          ],
+          "note": "CAUTION: Normal take-off limits: N1 97.0 percent (100 for 10 seconds), N2 98.8 percent (100 for 10 seconds), EGT 632 degC (685 for 15 seconds), oil pressure 87-107 PSI, oil temperature 30 degC minimum and 133 degC maximum.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "release - start elapsed time clock",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Directional Control",
+          "response": "nosewheel steering, then rudder at 50-60 kt",
+          "accept": [
+            "value"
+          ],
+          "note": "Keep the handwheel at or close to neutral fore and aft during the roll.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "80 Knots",
+          "response": "thrust freeze mode entered",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "V1",
+          "response": "go call - committed to fly",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "VR",
+          "response": "rotate smoothly",
+          "accept": [
+            "check"
+          ],
+          "note": "A smooth continuous rotation that establishes, in about four seconds, the attitude required to achieve V2 + 10 knots.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Positive Rate",
+          "response": "gear up",
+          "accept": [
+            "up"
+          ],
+          "note": "CAUTION: Landing gear operating and extended speed is 205 KIAS. The gear must not be operated above 20,000 ft.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Initial Climb Speed",
+          "response": "v2 + 10 knots or above",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: Pitch attitude should not be allowed to exceed 20 degrees. If it is reached, allow the speed to rise above the target.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "350 ft",
+          "response": "thrust freeze mode left - vsel may be changed",
+          "accept": [
+            "check"
+          ],
+          "note": "Do not engage the autopilot in TO mode below 350 ft AGL, and do not deselect TO mode until obstacle clearance is assured.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "400 ft and Clear of Obstacles",
+          "response": "accelerate through the flap retraction schedule",
+          "accept": [
+            "check"
+          ],
+          "note": "From flap 18 the only step is 0 degrees at VFTO. From flap 24 or 30, select 18 at V2 + 10 and 0 at VFTO. Noise abatement: hold V2 + 10 with take-off flap to the thrust reduction point, normally 800 ft above airfield level.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Acceleration Speed",
+          "response": "210 knots",
+          "accept": [
+            "value"
+          ],
+          "note": "RJ85 and RJ100 accelerate to 210 knots; the RJ70 uses 200 knots.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "0 at vfto",
+          "accept": [
+            "value"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Climb Power",
+          "response": "set - trp climb norm",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Then set the MCP speed selector to the climb speed, normally 250 knots, and press LVL CHG.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_takeoff": {
+      "title": "after takeoff",
+      "items": [
+        {
+          "challenge": "PTU",
+          "response": "off - ac pump auto",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fasten Belts",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Climb Speed",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Long range climb 250 kt / 0.62 M, increased to 0.64 M if take-off weight is above 41,000 kg. High speed climb 280 kt / 0.66 M. Steep gradient 210 kt. Above FL310 the climb speed is 0.66 M for all techniques.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speed Restrictions",
+          "response": "observed",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Bird impact speed limitation is 250 KIAS below 8,000 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Rating",
+          "response": "climb norm",
+          "accept": [
+            "check"
+          ],
+          "note": "Set CLIMB MAX when a climb rate of 1,000 ft/min can no longer be achieved at long range climb speed with CLIMB NORM.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "IAS / MACH Changeover",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "In VS or LVL CHG the MCP changes automatically from IAS to MACH climbing through FL245.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Anti-Ice",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: In icing conditions or with ICE DETECTED lit, select ENG ANT ICE and OUTER WING/TAIL ANT ICE ON and maintain a minimum of 67 percent N2. When clear, select INNER WING DE-ICE ON for one minute.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pressurisation",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Maximum differential pressure is 7.5 PSI up to 27,000 ft and 7.6 PSI above 27,000 ft. Maximum operating altitude with a fully automatic system is 35,000 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "monitor all four",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Maximum continuous limits: N1 97.0 percent, N2 96.9 percent, EGT 613 degC, oil temperature 133 degC, oil pressure 85 PSI minimum and 107 PSI maximum.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Cruise Altitude",
+          "response": "level off - alt hld engages",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cruise Speed",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "High speed cruise is VMO/MMO; intermediate is VMO/0.67 M; long range is 235 kt / 0.68 M for the RJ70 and RJ85 and 240 kt / 0.68 M for the RJ100.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cruise Thrust",
+          "response": "climb norm",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Cruise thrust should normally be limited to CLIMB NORM. CLIMB MAX may be required at unfavourable weight, altitude and temperature combinations.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "VMO / MMO",
+          "response": "respected",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: VMO is 300 KIAS (RJ100: 305 KIAS) and MMO is M0.72 or M0.73. When using high speed cruise it is often better to sit a few knots below VMO/MMO to avoid nuisance overspeed warnings.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Altitude and Differential Pressure",
+          "response": "confirm stabilised within limits",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Maximum fuel temperature delivered to the engine is +55 degC, minimum +3 degC. Wing fuel asymmetry must not exceed 680 kg (1,500 lb).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "VNAV CRZ Page",
+          "response": "displayed",
+          "accept": [
+            "check"
+          ],
+          "note": "The VNAV CRZ page gives time and distance to top of descent.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Turbulence Procedure",
+          "response": "reviewed if required",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: In severe turbulence stabilise at approximately 245 knots or 0.6 M, whichever is lower, select CONT IGN A and B ON, do not exceed 20 degrees bank, keep the yaw damper engaged and do not engage ALT, IAS or MACH modes.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "approach": {
+      "title": "approach",
+      "items": [
+        {
+          "challenge": "FMS",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Actual Fuel",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Data",
+          "response": "set / checked",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "note": "Set VREF in the TRP VCROSS window and VFTO in the VDOT window. Minimum flap-up speed VER is VFTO + 10.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Land Flap / Steep Approach",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Normal landing flap is 33 degrees. Flap 33 is mandatory for automatic landings and for Category 2 and Category 3 approaches. Steep approaches require a steep approach monitor system, an angle between 4.5 and 6 degrees, flap 33 and an operative airbrake.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pressurisation",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Confirm the landing altitude, referenced to the left altimeter sub-scale setting for landing.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Briefing",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "CAUTION: A minimum of three engines must be operating at the start of an autopilot-coupled ILS or non-precision approach. The maximum certificated approach angle is 6 degrees for the RJ70 and RJ85 and 5.5 degrees for the RJ100.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "Descent Altitude",
+          "response": "set on the mcp before initiating",
+          "accept": [
+            "on",
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Descent Mode",
+          "response": "vs or lvl chg",
+          "accept": [
+            "check"
+          ],
+          "note": "Vertical speed is generally the best mode because with the autothrottle engaged the FGS holds both vertical speed and airspeed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "PTU",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Descent Speed",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "High speed descent is MMO / 290 kt; long range is 0.60 IMN / 250 kt. A rate of 2,000 ft/min is normally sufficient, typically 1,000 ft/min below 18,000 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airbrake",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Change airbrake position smoothly and slowly when the autopilot is engaged, and avoid changing it while the FGS is in the altitude acquire phase.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "12,000 ft",
+          "response": "set 250 kt in the ias/mach window",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Set 250 kt at around 12,000 ft so the speed is reduced to 250 kt by 10,000 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "set to destination qnh at transition level",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": 1013.25,
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fasten Belts and Landing Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU",
+          "response": "start at 5,000 ft or below",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: Do not switch on APU AIR until the APU has been running for at least two minutes, five if practicable. Avoid starting the APU at high altitude and speed to minimise starting TGT.",
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Air Supply for Landing",
+          "response": "apu air on, engine air off, packs on",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Navigation Aids",
+          "response": "tuned and identified",
+          "accept": [
+            "check"
+          ],
+          "note": "For an ILS or VOR approach, FORMAT must be ARC, ROSE or MAP and CRS must be selected to V/L.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Initial Approach Speed",
+          "response": "210 knots",
+          "accept": [
+            "value"
+          ],
+          "note": "The initial approach can be flown clean between 250 kt and VFTO + 10 kt; 210 kt is a comfortable speed. Minimum manoeuvring speed with flap 0 is VFTO + 15.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "VOR LOC Mode",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin",
+          "response": "secured for landing",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps 18",
+          "response": "set at vfto + 10",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "CAUTION: Minimum manoeuvring speed at flap 18 is VREF33 + 30 or VREF24 + 20. RJ85 flap 18 limit speed is 215 kt, maximum for holding 175 kt.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Final Approach Track",
+          "response": "aim for 160 knots with flap 18",
+          "accept": [
+            "value"
+          ],
+          "note": "Or minimum manoeuvring speed if higher, approaching the final descent point.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "down - 3 green",
+          "accept": [
+            "down",
+            "value",
+            "green"
+          ],
+          "note": "CAUTION: Gear operating and extended speed is 205 KIAS. Avoid selecting the gear close to the limit; noise, vibration and buffet are more intense at higher speeds.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps 24",
+          "response": "set - reduce to vref33 + 20",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "CAUTION: RJ85 flap 24 limit speed is 180 kt. Minimum manoeuvring speed at flap 24 is VREF33 + 20 or VREF24 + 10.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APP Mode",
+          "response": "engaged - glideslope capture",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps 33",
+          "response": "set for landing",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "CAUTION: RJ85 flap 33 limit speed is 150 kt. Flap is normally selected directly from 24 to 33; the intermediate 30 degree setting assists speed reduction and is useful on a three-engined approach.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Approach Speed",
+          "response": "vapp - vref plus 5 knots",
+          "accept": [
+            "value"
+          ],
+          "note": "The basic threshold speed is VREF and may be increased by up to 14 kt for gusts and icing. Minimum manoeuvring speed at flap 30/33 is VREF33 + 10.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Checks",
+          "response": "complete by 500 ft",
+          "accept": [
+            "check",
+            "complete",
+            "value"
+          ],
+          "note": "Gear down and three greens, brakes YELLOW, flaps indicating 33 degrees, airframe anti-ice and de-ice OFF. Nose-wheel steering is checked and centred as the last item, left until 500 ft if practicable.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Stabilised Approach",
+          "response": "by 1,000 ft imc / 500 ft vmc",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airbrake",
+          "response": "out",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: For Category 2, Category 3 and automatic landings the airbrakes must be out by 500 ft. On all other approaches they may be left in until below 200 ft; selecting them at 100 ft generally gives the correct threshold speed reduction.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: The autopilot must not remain engaged below 160 ft AGL if both radio altimeters are inoperative, and may remain engaged to 50 ft AGL only if the CAT 2 status annunciator is lit. For an automatic landing it must be engaged before 1,000 ft AGL and remain engaged.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Flare",
+          "response": "reduce thrust to flight idle",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Main Wheels Down",
+          "response": "ground idle",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose Wheel Down",
+          "response": "select lift splr",
+          "accept": [
+            "set"
+          ],
+          "note": "The spoilers should deploy automatically; a manual selection to LIFT SPLR is made as a back-up. Counter the nose-down trim change with elevator.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Braking",
+          "response": "balanced and proportionate to runway remaining",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Gust Lock / Airbrake",
+          "response": "set / in",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radar",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "The tutorial sets the radar to STBY with tilt +15 UP after clearing the runway.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "0 degrees",
+          "accept": [
+            "value"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Auto-Throttle",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lift Spoilers",
+          "response": "retracted",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Taxi and Strobe Lights",
+          "response": "taxi on / strobe off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Transponder",
+          "response": "stby",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Park Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "on",
+            "off",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Slides",
+          "response": "disarmed",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "XPDR / TCAS",
+          "response": "stby",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Hydraulics",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Generators",
+          "response": "off/reset",
+          "accept": [
+            "off",
+            "value",
+            "set"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Air Conditioning",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Confirm the aircraft is depressurised: cabin altitude matching field elevation with zero differential pressure and zero cabin rate.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "MWS GRND OP Switch",
+          "response": "pulled fully out",
+          "accept": [
+            "check"
+          ],
+          "note": "This silences non-critical MWP alarms that would sound as systems are shut down.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Shutdown",
+          "response": "performed",
+          "accept": [
+            "check"
+          ],
+          "note": "Move each thrust lever in turn to the FUEL OFF position.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fasten Belts",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "External Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brake Fans",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Leave the L INNER pump running for the APU.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ignition",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ice Protection",
+          "response": "engine anti-ice on / heaters off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "note": "The tutorial switches off the engine anti-ice, all five heater switches and the ice detection switch at the stand.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Confirm the EMERG LTS NOT ARMED caption illuminates on the MWP.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevator Trim",
+          "response": "pos 1",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Avionics",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Switch off the avionics, autopilot and yaw damper master switches from right to left. Select both IRS switches and both EFIS masters OFF first.",
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Pump",
+          "response": "off",
+          "accept": [
+            "off",
+            "set",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Air Conditioning",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "note": "Both PACK switches, the flight deck and cabin fans and the APU AIR switch off. Confirm APU VLV NOT SHUT extinguishes within five seconds. Confirm the aircraft is depressurised: cabin altitude matching field elevation with zero differential pressure and zero cabin rate.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lights and Notices",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Shut the APU down by pressing and holding the APU OVSPD test button until RPM and TGT decrease.",
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Anti-Skid and Lift Spoilers",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brake Fans",
+          "response": "off once brakes are cool",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "note": "CAUTION: Check the brake temperature gauge on the centre console. The minimum cooling period before another take-off with all brake fans operative is 15 minutes.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Galley Switch",
+          "response": "shed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Electrics",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "BATT 1 and BATT 2 off last.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "EFB Storage Box",
+          "response": "locked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
         }
       ]
     }

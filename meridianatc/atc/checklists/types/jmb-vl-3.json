@@ -4,12 +4,410 @@
   "match": [
     "jmb vl-3",
     "vl-3",
-    "vl3"
+    "vl3",
+    "jmb aircraft vl-3",
+    "vl-3 g3x"
   ],
   "checklists": {
     "preflight": {
       "title": "preflight",
       "items": [
+        {
+          "challenge": "Weather (METAR/TAF)",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Day VFR only. Max demonstrated crosswind 5 m/s (about 10 kts), max headwind 8 m/s (about 16 kts) for take-off and landing.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Required",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Two integral wing tanks, 44 l (11.6 US gal) each. Fuel warning light at 8 l left / 7 l right.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight & Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "MTOW 472 kg. Operating CG range 21 - 34 % MAC. Max baggage 15 kg. Min crew weight 65 kg.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Take-Off & Landing Distances",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Sea level, grass: take-off run 160 m, 290 m over 15 m obstacle. Landing run 90 m (full braking), 270 m over 15 m obstacle.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "VFR Charts / Flight Plan",
+          "response": "prepared",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passenger Briefing",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ignition",
+          "response": "off - checked in cockpit",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Wing",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Surface and leading edge condition, flap and aileron controls correctly connected, pitot-static tube condition.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wing Tip",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Surface condition, tip attachment, position lights (if installed).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Aileron",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Surface condition, attachment, play.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flap",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Surface condition, attachment, play.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuselage Rear",
+          "response": "surface condition checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Vertical Tail Unit",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Surface condition, play, free movement.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Horizontal Tail",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Surface condition, attachment, play, free movement. Elevator and trim tab controls correctly connected.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Opposite Side (Fuselage, Flap, Aileron, Wing Tip, Wing)",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Main and nose gear attachment, nose wheel steering, tyre condition and inflation (1.6 +/- 0.1 bar), wheel fairings.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Cowlings / Mount / Attachment",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oil",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Turn the propeller until a gurgling sound is heard, then check the oil. CAUTION: Turn the propeller by hand with ignition OFF. Avoid excessive pressure on a blade tip and trailing edge.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel and Electrical System",
+          "response": "visual check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel System",
+          "response": "drained",
+          "accept": [
+            "check"
+          ],
+          "note": "Drain valve is on the bottom of the wing.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Attachment, blades, hub and spinner condition.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cockpit - Ignition / Switch Box / Master Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Instruments",
+          "response": "condition checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Gauge",
+          "response": "quantity checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Switch on Switch box and Master switch for the check, then switch off.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Controls",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Visual check, proper function, play in each control circuit, flap extension, free movement up to the stops.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Loose Items",
+          "response": "secured",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Canopy",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Condition of attachment, cleanliness.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Aeroplane Surface",
+          "response": "covers and caps checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cockpit",
+          "response": "items inside checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ignition",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Master Switch",
+          "response": "off",
+          "accept": [
+            "off",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Rudder Control",
+          "response": "free movement checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "function checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Control Stick",
+          "response": "free movement checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Visual check, proper function, play in each control circuit, flap extension, free movement up to the stops."
+        },
+        {
+          "challenge": "Trim",
+          "response": "control movement checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "function checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Surface condition, attachment, play."
+        },
+        {
+          "challenge": "Engine Controls",
+          "response": "throttle and choke movement checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Valve",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Switch Box",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Circuit Breakers",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Instruments, COMM",
+          "response": "condition checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Safety Harness",
+          "response": "integrity and attachment checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cockpit",
+          "response": "condition and canopy lock checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
         {
           "challenge": "Parking Brake",
           "response": "set",
@@ -41,6 +439,73 @@
             ]
           },
           "note": "Left or right tank."
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "Fuel Valve",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Master Switch",
+          "response": "batt & alt on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Circuit Breakers",
+          "response": "in",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "set for idling",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Choke",
+          "response": "as required for engine temperature",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Control Stick",
+          "response": "fully pulled",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller Area",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
         },
         {
           "challenge": "Master Switch",
@@ -53,7 +518,655 @@
             "var": "battery_master",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ignition",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "fully applied",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Starter",
+          "response": "engage",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Activate the starter for max 10 sec, then a 2 min pause for engine cooling.",
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttle (After Start)",
+          "response": "idle",
+          "accept": [
+            "check"
+          ],
+          "note": "Adjust for smooth running at 1,500 RPM.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Oil Pressure",
+          "response": "min pressure within 10 sec",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: Oil pressure should increase within 10 sec. Increase engine speed only after oil pressure reaches 2 bar and is steady.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Choke",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "Main Wheels",
+          "response": "chocked",
+          "accept": [
+            "check"
+          ],
+          "note": "In the sim, hold the parking brake.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Warm Up",
+          "response": "per engine manual",
+          "accept": [
+            "check"
+          ],
+          "note": "Oil temperature minimum 50 °C; normal 90 - 110 °C.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Magneto Check",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "CAUTION: Only one magneto should be switched off (on) at a time during the ignition check.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Max Power",
+          "response": "set - checked",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "note": "Aircraft pointed upwind, not on loose terrain.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Acceleration Idle to Max Power",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "taxi": {
+      "title": "taxi",
+      "items": [
+        {
+          "challenge": "Taxi Speed",
+          "response": "max 15 km/h (8 kts)",
+          "accept": [
+            "value"
+          ],
+          "note": "Steer with the nose wheel and rudder, or with brakes.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Brakes",
+          "response": "fully applied",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rudder Control",
+          "response": "free movement checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hand Control",
+          "response": "free movement checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trim",
+          "response": "neutral",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "elevator_trim_pct",
+            "op": "near",
+            "value": 0,
+            "tolerance": 3
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "15°",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Choke",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Valve",
+          "response": "open",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Gauge",
+          "response": "quantity checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Circuit Breakers",
+          "response": "in",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Instruments, COMM",
+          "response": "within limits - frequency set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Safety Harness",
+          "response": "secured and tightened",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Canopy",
+          "response": "condition checked - locked",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Throttle",
+          "response": "gradually to max power",
+          "accept": [
+            "check"
+          ],
+          "note": "Max take-off 5,800 RPM, 5 minutes max.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Direction",
+          "response": "nose wheel and rudder",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose Wheel",
+          "response": "lift - stick slightly back",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lift-Off",
+          "response": "above 70 km/h (38 kts)",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Climb Speed",
+          "response": "110 km/h (60 kts)",
+          "accept": [
+            "value"
+          ],
+          "note": "Push the stick slightly forward to reach climb speed. CAUTION: Max flap extended speed is 120 km/h (65 kts).",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_takeoff": {
+      "title": "after takeoff",
+      "items": [
+        {
+          "challenge": "Throttle",
+          "response": "max continuous power",
+          "accept": [
+            "check"
+          ],
+          "note": "5,500 RPM.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speed",
+          "response": "120 km/h (65 kts)",
+          "accept": [
+            "value"
+          ],
+          "note": "Best rate of climb 130 km/h IAS, 6 m/s.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trim",
+          "response": "adjust",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CHT, Oil Temp and Pressure",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: If CHT or oil temperature exceeds limits, reduce the climb angle to increase airspeed and cooling.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Power",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Economy cruise 4,800 RPM, 24 inHg, 185 km/h IAS (unlimited). Max continuous 5,500 RPM, 27 inHg, 235 km/h IAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speed",
+          "response": "below 210 km/h (vno) in turbulence",
+          "accept": [
+            "value"
+          ],
+          "note": "Yellow arc 210 - 305 km/h: smooth air only.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "Throttle",
+          "response": "idling",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: On long final or descending from high altitude, do not reduce to idle. Use increased idle so engine readings stay within normal limits.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speed",
+          "response": "140 km/h (75 kts)",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trim",
+          "response": "adjust",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Instruments",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Fuel",
+          "response": "quantity checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Safety Harness",
+          "response": "tightened",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "function checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trim",
+          "response": "adjust",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Area",
+          "response": "runway and base leg checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speed",
+          "response": "110 km/h (60 kts)",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "15°",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "as necessary",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Instruments",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speed",
+          "response": "90 - 100 km/h (50 - 55 kts)",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "55° or 38°",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Airspeed",
+          "response": "slowly reduce",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Touchdown",
+          "response": "about 65 km/h (35 kts)",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose Wheel",
+          "response": "hold off - stick back",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Control Stick",
+          "response": "forward when nose wheel touches",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "go_around": {
+      "title": "go around",
+      "items": [
+        {
+          "challenge": "Throttle",
+          "response": "full",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "15° at 90 km/h (50 kts)",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trim",
+          "response": "adjust",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retract at 50 m (165 ft)",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Speed",
+          "response": "max continuous power",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Instruments",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Climb",
+          "response": "120 km/h (65 kts)",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Engine Speed",
+          "response": "as necessary for taxi",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retracted and locked",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Trim",
+          "response": "neutral",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "elevator_trim_pct",
+            "op": "near",
+            "value": 0,
+            "tolerance": 3
+          },
+          "execution": "verified"
         }
       ]
     },
@@ -61,18 +1174,121 @@
       "title": "shutdown",
       "items": [
         {
-          "challenge": "Parking Brake",
-          "response": "set",
+          "challenge": "Engine Speed",
+          "response": "idling",
           "accept": [
-            "set",
-            "on",
+            "check"
+          ],
+          "note": "Cool the engine before shutdown if necessary.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "COMM + Intercom",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ignition",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Circuit Breakers",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Master Switch",
+          "response": "off",
+          "accept": [
+            "off",
             "check"
           ],
           "check": {
-            "var": "parking_brake",
+            "var": "battery_master",
             "op": "eq",
-            "value": true
-          }
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Switch Box",
+          "response": "key off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Valve",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Valve / CBs / Master / Switch Box",
+          "response": "off - checked",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Control Stick",
+          "response": "secured (safety harness)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cockpit",
+          "response": "closed and locked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ventilation Windows",
+          "response": "shut",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tie-Downs",
+          "response": "wing tips, tail and nose wheel secured",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
         },
         {
           "challenge": "Avionics",
@@ -99,21 +1315,9 @@
             "op": "eq",
             "value": false
           }
-        },
-        {
-          "challenge": "Master Switch",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": false
-          }
         }
       ]
     }
-  }
+  },
+  "_comment": "FlightChecklist.app normal procedures, converted to MeridianATC type cards."
 }

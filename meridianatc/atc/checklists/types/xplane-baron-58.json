@@ -1,6 +1,6 @@
 {
   "_comment": "X-Plane 12 Beechcraft Baron 58 manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
-  "source": "X-Plane 12 Beechcraft Baron 58 manual, checklists section",
+  "source": "flightchecklist.app/xplane12/baron-58-xp",
   "simulator": "xplane",
   "match": [
     "beechcraft baron",
@@ -10,20 +10,303 @@
     "b58 baron"
   ],
   "checklists": {
-    "before_start": {
-      "title": "before starting engines",
+    "preflight": {
+      "title": "preflight",
       "items": [
         {
-          "challenge": "Exterior inspection",
-          "response": "completed",
+          "challenge": "Weather Briefing (METAR / TAF)",
+          "response": "reviewed",
           "accept": [
-            "complete",
             "check"
           ],
+          "note": "Check current conditions and forecast at departure, enroute, destination and alternate airports.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Route and Flight Plan",
+          "response": "prepared",
+          "accept": [
+            "check"
+          ],
+          "note": "The X-Plane manual recommends generating the flight plan before using the GPS. The GNS 530 loads saved plans in .fms, .flp or .fml format from its Flight Plan Catalog page.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Taxi Fuel",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual Taxi Fuel Table: 53 lb/hr, so 9 lb per 10 minutes of taxi. Count departure and arrival taxi time together.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trip Fuel",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual Trip Fuel Table: 177 lb/hr, so 30 lb per 10 minutes of flight. The manual quotes an average burn of 32 US gal/hr and a capacity of 194 gal (1,164 lb).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Contingency, Alternate & Reserve Fuel",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual: contingency is the greater of 5% of trip fuel or 5 minutes of flight (15 lb). Alternate fuel comes from the Trip Fuel Table for the destination-to-alternate leg. Final reserve is 45 minutes of holding for piston aircraft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Minimum Takeoff Fuel",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: POH (Baron 58, TH-773 and after): do not take off with the fuel gauges in the yellow arc or with less than 13 gallons in each wing fuel system.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight & Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: X-Plane manual limits: max takeoff weight 5,500 lb, max landing weight 5,400 lb, max useful load 1,494 lb. Empty weight is 3,983 lb in the manual's Weight & Balance section (4,030 lb on its specifications page). CG must stay between 110 and 134 inches (Plane Maker datum) with and without fuel. Set fuel and payload under Weight, Balance & Fuel and move the CG slider by the computed offset from the 122 inch empty CG.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Performance",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual specification: takeoff ground roll 1,373 ft. The manual publishes no landing distance or density altitude correction.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear Lever",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "check"
+          ],
+          "note": "Pull the parking brake handle towards you to engage it.",
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Master Battery Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "The elevator, aileron and rudder trim are electric and only work with the battery switch ON.",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Taxi Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Navigation Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Beacon",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Strobes",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "dn (extended full)",
+          "accept": [
+            "check"
+          ],
+          "note": "Extended now so the exterior inspection can confirm they moved.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ailerons",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Select the Circle view, hold the roll axis at full deflection and visually check the corresponding aileron movement.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevators",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the pitch axis at full deflection and visually check the corresponding elevator movement.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rudder",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the yaw axis at full deflection and visually check the corresponding rudder movement.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "check extended",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Extended now so the exterior inspection can confirm they moved."
+        },
+        {
+          "challenge": "Strobe Lights",
+          "response": "check operating",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Beacon Lights",
+          "response": "check operating",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Navigation Lights",
+          "response": "check operating",
+          "accept": [
+            "check",
+            "on"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Taxi Light",
+          "response": "check operating",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "check operating",
+          "accept": [
+            "check",
+            "on"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          }
+        }
+      ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "Exterior Inspection",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual",
           "note": "Control surfaces move with deflection; strobes, beacon, nav, taxi and landing lights checked."
         },
         {
-          "challenge": "Parking brake",
+          "challenge": "Parking Brake",
           "response": "on",
           "accept": [
             "on",
@@ -33,52 +316,62 @@
             "var": "parking_brake",
             "op": "eq",
             "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Power Levers",
+          "response": "slightly forward",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
           }
         },
         {
-          "challenge": "Power levers",
-          "response": "slightly forward",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Propeller levers",
+          "challenge": "Propeller Levers",
           "response": "full forward",
           "accept": [
-            "set",
-            "check"
+            "check",
+            "set"
           ],
           "check": {
             "var": "prop_pct",
             "op": "min",
-            "value": 90
-          }
+            "value": 95
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Mixture levers",
+          "challenge": "Mixture Levers",
           "response": "full forward",
           "accept": [
-            "set",
-            "check"
+            "check",
+            "set"
           ],
           "check": {
             "var": "mixture_pct",
             "op": "min",
             "value": 95
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "All switches",
+          "challenge": "All Switches",
           "response": "off",
           "accept": [
             "off",
             "check"
-          ]
+          ],
+          "execution": "manual"
         },
         {
-          "challenge": "Battery switch",
+          "challenge": "Battery Switch",
           "response": "on",
           "accept": [
             "on"
@@ -87,24 +380,32 @@
             "var": "battery_master",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Fuel quantity",
+          "challenge": "Fuel Quantity",
           "response": "check",
           "accept": [
             "check"
-          ]
+          ],
+          "execution": "manual"
         },
         {
-          "challenge": "Annunciator panel warning lights",
+          "challenge": "Annunciator Panel Warning Lights",
           "response": "check",
           "accept": [
             "check"
-          ]
-        },
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
         {
-          "challenge": "Master battery switch",
+          "challenge": "Master Battery Switch",
           "response": "check on",
           "accept": [
             "on",
@@ -114,78 +415,26 @@
             "var": "battery_master",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Avionics master switch",
+          "challenge": "Avionics Master Switch",
           "response": "off",
           "accept": [
-            "off"
+            "off",
+            "check"
           ],
+          "note": "The avionics bus is kept off to protect the avionics from voltage fluctuations during engine start.",
           "check": {
             "var": "avionics_master",
             "op": "eq",
             "value": false
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Left alternator switch",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Left magneto switch",
-          "response": "start, hold until engine running",
-          "accept": [
-            "set",
-            "on"
-          ],
-          "check": [
-            {
-              "var": "magneto1_left",
-              "op": "eq",
-              "value": true
-            },
-            {
-              "var": "magneto1_right",
-              "op": "eq",
-              "value": true
-            }
-          ]
-        },
-        {
-          "challenge": "Left power lever",
-          "response": "idle",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Left magneto switch",
-          "response": "check both",
-          "accept": [
-            "check",
-            "set"
-          ],
-          "check": [
-            {
-              "var": "magneto1_left",
-              "op": "eq",
-              "value": true
-            },
-            {
-              "var": "magneto1_right",
-              "op": "eq",
-              "value": true
-            }
-          ]
-        },
-        {
-          "challenge": "Right alternator switch",
+          "challenge": "Left Alternator Switch",
           "response": "on",
           "accept": [
             "on",
@@ -194,24 +443,140 @@
           "check": {
             "var": "alternator_on",
             "op": "eq",
-            "value": true
-          }
+            "value": true,
+            "engine": 1
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Right magneto switch",
-          "response": "start, hold until engine running",
+          "challenge": "Left Magneto Switch",
+          "response": "start",
           "accept": [
+            "check",
             "set",
             "on"
           ],
+          "note": "Hold until the engine is running.",
+          "check": [
+            {
+              "var": "magneto1_left",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "var": "magneto1_right",
+              "op": "eq",
+              "value": true
+            }
+          ],
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left Power Lever",
+          "response": "idle (full back)",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "When the engine is running.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left Magneto Switch",
+          "response": "check both",
+          "accept": [
+            "check",
+            "set",
+            "on"
+          ],
+          "check": [
+            {
+              "var": "magneto1_left",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "var": "magneto1_right",
+              "op": "eq",
+              "value": true
+            }
+          ],
+          "execution": "verified",
+          "note": "Hold until the engine is running."
+        },
+        {
+          "challenge": "Right Alternator Switch",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "eng2_alternator_on",
+            "op": "eq",
+            "value": true,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Right Magneto Switch",
+          "response": "start",
+          "accept": [
+            "check",
+            "set",
+            "on"
+          ],
+          "note": "Hold until the engine is running.",
           "check": {
             "var": "eng2_magneto_pos",
             "op": "in",
             "value": [
               3,
               4
-            ]
-          }
+            ],
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Right Power Lever",
+          "response": "idle (full back)",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "When the engine is running.",
+          "check": {
+            "var": "eng2_throttle_pct",
+            "op": "max",
+            "value": 10,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Right Magneto Switch",
+          "response": "check both",
+          "accept": [
+            "check",
+            "set",
+            "on"
+          ],
+          "check": {
+            "var": "eng2_magneto_pos",
+            "op": "eq",
+            "value": 3,
+            "engine": 2
+          },
+          "execution": "verified",
+          "note": "Hold until the engine is running."
         }
       ]
     },
@@ -219,25 +584,75 @@
       "title": "after start",
       "items": [
         {
-          "challenge": "Right power lever",
-          "response": "idle",
+          "challenge": "Flaps",
+          "response": "retracted",
           "accept": [
-            "set",
-            "check"
-          ]
+            "check",
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Right magneto switch",
-          "response": "check both",
+          "challenge": "Avionics Master Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Lights",
+          "response": "as required",
           "accept": [
             "check",
             "set"
           ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radios",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "The GNS 530 carries COM 1 and NAV 1 in X-Plane default aircraft. NAV 1 drives the HSI, NAV 2 the second VOR/ILS receiver.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "GNS 530 Flight Plan",
+          "response": "loaded",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane 530 Manual: hold CLR, press FPL, open the Flight Plan Catalog page with the inner GPS knob, select the saved plan and press ENT.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "on and set",
+          "accept": [
+            "on",
+            "set",
+            "value"
+          ],
+          "note": "Set the code in STBY on the ground; switch to XPDR mode for flight. US VFR code is 1200.",
           "check": {
-            "var": "eng2_magneto_pos",
+            "var": "transponder_state",
             "op": "eq",
             "value": 3
-          }
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Oil pressure",
@@ -250,6 +665,926 @@
             "var": "oil_pressure_psi",
             "op": "min",
             "value": 10
+          }
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Mixture Levers",
+          "response": "check full forward",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Prop Levers",
+          "response": "check full forward",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left Throttle Lever",
+          "response": "advance (2,000 rpm)",
+          "accept": [
+            "value",
+            "set",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Magneto Switch",
+          "response": "right",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 2,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left Engine RPM Drop",
+          "response": "check ok",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Magneto Switch",
+          "response": "left",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 1,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left Magneto Switch",
+          "response": "set both",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 3,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Right Magneto Switch",
+          "response": "right",
+          "accept": [
+            "check"
+          ],
+          "note": "The X-Plane checklist has no separate throttle item for the right engine; read the drop with the right engine at run-up power.",
+          "check": {
+            "var": "eng2_magneto_pos",
+            "op": "eq",
+            "value": 2,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Right Engine RPM Drop",
+          "response": "check ok",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Magneto Switch",
+          "response": "left",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "eng2_magneto_pos",
+            "op": "eq",
+            "value": 1,
+            "engine": 2
+          },
+          "execution": "verified",
+          "note": "The X-Plane checklist has no separate throttle item for the right engine; read the drop with the right engine at run-up power."
+        },
+        {
+          "challenge": "Right Magneto Switch",
+          "response": "set both",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "check": {
+            "var": "eng2_magneto_pos",
+            "op": "eq",
+            "value": 3,
+            "engine": 2
+          },
+          "execution": "verified",
+          "note": "The X-Plane checklist has no separate throttle item for the right engine; read the drop with the right engine at run-up power."
+        },
+        {
+          "challenge": "Left Prop Lever",
+          "response": "retard 50%",
+          "accept": [
+            "value",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 90,
+            "engine": 1
+          }
+        },
+        {
+          "challenge": "Left Engine RPM",
+          "response": "check drops",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Prop Lever",
+          "response": "full forward",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Right Prop Lever",
+          "response": "retard 50%",
+          "accept": [
+            "value",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "eng2_prop_pct",
+            "op": "min",
+            "value": 90,
+            "engine": 2
+          }
+        },
+        {
+          "challenge": "Right Engine RPM",
+          "response": "check drops",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Prop Lever",
+          "response": "full forward",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "eng2_prop_pct",
+            "op": "min",
+            "value": 95,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Elevator Trim",
+          "response": "set takeoff",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retracted (approach for short field)",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "Retracted for standard operations, APPROACH for short-field operations. Retracted for standard operations, APPROACH for short-field operations. Retracted for standard operations, APPROACH for short-field operations. Retracted for standard operations, APPROACH for short-field operations. Retracted for standard operations, APPROACH for short-field operations. Retracted for standard operations, APPROACH for short-field operations. Retracted for standard operations, APPROACH for short-field operations. Retracted for standard operations, APPROACH for short-field operations. Retracted for standard operations, APPROACH for short-field operations. The manual: retracted for standard operations, approach setting for short-field.",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "check proper direction and freedom of movement",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Before Takeoff item, not in the X-Plane checklist.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Doors and Windows",
+          "response": "locked",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Before Takeoff item, not in the X-Plane checklist.",
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left throttle lever",
+          "response": "advance, two thousand RPM",
+          "accept": [
+            "set",
+            "check"
+          ]
+        },
+        {
+          "challenge": "Left magneto switch, right then left",
+          "response": "RPM drop OK each side, then both",
+          "accept": [
+            "check"
+          ],
+          "check": [
+            {
+              "var": "magneto1_left",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "var": "magneto1_right",
+              "op": "eq",
+              "value": true
+            }
+          ]
+        },
+        {
+          "challenge": "Right magneto switch, right then left",
+          "response": "RPM drop OK each side, then both",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "eng2_magneto_pos",
+            "op": "eq",
+            "value": 3
+          }
+        },
+        {
+          "challenge": "Flaps",
+          "response": "up, or approach for short field",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "note": "The manual: retracted for standard operations, approach setting for short-field."
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Propeller Levers",
+          "response": "check full forward",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Mixture Levers",
+          "response": "check full forward",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttles",
+          "response": "takeoff power",
+          "accept": [
+            "check"
+          ],
+          "note": "POH: full throttle, 2,700 RPM, set before brake release. 2,700 RPM is also the IO-550-C limit in the type certificate data sheet.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotate",
+          "response": "85 knots",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speed",
+          "response": "92 knots for best angle",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speed",
+          "response": "105 knots for best rate",
+          "accept": [
+            "value"
+          ],
+          "note": "The real-aircraft POH marks the one-engine-inoperative best rate of climb speed (blue line) at 100 KIAS.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_takeoff": {
+      "title": "after takeoff",
+      "items": [
+        {
+          "challenge": "Gear",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "Below 152 KIAS (max landing gear operating speed).",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retracted",
+          "accept": [
+            "check",
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Climb Power",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "The X-Plane manual publishes no climb power figure. Open the cowl flaps if engine temperature runs high.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lights",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing gear",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "ninety-two knots best angle, one zero five best rate",
+          "accept": [
+            "check"
+          ]
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Cruise Power",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "Lean the mixture as altitude increases; thinner air needs a leaner mixture.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Prop Levers",
+          "response": "set (2,200 rpm)",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "AP ON with battery and avionics on, then HDG or NAV. NAV follows the source selected with the GNS 530 CDI button: GPS for the flight plan, VLOC for NAV 1.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Prop levers",
+          "response": "set, twenty-two hundred RPM",
+          "accept": [
+            "set",
+            "check"
+          ]
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "Altimeters",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Descent Power",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GNS 530 CDI",
+          "response": "vloc for ils",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual: VLOC must be selected for an ILS. The autopilot APPR mode tracks the localizer only; the glideslope is flown manually from the HSI.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set",
+            "down"
+          ],
+          "note": "Type certificate limits: APPROACH (15 deg) below 152 KIAS, DOWN (30 deg) below 122 KIAS. The X-Plane manual lists only the 152 KIAS figure.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "note": "Below 152 KIAS. Confirm three green lights.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Taxi Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Prop Levers",
+          "response": "full forward",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Power",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Landing & Taxi Lights",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retracted",
+          "accept": [
+            "check",
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing and taxi lights",
+          "response": "as required",
+          "accept": [
+            "set",
+            "check"
+          ]
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Avionics Master Switch",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "note": "The X-Plane manual has no shutdown checklist. This phase follows its control descriptions: avionics off before engine shutdown, mixture full back to stop the engines, then all switches off.",
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Mixture Levers",
+          "response": "cut off (full back)",
+          "accept": [
+            "off",
+            "set",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          }
+        },
+        {
+          "challenge": "Left and Right Magneto Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "eng2_magneto_pos",
+            "op": "eq",
+            "value": 0,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left and Right Alternator Switches",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "eng2_alternator_on",
+            "op": "eq",
+            "value": false,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery Switch",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Power levers",
+          "response": "idle",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          }
+        },
+        {
+          "challenge": "Electrical switches and lights",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ]
+        },
+        {
+          "challenge": "Mixture levers",
+          "response": "idle cut-off",
+          "accept": [
+            "off",
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          }
+        },
+        {
+          "challenge": "Magneto switches",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "magneto_pos",
+              "op": "eq",
+              "value": 0
+            },
+            {
+              "var": "eng2_magneto_pos",
+              "op": "eq",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "challenge": "Alternator switches",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "alternator_on",
+            "op": "eq",
+            "value": false
           }
         }
       ]
@@ -313,275 +1648,6 @@
               5
             ]
           }
-        }
-      ]
-    },
-    "before_takeoff": {
-      "title": "before takeoff",
-      "items": [
-        {
-          "challenge": "Parking brake",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Mixture levers",
-          "response": "check full forward",
-          "accept": [
-            "check",
-            "set"
-          ],
-          "check": {
-            "var": "mixture_pct",
-            "op": "min",
-            "value": 95
-          }
-        },
-        {
-          "challenge": "Prop levers",
-          "response": "check full forward",
-          "accept": [
-            "check",
-            "set"
-          ],
-          "check": {
-            "var": "prop_pct",
-            "op": "min",
-            "value": 90
-          }
-        },
-        {
-          "challenge": "Left throttle lever",
-          "response": "advance, two thousand RPM",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Left magneto switch, right then left",
-          "response": "RPM drop OK each side, then both",
-          "accept": [
-            "check"
-          ],
-          "check": [
-            {
-              "var": "magneto1_left",
-              "op": "eq",
-              "value": true
-            },
-            {
-              "var": "magneto1_right",
-              "op": "eq",
-              "value": true
-            }
-          ]
-        },
-        {
-          "challenge": "Right magneto switch, right then left",
-          "response": "RPM drop OK each side, then both",
-          "accept": [
-            "check"
-          ],
-          "check": {
-            "var": "eng2_magneto_pos",
-            "op": "eq",
-            "value": 3
-          }
-        },
-        {
-          "challenge": "Left prop lever",
-          "response": "retard fifty percent, RPM drops, full forward",
-          "accept": [
-            "check"
-          ],
-          "check": {
-            "var": "prop_pct",
-            "op": "min",
-            "value": 90
-          }
-        },
-        {
-          "challenge": "Right prop lever",
-          "response": "retard fifty percent, RPM drops, full forward",
-          "accept": [
-            "check"
-          ],
-          "check": {
-            "var": "prop_pct",
-            "op": "min",
-            "value": 90
-          }
-        },
-        {
-          "challenge": "Elevator trim",
-          "response": "set takeoff",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Flaps",
-          "response": "up, or approach for short field",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "note": "The manual: retracted for standard operations, approach setting for short-field."
-        },
-        {
-          "challenge": "Autopilot",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "autopilot",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Parking brake",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": false
-          }
-        }
-      ]
-    },
-    "after_takeoff": {
-      "title": "takeoff and climb",
-      "items": [
-        {
-          "challenge": "Landing gear",
-          "response": "up",
-          "accept": [
-            "up"
-          ],
-          "check": {
-            "var": "gear_down",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Flaps",
-          "response": "retracted",
-          "accept": [
-            "up"
-          ],
-          "check": {
-            "var": "flaps_index",
-            "op": "eq",
-            "value": 0
-          }
-        },
-        {
-          "challenge": "Climb power",
-          "response": "set",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Airspeed",
-          "response": "ninety-two knots best angle, one zero five best rate",
-          "accept": [
-            "check"
-          ]
-        },
-        {
-          "challenge": "Engine instruments",
-          "response": "monitor",
-          "accept": [
-            "check"
-          ]
-        },
-        {
-          "challenge": "Lights",
-          "response": "as required",
-          "accept": [
-            "set",
-            "check"
-          ]
-        }
-      ]
-    },
-    "cruise": {
-      "title": "cruise",
-      "items": [
-        {
-          "challenge": "Cruise power",
-          "response": "set",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Prop levers",
-          "response": "set, twenty-two hundred RPM",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Engine instruments",
-          "response": "checked",
-          "accept": [
-            "check"
-          ]
-        }
-      ]
-    },
-    "descent": {
-      "title": "descent",
-      "items": [
-        {
-          "challenge": "Altimeters",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        },
-        {
-          "challenge": "Descent power",
-          "response": "set",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Engine instruments",
-          "response": "checked",
-          "accept": [
-            "check"
-          ]
         }
       ]
     },
@@ -652,152 +1718,6 @@
             "set",
             "check"
           ]
-        }
-      ]
-    },
-    "after_landing": {
-      "title": "after landing",
-      "items": [
-        {
-          "challenge": "Landing and taxi lights",
-          "response": "as required",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Flaps",
-          "response": "retracted",
-          "accept": [
-            "up"
-          ],
-          "check": {
-            "var": "flaps_index",
-            "op": "eq",
-            "value": 0
-          }
-        },
-        {
-          "challenge": "Transponder",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ]
-        }
-      ]
-    },
-    "shutdown": {
-      "title": "shutdown",
-      "items": [
-        {
-          "challenge": "Parking brake",
-          "response": "on",
-          "accept": [
-            "on",
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Power levers",
-          "response": "idle",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "throttle_pct",
-            "op": "max",
-            "value": 10
-          }
-        },
-        {
-          "challenge": "Avionics master switch",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "avionics_master",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Electrical switches and lights",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Mixture levers",
-          "response": "idle cut-off",
-          "accept": [
-            "off",
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "mixture_pct",
-            "op": "max",
-            "value": 5
-          }
-        },
-        {
-          "challenge": "Magneto switches",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": [
-            {
-              "var": "magneto_pos",
-              "op": "eq",
-              "value": 0
-            },
-            {
-              "var": "eng2_magneto_pos",
-              "op": "eq",
-              "value": 0
-            }
-          ]
-        },
-        {
-          "challenge": "Alternator switches",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "alternator_on",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Battery switch",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": false
-          }
         }
       ]
     }

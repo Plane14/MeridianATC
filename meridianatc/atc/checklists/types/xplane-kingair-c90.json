@@ -1,6 +1,6 @@
 {
   "_comment": "X-Plane 12 Beechcraft King Air C90B manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
-  "source": "X-Plane 12 Beechcraft King Air C90B manual, checklists section",
+  "source": "flightchecklist.app/xplane12/king-air-c90b-xp",
   "simulator": "xplane",
   "match": [
     "king air c90",
@@ -8,63 +8,93 @@
     "be9l"
   ],
   "checklists": {
-    "before_start": {
-      "title": "before starting engines",
+    "preflight": {
+      "title": "preflight",
       "items": [
         {
-          "challenge": "Exterior inspection",
-          "response": "completed",
+          "challenge": "Weather Briefing (METAR / TAF)",
+          "response": "reviewed",
           "accept": [
-            "complete",
             "check"
           ],
-          "note": "Passenger door closed; control surfaces, flaps and all exterior lights checked."
+          "note": "Check current conditions and forecast at departure, enroute, destination and alternate airports.",
+          "execution": "manual"
         },
         {
-          "challenge": "Power levers",
-          "response": "idle",
+          "challenge": "Route and Flight Plan",
+          "response": "prepared",
           "accept": [
-            "set",
             "check"
-          ]
+          ],
+          "note": "The X-Plane manual recommends generating the flight plan before using the GPS units. The X530 loads saved plans in .fms, .flp or .fml format.",
+          "execution": "manual"
         },
         {
-          "challenge": "Propeller levers",
-          "response": "full forward",
+          "challenge": "Trip Fuel",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual load sheet (215 KTAS / 145 KIAS at 20,000 ft): takeoff and climb 20 minutes, 205 lb; cruise 310 lb per 30 minutes; descent 25 minutes, 75 lb. The manual quotes an average burn of 617 lb/hr and a capacity of 384 US gal (2,573 lb).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Load",
+          "response": "set",
           "accept": [
             "set",
+            "value"
+          ],
+          "note": "X-Plane manual: Customize, Weight, Balance & Fuel, then use the Total Fuel Weight slider. It distributes the fuel so the default center of gravity is kept.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight & Balance",
+          "response": "within limits",
+          "accept": [
             "check"
+          ],
+          "note": "CAUTION: X-Plane manual limits: max takeoff weight 9,650 lb, max landing weight 9,168 lb, standard empty weight 5,765 lb, max useful load 3,885 lb, baggage 350 lb. The real C90B POH (LJ-1353 and after) allows 10,100 lb takeoff, 9,600 lb landing and 10,160 lb ramp weight, with 350 lb each in the rear baggage and nose avionics compartments.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Speeds",
+          "response": "confirmed",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual: rotate at 90+ knots, climb away at 100+ knots. C90B POH at 10,100 lb, flaps up: rotation 97 knots, 104 knots at 50 ft. Max demonstrated crosswind 25 knots in both.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear Lever",
+          "response": "down",
+          "accept": [
+            "down"
           ],
           "check": {
-            "var": "prop_pct",
-            "op": "min",
-            "value": 90
-          }
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Condition levers",
-          "response": "cut off",
+          "challenge": "Parking Brake",
+          "response": "on",
           "accept": [
-            "set",
-            "check",
-            "off"
+            "on"
           ],
+          "note": "The X-Plane manual notes the parking brake is not modeled in the cockpit; set it with your assigned key or button.",
           "check": {
-            "var": "condition_pct",
-            "op": "max",
-            "value": 10
-          }
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "All switches",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Battery switch",
+          "challenge": "Battery Switch",
           "response": "on",
           "accept": [
             "on"
@@ -73,14 +103,307 @@
             "var": "battery_master",
             "op": "eq",
             "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Battery Voltage",
+          "response": "check (24+)",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "note": "X-Plane manual: 24 volts with the generators off, 26 to 28 volts with them running. The C90B POH preflight minimum is 23 volts.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Taxi Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Navigation Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Beacon",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Strobes",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "extended",
+          "accept": [
+            "check"
+          ],
+          "note": "Extended now so the exterior inspection can confirm they moved.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passenger Door",
+          "response": "check closed",
+          "accept": [
+            "check"
+          ],
+          "note": "The door is opened and closed from inside the main cabin with a mouse click.",
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ailerons",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the roll axis at full deflection and visually check the corresponding aileron movement.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevators",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the pitch axis at full deflection and visually check the corresponding elevator movement.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rudder",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the yaw axis at full deflection and visually check the corresponding rudder movement.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "check extended",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Extended now so the exterior inspection can confirm they moved."
+        },
+        {
+          "challenge": "Strobe Lights",
+          "response": "check operating",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Beacon Light",
+          "response": "check operating",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Navigation Lights",
+          "response": "check operating",
+          "accept": [
+            "check",
+            "on"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": true
           }
         },
         {
-          "challenge": "Fuel quantity",
+          "challenge": "Taxi Light",
+          "response": "check operating",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "check operating",
+          "accept": [
+            "check",
+            "on"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          }
+        }
+      ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "Exterior Inspection",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual",
+          "note": "Passenger door closed; control surfaces, flaps and all exterior lights checked."
+        },
+        {
+          "challenge": "Power Levers",
+          "response": "idle",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Propeller Levers",
+          "response": "full forward",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Condition Levers",
+          "response": "cut off",
+          "accept": [
+            "off",
+            "set",
+            "check"
+          ],
+          "note": "Three positions: HIGH IDLE, LOW IDLE and FUEL CUT OFF.",
+          "check": {
+            "var": "condition_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "All Switches",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Quantity",
           "response": "check",
           "accept": [
             "check"
-          ]
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left and Right Boost Pumps",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Not in the X-Plane checklist. The X-Plane manual's Fuel Management Panel section says the boost pumps feed the engines before start and should be used during the start procedure; the C90B POH turns them on in Before Engine Starting.",
+          "check": {
+            "var": "eng2_fuel_pump_on",
+            "op": "eq",
+            "value": true,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Annunciator Panel",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "note": "Press the test button to the left of the annunciator panel; every light should illuminate. C90B POH Before Engine Starting item.",
+          "execution": "manual"
         },
         {
           "challenge": "Inverter one or two",
@@ -89,17 +412,23 @@
             "on",
             "set"
           ]
-        },
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
         {
-          "challenge": "Right engine auto ignition arm",
+          "challenge": "Inverter 1 (or Inverter 2)",
           "response": "on",
           "accept": [
-            "on",
-            "set"
-          ]
+            "on"
+          ],
+          "note": "Switch UP for the primary inverter, DOWN for the secondary. The autopilot will not operate without an inverter.",
+          "execution": "manual"
         },
         {
-          "challenge": "Right ignition and engine start switch",
+          "challenge": "Right Engine Auto Ignition Arm",
           "response": "on",
           "accept": [
             "on",
@@ -108,8 +437,230 @@
           "check": {
             "var": "eng2_ignition_on",
             "op": "eq",
-            "value": true
+            "value": true,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Right Ignition and Engine Start Switch",
+          "response": "on",
+          "accept": [
+            "on",
+            "off",
+            "value",
+            "set"
+          ],
+          "note": "R IGNITION ON annunciator illuminates. R IGNITION ON annunciator illuminates. C90B POH item, not in the X-Plane checklist. R IGNITION ON annunciator illuminates.",
+          "check": {
+            "var": "eng2_ignition_on",
+            "op": "eq",
+            "value": true,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Right Condition Lever",
+          "response": "low idle at 12% turbine rpm",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: C90B POH: if no ITT rise is seen within 10 seconds, move the condition lever to CUT-OFF and the start switch to OFF, allow 30 seconds for fuel to drain, then follow the engine clearing procedure.",
+          "check": {
+            "var": "eng2_condition_pct",
+            "op": "near",
+            "value": 50,
+            "tolerance": 15,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Right ITT and N1",
+          "response": "monitor (1090 deg c max)",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Engine Oil Pressure",
+          "response": "check",
+          "accept": [
+            "check",
+            "green"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "eng2_oil_pressure_psi",
+            "op": "min",
+            "value": 10,
+            "engine": 2
           }
+        },
+        {
+          "challenge": "Right Engine Turbine RPM",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Ignition and Engine Start Switch",
+          "response": "off at 51% n1",
+          "accept": [
+            "off",
+            "value",
+            "on",
+            "set"
+          ],
+          "note": "C90B POH item, not in the X-Plane checklist. R IGNITION ON annunciator illuminates. C90B POH item, not in the X-Plane checklist. R IGNITION ON annunciator illuminates.",
+          "check": {
+            "var": "eng2_ignition_on",
+            "op": "eq",
+            "value": false,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Right Generator",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "note": "C90B POH: RESET, then ON; R DC GEN annunciator extinguishes.",
+          "check": {
+            "var": "eng2_generator_on",
+            "op": "eq",
+            "value": true,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left Engine Auto Ignition Arm",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left Ignition and Engine Start Switch",
+          "response": "on",
+          "accept": [
+            "on",
+            "off",
+            "value",
+            "set"
+          ],
+          "note": "L IGNITION ON annunciator illuminates. L IGNITION ON annunciator illuminates. C90B POH item, not in the X-Plane checklist. L IGNITION ON annunciator illuminates.",
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left Condition Lever",
+          "response": "low idle at 12% turbine rpm",
+          "accept": [
+            "value"
+          ],
+          "check": {
+            "var": "condition_pct",
+            "op": "near",
+            "value": 50,
+            "tolerance": 15,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left ITT and N1",
+          "response": "monitor (1090 deg c max)",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Engine Oil Pressure",
+          "response": "check",
+          "accept": [
+            "check",
+            "green"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "oil_pressure_psi",
+            "op": "min",
+            "value": 10,
+            "engine": 1
+          }
+        },
+        {
+          "challenge": "Left Engine Turbine RPM",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Ignition and Engine Start Switch",
+          "response": "off at 51% n1",
+          "accept": [
+            "off",
+            "value",
+            "on",
+            "set"
+          ],
+          "note": "C90B POH item, not in the X-Plane checklist. L IGNITION ON annunciator illuminates. C90B POH item, not in the X-Plane checklist. L IGNITION ON annunciator illuminates.",
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left Generator",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": true,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left and Right Prop RPM",
+          "response": "1100 minimum",
+          "accept": [
+            "value"
+          ],
+          "note": "C90B POH item. Type certificate warning: stabilized ground operation within the propeller restricted RPM range can fatigue the propeller.",
+          "execution": "manual"
         },
         {
           "challenge": "At twelve percent turbine RPM, right condition lever",
@@ -122,7 +673,8 @@
             "var": "eng2_condition_pct",
             "op": "near",
             "value": 50,
-            "tolerance": 15
+            "tolerance": 15,
+            "engine": 2
           }
         },
         {
@@ -135,7 +687,8 @@
           "check": {
             "var": "eng2_oil_pressure_psi",
             "op": "min",
-            "value": 10
+            "value": 10,
+            "engine": 2
           }
         },
         {
@@ -148,37 +701,9 @@
           "check": {
             "var": "eng2_ignition_on",
             "op": "eq",
-            "value": false
+            "value": false,
+            "engine": 2
           }
-        },
-        {
-          "challenge": "Right generator",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "eng2_generator_on",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Left engine auto ignition arm",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Left ignition and engine start switch",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ]
         },
         {
           "challenge": "At twelve percent turbine RPM, left condition lever",
@@ -194,6 +719,105 @@
       "title": "after start",
       "items": [
         {
+          "challenge": "Flaps",
+          "response": "retracted",
+          "accept": [
+            "check",
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Avionics Master Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Powers the EHSI, COMM and NAV radios, transponder, ADF and both GPS units.",
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EFIS Power",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "note": "Separate from the avionics bus; the EADI and EHSI stay dark until it is ON.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lights",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radios",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GNS 530 Flight Plan",
+          "response": "loaded",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane 530 Manual: hold CLR, press FPL, turn the GPS inner knob to the Flight Plan Catalog page, activate the cursor, select the saved plan and press ENT.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "EHSI Nav Source",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "note": "COURSE knob at ACT, hold CRS SEL until the source on the EHSI turns white, click to cycle sources, then hold until it turns green to make it active.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "on and set",
+          "accept": [
+            "on",
+            "set",
+            "value"
+          ],
+          "note": "X-Plane manual: set the code in STBY on the ground and select ON when airborne.",
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 3
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "C90B POH Taxi item.",
+          "execution": "manual"
+        },
+        {
           "challenge": "Left engine oil pressure and turbine RPM",
           "response": "check",
           "accept": [
@@ -203,7 +827,8 @@
           "check": {
             "var": "oil_pressure_psi",
             "op": "min",
-            "value": 10
+            "value": 10,
+            "engine": 1
           }
         },
         {
@@ -216,21 +841,907 @@
           "check": {
             "var": "ignition_on",
             "op": "eq",
+            "value": false,
+            "engine": 1
+          }
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Condition Levers",
+          "response": "high idle",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "check": {
+            "var": "condition_pct",
+            "op": "min",
+            "value": 90
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Elevator Trim",
+          "response": "set for takeoff",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "X-Plane manual recommends 5 degrees nose up.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set to approach (one notch)",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "The C90B POH takeoff speeds (rotation 97, 104 knots at 50 ft) are for flaps up.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "check freedom of movement and proper direction",
+          "accept": [
+            "check"
+          ],
+          "note": "C90B POH Before Takeoff item, not in the X-Plane checklist.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Auto Feather",
+          "response": "arm",
+          "accept": [
+            "set",
+            "on"
+          ],
+          "note": "C90B POH Before Takeoff item. The X-Plane checklist turns it OFF in the climb and arms it again before landing.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Anti-Ice",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual: use only when the temperature and moisture make icing possible. The C90B POH keeps it ON for all ground operations to minimize debris ingestion.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Annunciators",
+          "response": "extinguished or considered",
+          "accept": [
+            "check"
+          ],
+          "note": "C90B POH Before Takeoff (Final Items).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevator trim control",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "elev_trim_control",
+            "op": "eq",
+            "value": true
+          }
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Brakes",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Takeoff: brakes on, takeoff power set, monitor ITT and torque, brakes off."
+        },
+        {
+          "challenge": "Propeller Levers",
+          "response": "check full forward",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Condition Levers",
+          "response": "check high idle",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "check": {
+            "var": "condition_pct",
+            "op": "min",
+            "value": 90
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "off",
+          "accept": [
+            "off",
+            "on",
+            "set",
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Takeoff: brakes on, takeoff power set, monitor ITT and torque, brakes off."
+        },
+        {
+          "challenge": "Throttles",
+          "response": "takeoff power",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "Type certificate takeoff limits (5 minutes): 550 shp, 101.5% N1, 2200 prop RPM, 695 deg C ITT. C90B POH: L and R AUTOFEATHER annunciators illuminate on the takeoff roll.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ITT and Engine Torque",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "C90B POH: increasing airspeed will cause torque and ITT to increase.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotate",
+          "response": "90+ knots",
+          "accept": [
+            "value",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Climb Away",
+          "response": "100+ knots",
+          "accept": [
+            "value"
+          ],
+          "note": "X-Plane manual: two-engine best angle 101 KIAS, best rate 118 KIAS, single-engine best rate 112 KIAS. The POH blue radial (one engine inoperative best rate) is 108 KIAS.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_takeoff": {
+      "title": "after takeoff",
+      "items": [
+        {
+          "challenge": "Gear",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "POH max landing gear retraction speed 163 KIAS.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "check retracted",
+          "accept": [
+            "check",
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Climb Power",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "Observe ITT, torque and N1 limits (POH). Cruise climb speeds, X-Plane manual: 140 KIAS to 10,000 ft, 120 to 20,000 ft, 110 to 25,000 ft, 100 above. The C90B POH figures are 10 knots higher in each band.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller RPM",
+          "response": "2000",
+          "accept": [
+            "value",
+            "set",
+            "check"
+          ],
+          "note": "C90B POH: 2000 RPM for cruise climb, 2200 RPM for max continuous power.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller Sync",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "C90B POH Climb item. Toggle switch up; a stationary disc on the indicator shows the propellers are synchronized.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Auto Feather",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing & Taxi Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Rotate",
+          "response": "ninety plus knots, climb away one hundred plus",
+          "accept": [
+            "check"
+          ]
+        },
+        {
+          "challenge": "Landing gear",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
             "value": false
           }
         },
         {
-          "challenge": "Left generator",
+          "challenge": "Propeller RPM",
+          "response": "two thousand",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ]
+        },
+        {
+          "challenge": "Landing and taxi lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          }
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Cruise Power",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "X-Plane manual load sheets assume 215 KTAS / 145 KIAS at 20,000 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel System",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "The transfer pumps, crossfeed and fuel quantity mode switch are not modeled; the gauges show fuel in all tanks.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Press AP ENG, then select a mode: HDG follows the EHSI heading bug, NAV follows the GNS 530 (GPS mode for the flight plan, VLOC for a VOR radial), ALT SEL with V/S or IAS climbs or descends to the pre-selected altitude.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Anti-Ice",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "C90B POH: ON before visible moisture is encountered at +5 deg C and below, with Auto Ignition ARMED. Torque drop and ITT rise confirm operation.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "Altimeters",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Descent Power",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "C90B POH: approximately 75% N1 is required to maintain the pressurization schedule during descent.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NAV 1",
+          "response": "ils frequency set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "X-Plane manual: APPR mode needs the ILS frequency on NAV 1; for a GPS-coupled flight plan the GNS 530 must be in GPS mode, for VOR or ILS in VLOC.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot APPR Mode",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "APPR ARM and GS ARM show until the localizer and glideslope are captured. Combine with HDG for the intercept; use BC for a back course (no glideslope).",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Auto Feather",
+          "response": "arm",
+          "accept": [
+            "set",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set",
+            "down"
+          ],
+          "note": "C90B POH limits: APPROACH below 184 KIAS, DOWN below 148 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "note": "Max landing gear extension speed 182 KIAS (POH). Three green lights when down and locked. RVS NOT READY illuminates if the prop levers are not at HIGH RPM with the gear down.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Lights",
           "response": "on",
           "accept": [
-            "on",
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Taxi Lights",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller Levers",
+          "response": "full forward",
+          "accept": [
+            "check",
             "set"
           ],
           "check": {
-            "var": "generator_on",
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Power",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "note": "C90B POH Normal Landing. Not in the X-Plane checklist, which leaves flaps AS REQUIRED.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "101 knots",
+          "accept": [
+            "value"
+          ],
+          "note": "C90B POH landing final approach speed, flaps down, 9,600 lb. Balked landing: max allowable power, 101 knots, flaps UP, gear UP.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Yaw Damper",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "C90B POH Normal Landing item.",
+          "check": {
+            "var": "yaw_damper_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Power Levers",
+          "response": "idle",
+          "accept": [
+            "check"
+          ],
+          "note": "C90B POH Normal Landing item.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Landing & Taxi Lights",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Auto Feather",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Engine Auto Ignition Arm",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "eng2_ignition_on",
+            "op": "eq",
+            "value": false,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left Engine Auto Ignition Arm",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Elevator Trim",
+          "response": "zero",
+          "accept": [
+            "check",
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "elevator_trim_pct",
+            "op": "near",
+            "value": 0,
+            "tolerance": 3
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retracted",
+          "accept": [
+            "check",
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing and taxi lights",
+          "response": "as required",
+          "accept": [
+            "set",
+            "check"
+          ]
+        },
+        {
+          "challenge": "Both engine auto ignition arms",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          }
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "The X-Plane manual has no shutdown checklist. This phase follows the C90B POH Shutdown and Securing checklist, keeping only the controls the X-Plane manual documents.",
+          "check": {
+            "var": "parking_brake",
             "op": "eq",
             "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EFIS Power",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Avionics Master Switch",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Inverter",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Auto Feather",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ITT",
+          "response": "stabilized at minimum for one minute",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: C90B POH: monitor ITT during shutdown; if sustained combustion is observed, go immediately to the engine clearing procedure.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Power Levers",
+          "response": "idle",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Condition Levers",
+          "response": "fuel cut off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "note": "X-Plane manual: the fuel cutoff position is selected at the end of the flight to stop the engines.",
+          "check": {
+            "var": "condition_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Propellers",
+          "response": "feathered",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "prop_pct",
+            "op": "max",
+            "value": 10
           }
+        },
+        {
+          "challenge": "Boost Pumps",
+          "response": "off below 10% n1",
+          "accept": [
+            "off",
+            "value",
+            "set"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Battery and Generators",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "note": "C90B POH: the boost pumps, crossfeed and emergency lighting are on the battery bus and will discharge the battery if left on.",
+          "check": [
+            {
+              "var": "generator_on",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "battery_master",
+              "op": "eq",
+              "value": false
+            }
+          ],
+          "execution": "verified"
+        },
+        {
+          "challenge": "Avionics master",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "ITT",
+          "response": "stabilized at minimum obtainable temperature for one minute",
+          "accept": [
+            "check"
+          ]
+        },
+        {
+          "challenge": "Propeller levers",
+          "response": "feathered",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "max",
+            "value": 10
+          }
+        },
+        {
+          "challenge": "Boost pumps",
+          "response": "off below ten percent N1",
+          "accept": [
+            "off",
+            "set"
+          ]
         }
       ]
     },
@@ -300,512 +1811,6 @@
               4,
               5
             ]
-          }
-        }
-      ]
-    },
-    "before_takeoff": {
-      "title": "before takeoff",
-      "items": [
-        {
-          "challenge": "Condition levers",
-          "response": "high idle",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "condition_pct",
-            "op": "min",
-            "value": 90
-          }
-        },
-        {
-          "challenge": "Elevator trim control",
-          "response": "on",
-          "accept": [
-            "on",
-            "check"
-          ],
-          "check": {
-            "var": "elev_trim_control",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Elevator trim",
-          "response": "set for takeoff, five degrees nose up recommended",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Flaps",
-          "response": "set to approach, one notch",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Autopilot",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "autopilot",
-            "op": "eq",
-            "value": false
-          }
-        }
-      ]
-    },
-    "after_takeoff": {
-      "title": "takeoff and climb",
-      "items": [
-        {
-          "challenge": "Brakes",
-          "response": "on, then off",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "note": "Takeoff: brakes on, takeoff power set, monitor ITT and torque, brakes off.",
-          "check": {
-            "var": "brake_left_pct",
-            "op": "max",
-            "value": 10
-          }
-        },
-        {
-          "challenge": "Propeller levers",
-          "response": "check full forward",
-          "accept": [
-            "check",
-            "set"
-          ],
-          "check": {
-            "var": "prop_pct",
-            "op": "min",
-            "value": 90
-          }
-        },
-        {
-          "challenge": "Condition levers",
-          "response": "check high idle",
-          "accept": [
-            "check",
-            "set"
-          ],
-          "check": {
-            "var": "condition_pct",
-            "op": "min",
-            "value": 90
-          }
-        },
-        {
-          "challenge": "Throttles",
-          "response": "takeoff power",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Rotate",
-          "response": "ninety plus knots, climb away one hundred plus",
-          "accept": [
-            "check"
-          ]
-        },
-        {
-          "challenge": "Landing gear",
-          "response": "up",
-          "accept": [
-            "up"
-          ],
-          "check": {
-            "var": "gear_down",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Flaps",
-          "response": "check retracted",
-          "accept": [
-            "up",
-            "check"
-          ],
-          "check": {
-            "var": "flaps_index",
-            "op": "eq",
-            "value": 0
-          }
-        },
-        {
-          "challenge": "Climb power",
-          "response": "set",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Propeller RPM",
-          "response": "two thousand",
-          "accept": [
-            "set",
-            "check",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Auto feather",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Engine instruments",
-          "response": "monitor",
-          "accept": [
-            "check"
-          ]
-        },
-        {
-          "challenge": "Landing and taxi lights",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": false
-          }
-        }
-      ]
-    },
-    "cruise": {
-      "title": "cruise",
-      "items": [
-        {
-          "challenge": "Cruise power",
-          "response": "set",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Engine instruments",
-          "response": "checked",
-          "accept": [
-            "check"
-          ]
-        },
-        {
-          "challenge": "Fuel system",
-          "response": "checked",
-          "accept": [
-            "check"
-          ]
-        }
-      ]
-    },
-    "descent": {
-      "title": "descent",
-      "items": [
-        {
-          "challenge": "Altimeters",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        },
-        {
-          "challenge": "Descent power",
-          "response": "set",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Engine instruments",
-          "response": "checked",
-          "accept": [
-            "check"
-          ]
-        }
-      ]
-    },
-    "before_landing": {
-      "title": "before landing",
-      "items": [
-        {
-          "challenge": "Auto feather",
-          "response": "arm",
-          "accept": [
-            "on",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Flaps",
-          "response": "as required",
-          "accept": [
-            "set",
-            "down"
-          ]
-        },
-        {
-          "challenge": "Landing gear",
-          "response": "down",
-          "accept": [
-            "down"
-          ],
-          "check": {
-            "var": "gear_down",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Landing lights",
-          "response": "on",
-          "accept": [
-            "on"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Taxi lights",
-          "response": "as required",
-          "accept": [
-            "set",
-            "on"
-          ]
-        },
-        {
-          "challenge": "Propeller levers",
-          "response": "full forward",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "prop_pct",
-            "op": "min",
-            "value": 90
-          }
-        },
-        {
-          "challenge": "Power",
-          "response": "as required",
-          "accept": [
-            "set",
-            "check"
-          ]
-        }
-      ]
-    },
-    "after_landing": {
-      "title": "after landing",
-      "items": [
-        {
-          "challenge": "Landing and taxi lights",
-          "response": "as required",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Auto feather",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Both engine auto ignition arms",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "ignition_on",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Elevator trim",
-          "response": "zero",
-          "accept": [
-            "set",
-            "check",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Flaps",
-          "response": "retracted",
-          "accept": [
-            "up"
-          ],
-          "check": {
-            "var": "flaps_index",
-            "op": "eq",
-            "value": 0
-          }
-        },
-        {
-          "challenge": "Transponder",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ]
-        }
-      ]
-    },
-    "shutdown": {
-      "title": "shutdown and securing",
-      "items": [
-        {
-          "challenge": "Parking brake",
-          "response": "set",
-          "accept": [
-            "set"
-          ],
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "EFIS power",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Avionics master",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "avionics_master",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Inverter",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Auto feather",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ]
-        },
-        {
-          "challenge": "ITT",
-          "response": "stabilized at minimum obtainable temperature for one minute",
-          "accept": [
-            "check"
-          ]
-        },
-        {
-          "challenge": "Power levers",
-          "response": "idle",
-          "accept": [
-            "set"
-          ],
-          "check": {
-            "var": "throttle_pct",
-            "op": "max",
-            "value": 10
-          }
-        },
-        {
-          "challenge": "Condition levers",
-          "response": "fuel cut-off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "condition_pct",
-            "op": "max",
-            "value": 10
-          }
-        },
-        {
-          "challenge": "Propeller levers",
-          "response": "feathered",
-          "accept": [
-            "check",
-            "set"
-          ],
-          "check": {
-            "var": "prop_pct",
-            "op": "max",
-            "value": 10
-          }
-        },
-        {
-          "challenge": "Boost pumps",
-          "response": "off below ten percent N1",
-          "accept": [
-            "off",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Battery and generators",
-          "response": "off below fifteen percent N1",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": false
           }
         }
       ]

@@ -48,7 +48,8 @@
           "response": "on",
           "accept": [
             "on",
-            "set"
+            "set",
+            "off"
           ]
         },
         {
@@ -73,24 +74,12 @@
           ]
         },
         {
-          "challenge": "Generator controls",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "generator_on",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
           "challenge": "Hydraulic pump demands",
           "response": "off",
           "accept": [
             "off",
-            "set"
+            "set",
+            "check"
           ],
           "check": {
             "var": "hydraulic_pump_on",
@@ -129,7 +118,8 @@
           "response": "normal",
           "accept": [
             "set",
-            "check"
+            "check",
+            "off"
           ],
           "check": {
             "var": "pack_left_on",
@@ -143,7 +133,13 @@
           "accept": [
             "set",
             "check"
-          ]
+          ],
+          "check": {
+            "var": "pack_left_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
         },
         {
           "challenge": "APU bleed",
@@ -189,7 +185,9 @@
           "response": "off",
           "accept": [
             "off",
-            "set"
+            "set",
+            "on",
+            "check"
           ]
         },
         {
@@ -218,7 +216,8 @@
           "response": "auto, auto, auto, auxiliary",
           "accept": [
             "set",
-            "check"
+            "check",
+            "off"
           ],
           "check": {
             "var": "hydraulic_pump_on",
@@ -231,7 +230,8 @@
           "response": "off",
           "accept": [
             "off",
-            "set"
+            "set",
+            "check"
           ],
           "check": {
             "var": "pack_left_on",
@@ -313,6 +313,19 @@
           ],
           "check": {
             "var": "hydraulic_pump_on",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Generator controls",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "generator_on",
             "op": "eq",
             "value": true
           }
@@ -761,7 +774,9 @@
           "response": "on",
           "accept": [
             "on",
-            "set"
+            "set",
+            "off",
+            "check"
           ]
         },
         {
@@ -829,7 +844,13 @@
           "accept": [
             "off",
             "check"
-          ]
+          ],
+          "check": {
+            "var": "hydraulic_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Generator controls",
@@ -870,7 +891,9 @@
           "response": "off",
           "accept": [
             "off",
-            "check"
+            "check",
+            "on",
+            "set"
           ]
         }
       ]

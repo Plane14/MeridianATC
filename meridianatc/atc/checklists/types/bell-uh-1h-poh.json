@@ -1,6 +1,6 @@
 {
   "_comment": "Bell UH-1H Huey utility helicopter normal flows.",
-  "source": "Bell UH-1H Operator Manual (-10) normal checklists",
+  "source": "flightchecklist.app/msfs/bell-uh-1h-huey",
   "match": [
     "bell-uh-1h-huey",
     "uh-1h",
@@ -9,12 +9,607 @@
     "uh1"
   ],
   "checklists": {
-    "before_start": {
-      "title": {
-        "en": "before start",
-        "fr": "avant démarrage"
-      },
+    "preflight": {
+      "title": "preflight",
       "items": [
+        {
+          "challenge": "Mission Brief",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "TM 8-1: mission planning covers the flight plan, operating limits, weight and balance, and performance.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weather Briefing",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Check METAR/TAF at departure and destination. Wind direction is critical for approach planning. CAUTION: TM 5-10: intentional flight into severe or extreme turbulence is prohibited, and intentional flight into thunderstorms is prohibited.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs / Airspace",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Check for TFRs, heliport closures, restricted areas and airspace restrictions along the route.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Icing Conditions",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Planning",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Refer to TM Chapter 7 for recommended airspeeds, power settings and fuel flow. An auxiliary fuel kit adds up to 300 US gallons (TM 2-27).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Balance / Payload",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: TM 5-9: maximum gross weight is 9,500 pounds. Cargo hook maximum is 4,000 pounds. Cargo floor loading must not exceed 100 pounds per square foot.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Center of Gravity",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: TM 5-8: do not carry external loads with the CG aft of station 142. At an aft CG (station 140 to 144) terminate the approach at a minimum five-foot hover to prevent striking the tail.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Performance Planning",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Refer to TM Chapter 7 or 7.1. Density altitude determines hover capability and maximum payload.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Height Velocity Diagram",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "TM Figure 9-3 at 324 rotor RPM. The chart is applicable for all gross weights up to and including 9,500 pounds.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wind Limits",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: TM 5-13: maximum crosswind for hover is 30 knots and maximum tailwind for hover is 30 knots. The helicopter may be started in a maximum wind of 30 knots or a maximum gust spread of 15 knots.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Zone Survey",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Review landing zone size, obstacles, approach and departure paths, and alternates. CAUTION: TM 5-17: maximum slope landing capability is 10 degrees cross slope or nose up, 7 degrees nose down. Exercise caution above 5 degrees since rigging, loading and wind may result in contacting the control stops.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radio Frequencies",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Note tower, approach, CTAF and enroute frequencies.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "BAT Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "TM 8-12: set before walking around.",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "check - freedom of movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Center cyclic, collective down.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Area 1 - Main Rotor Blade",
+          "response": "check condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Area 2 - Engine Compartment",
+          "response": "check - fluid lines and connections",
+          "accept": [
+            "check"
+          ],
+          "note": "Check condition and security. Cowling secure.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Area 3 - Tailboom",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Skin condition, driveshaft cover secure, synchronized elevator, antennas, tail skid.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Area 4 - Tail Rotor Gearboxes (90 and 42 Degree)",
+          "response": "check - condition, oil levels, filler caps secure",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Area 4 - Tail Rotor",
+          "response": "check - condition and free movement on flapping axis",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "note": "The tail rotor blades should be checked as the main rotor blade is rotated.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Area 5 - Hydraulic Fluid Sight Gage",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Area 5 - Landing Gear",
+          "response": "check - condition and security",
+          "accept": [
+            "check"
+          ],
+          "note": "Ground handling wheels removed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Area 5 - Static Port",
+          "response": "check unobstructed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Area 6 - Main Rotor System",
+          "response": "check - condition and security",
+          "accept": [
+            "check"
+          ],
+          "note": "Check level of fluid in dampers, blade grips and pillow blocks.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Area 6 - Transmission and Hydraulic Filler Caps",
+          "response": "secure",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Area 6 - Main Driveshaft",
+          "response": "check - condition and security",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Area 6 - Engine Air Intake",
+          "response": "check unobstructed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Area 6 - Pitot Static Tube",
+          "response": "check - security and unobstructed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transmission Oil Level",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cargo",
+          "response": "check - proper loading and security",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Loose Equipment",
+          "response": "stowed",
+          "accept": [
+            "check"
+          ],
+          "note": "Stow rotor blade tiedown, pitot tube cover, tailpipe cover and other equipment.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passenger Seats and Belts",
+          "response": "check - condition and security",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "First Aid Kits and Fire Extinguisher",
+          "response": "check secure",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Crew and Passenger Briefing",
+          "response": "complete as required",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "DC Circuit Breakers",
+          "response": "in",
+          "accept": [
+            "check"
+          ],
+          "note": "Except for armament and special equipment.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "PITOT HTR Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ANTI COLL Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "POSITION Lights Switches",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "STEADY or FLASH for night, OFF for day.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "CARGO REL and WIPERS Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "wiper_pos",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "CABIN HEATING Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INST LTG Switches",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PHASE Switch",
+          "response": "ac",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INVTR Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "AC power stays off until after the engine is started.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "MAIN GEN Switch",
+          "response": "on - cover down",
+          "accept": [
+            "on",
+            "down"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "VM Selector",
+          "response": "ess bus",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NON-ESS BUS Switch",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "STARTER GEN Switch",
+          "response": "start",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "BAT Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ground Power Unit",
+          "response": "connect for gpu start",
+          "accept": [
+            "check"
+          ],
+          "note": "Only if a GPU start is being made.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FIRE Warning Indicator Light",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Press to Test Caution / Warning Lights",
+          "response": "check as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Systems Instruments",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Check engine and transmission systems for static indications, slippage marks and ranges.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Avionics Equipment",
+          "response": "off - set as desired",
+          "accept": [
+            "off",
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "External Stores Jettison Handle",
+          "response": "check safetied",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GOV Switch",
+          "response": "auto",
+          "accept": [
+            "check",
+            "on",
+            "set"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "rotor_governor_on",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "DE-ICE Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MAIN FUEL Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "START FUEL Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "All Other Fuel Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CAUTION Panel Lights",
+          "response": "test and reset",
+          "accept": [
+            "value",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "HYD CONT Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FORCE TRIM Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CHIP DET Switch",
+          "response": "both",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "check - full travel",
+          "accept": [
+            "check"
+          ],
+          "note": "Center cyclic and pedals; collective pitch full down.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "set to field elevation",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
         {
           "challenge": "Battery and beacon",
           "response": "on",
@@ -35,18 +630,6 @@
           ]
         },
         {
-          "challenge": "Main fuel switch",
-          "response": "on",
-          "accept": [
-            "on"
-          ],
-          "check": {
-            "var": "fuel_pump_on",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
           "challenge": "Governor switch",
           "response": "auto",
           "accept": [
@@ -57,6 +640,954 @@
             "var": "rotor_governor_on",
             "op": "eq",
             "value": true
+          }
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "Fireguard",
+          "response": "posted if available",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotor Blades",
+          "response": "check clear and untied",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ignition Key Lock Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "set for start",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Position the throttle as near as possible, on the decrease side, to the engine idle stop.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Start Switch",
+          "response": "press and hold - note start time",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "note": "Note the DC voltmeter indication. Battery starts can be made below 24 volts provided the voltage is not below 14 volts when cranking through 10 percent N1. CAUTION: TM 5-7b: maximum starter energize time is 40 seconds, with a three-minute cooling time between attempts and three attempts in any one hour. Note the DC voltmeter indication. Battery starts can be made below 24 volts provided the voltage is not below 14 volts when cranking through 10 percent N1. CAUTION: TM 5-7b: maximum starter energize time is 40 seconds, with a three-minute cooling time between attempts and three attempts in any one hour. Or after 40 seconds, whichever occurs first. Note the DC voltmeter indication. Battery starts can be made below 24 volts provided the voltage is not below 14 volts when cranking through 10 percent N1. CAUTION: TM 5-7b: maximum starter energize time is 40 seconds, with a three-minute cooling time between attempts and three attempts in any one hour.",
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Main Rotor",
+          "response": "check turning at 15 percent n1",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exhaust Temperature",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "Flames emitting from the tailpipe are acceptable if the EGT limits are not exceeded.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "START FUEL Switch",
+          "response": "off at 40 percent n1",
+          "accept": [
+            "off",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Start Switch",
+          "response": "release at 40 percent n1",
+          "accept": [
+            "value",
+            "check"
+          ],
+          "note": "Or after 40 seconds, whichever occurs first. Note the DC voltmeter indication. Battery starts can be made below 24 volts provided the voltage is not below 14 volts when cranking through 10 percent N1. CAUTION: TM 5-7b: maximum starter energize time is 40 seconds, with a three-minute cooling time between attempts and three attempts in any one hour. Or after 40 seconds, whichever occurs first. Note the DC voltmeter indication. Battery starts can be made below 24 volts provided the voltage is not below 14 volts when cranking through 10 percent N1. CAUTION: TM 5-7b: maximum starter energize time is 40 seconds, with a three-minute cooling time between attempts and three attempts in any one hour.",
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "advance slowly to engine idle",
+          "accept": [
+            "check",
+            "set",
+            "value"
+          ],
+          "note": "Advance slowly past the engine idle stop to the engine idle position, then manually check the engine idle stop by attempting to close the throttle. Position the throttle as near as possible, on the decrease side, to the engine idle stop.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "N1",
+          "response": "68 to 72 percent",
+          "accept": [
+            "value"
+          ],
+          "note": "Hold very slight pressure against the engine idle stop during the check. A slight rise in N1 may be anticipated after releasing pressure on the throttle.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "INVTR Switch",
+          "response": "main on",
+          "accept": [
+            "on"
+          ],
+          "note": "CAUTION: The copilot attitude indicator should be caged and held momentarily as inverter power is applied.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine and Transmission Oil Pressures",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Figure 5-1: engine oil pressure minimum at engine idle is 25 PSI; 80 to 100 PSI is the continuous range and 100 PSI is the maximum. Transmission oil pressure minimum is 30 PSI, continuous 40 to 60 PSI, maximum 70 PSI.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "GPU",
+          "response": "disconnect",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Avionics",
+          "response": "on",
+          "accept": [
+            "on",
+            "off"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "STARTER GEN Switch",
+          "response": "stby gen",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel System",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Figure 5-1: fuel pressure continuous range is 5 to 35 PSI.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine System",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Figure 5-1: N1 maximum is 101.5 percent. Exhaust temperature continuous range is 400 to 610 degC; 610 to 625 degC is limited to 30 minutes.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transmission System",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Figure 5-1: transmission oil temperature maximum is 110 degC.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Electrical System - AC",
+          "response": "112 to 118 volts",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Electrical System - DC",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "27 volts at 26 degC and above, 28 volts from 0 degC to 26 degC, 28.5 volts below 0 degC.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "RPM",
+          "response": "6600",
+          "accept": [
+            "value",
+            "check",
+            "green"
+          ],
+          "note": "As the throttle is increased, the low rpm audio and warning light should go off at 6100 to 6300 rpm.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Avionics and Flight Instruments",
+          "response": "check and set as required",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Health Indicator Test (HIT) Check",
+          "response": "perform as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Refer to the HIT/EGT log in the helicopter logbook. A difference of plus or minus 20 degC or greater from baseline EGT requires an entry on DA Form 2408-13-1; plus or minus 30 degC or greater and the aircraft shall not be flown.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Systems",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Check engine, transmission, electrical and fuel systems indications.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Avionics",
+          "response": "as required",
+          "accept": [
+            "check",
+            "on",
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Crew, Passengers and Mission Equipment",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot heat and transponder",
+          "response": "on / alt",
+          "accept": [
+            "set",
+            "on"
+          ],
+          "check": [
+            {
+              "var": "pitot_heat",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "var": "transponder_state",
+              "op": "in",
+              "value": [
+                3,
+                4
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "taxi": {
+      "title": "taxi",
+      "items": [
+        {
+          "challenge": "Engine and Transmission Instruments",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "VSI and Altimeter",
+          "response": "check - indication of climb and descent",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Slip Indicator",
+          "response": "check - ball free in race",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Turn Needle, Heading Indicator and Magnetic Compass",
+          "response": "check - turn indication left and right",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Attitude Indicator",
+          "response": "check - nose high and low, banks left and right",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed Indicator",
+          "response": "check airspeed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Power Check",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Compare the indicated torque required to hover with the predicted values from the performance charts. CAUTION: The torque gauge is marked with the maximum torque limit for the individual engine as reflected by its engine Data Plate Torque. Refer to the Torque Available chart in TM Chapter 7.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Hover",
+          "response": "stabilize at approximately 3 feet skid height",
+          "accept": [
+            "value"
+          ],
+          "note": "Align the helicopter with the desired take-off course.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cyclic",
+          "response": "apply forward smoothly and gradually",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Collective",
+          "response": "increase simultaneously",
+          "accept": [
+            "check"
+          ],
+          "note": "Coordinated climb, or level acceleration at approximately 3 to 5 feet skid height (TM 8-33).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pedals",
+          "response": "adjust to maintain heading",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Torque",
+          "response": "apply maximum available",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Maximum torque available should be applied without exceeding helicopter limits, prior to accelerating through effective translational lift.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Climb Airspeed",
+          "response": "establish",
+          "accept": [
+            "check"
+          ],
+          "note": "Approximately five knots prior to reaching the desired climb airspeed, gradually release forward cyclic pressure and allow the helicopter to begin a constant airspeed climb. CAUTION: Care must be taken not to decrease airspeed during the climb out since this may result in the helicopter descending.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_takeoff": {
+      "title": "after takeoff",
+      "items": [
+        {
+          "challenge": "Airspeed",
+          "response": "select to clear obstacles",
+          "accept": [
+            "set"
+          ],
+          "note": "TM 8-35: after take-off select the speed necessary to clear obstacles. When obstacles are cleared, adjust airspeed as desired at or above the maximum rate of climb airspeed. Refer to TM Chapter 7 for recommended airspeeds.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "RPM",
+          "response": "6600",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Figure 5-1: exhaust temperature above 610 degC is limited to 30 minutes and 625 degC is the maximum for that period.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Power",
+          "response": "adjust for required airspeed",
+          "accept": [
+            "check"
+          ],
+          "note": "TM 8-36: refer to Chapter 7 for recommended airspeeds, power settings and fuel flow.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotor RPM",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Figure 5-1: 294 to 324 rotor RPM continuous (6400 to 6600 engine RPM). 339 rotor RPM is the maximum. CAUTION: TM 5-6b: with metal main rotor blades installed, restrict rotor speed to 319 to 324 RPM (6500 to 6600 engine RPM) during cruise flight. This restriction does not apply with composite blades.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel State",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Navigation",
+          "response": "check - heading and position",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine and Transmission Instruments",
+          "response": "scan",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "Power and Attitude",
+          "response": "adjust",
+          "accept": [
+            "check"
+          ],
+          "note": "TM 8-37: adjust power and attitude as necessary to attain and maintain the desired speed and rate during descent. Refer to Chapter 7 for power requirements at selected airspeeds and rates of descent.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mission Equipment Checks",
+          "response": "accomplish",
+          "accept": [
+            "check"
+          ],
+          "note": "All checks of mission equipment that must be made in preparation for landing should be accomplished during descent.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set - local qnh",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Zone",
+          "response": "identify",
+          "accept": [
+            "check"
+          ],
+          "note": "Note wind direction, obstacles and surface condition.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "RPM",
+          "response": "6600",
+          "accept": [
+            "value",
+            "check",
+            "green"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Crew, Passengers and Mission Equipment",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing light",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          }
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Approach",
+          "response": "establish",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Aft CG Consideration",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: TM 5-8c: when flying at an aft CG (station 140 to 144) terminate the approach at a minimum of a five-foot hover prior to landing to prevent striking the tail on the ground.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Touchdown",
+          "response": "skids on ground - level attitude",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Collective",
+          "response": "full down after touchdown",
+          "accept": [
+            "down"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Run-On Landing (If Required)",
+          "response": "touchdown above etl",
+          "accept": [
+            "check"
+          ],
+          "note": "TM 8-39b: a run-on landing may be used during hydraulic power failure, some flight control malfunctions, and certain environmental conditions. The approach is shallow and flown at an airspeed that provides safe helicopter control, with touchdown above effective translational lift. After ground contact slowly decrease collective pitch to minimize forward speed.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Throttle",
+          "response": "engine idle for two minutes",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FORCE TRIM Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PITOT HTR",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Steps 117 through 122 are to be completed after the last flight of the day if system operation was not verified during the mission. Place the PITOT HTR switch ON, note the loadmeter increase, then OFF.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "INVTR Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Check for INST INVERTER caution light illumination, then switch to SPARE and check the caution light goes off.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "AC Voltmeter",
+          "response": "check 112 to 118 volts",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MAIN GEN Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "The DC GENERATOR caution light should illuminate and the standby generator loadmeter should indicate a load.",
+          "execution": "verified",
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "MAIN GEN Switch",
+          "response": "on - guard closed",
+          "accept": [
+            "on",
+            "off"
+          ],
+          "note": "The DC GENERATOR caution light should be out and the main generator loadmeter should indicate a load. The DC GENERATOR caution light should illuminate and the standby generator loadmeter should indicate a load.",
+          "execution": "verified",
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "STARTER GEN Switch",
+          "response": "start",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          }
+        },
+        {
+          "challenge": "Center Pedestal FUEL Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Center Pedestal Avionics",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Overhead INVTR Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Overhead PITOT HTR Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Overhead LTS Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Overhead MISC Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Overhead CABIN HEATING Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Overhead INST LTG Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BAT Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "CAUTION: TM 5-16: the helicopter should not be towed for 25 minutes after the battery and inverter switches have been turned off, to prevent damage to the attitude and directional gyros.",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ignition Keylock Switch",
+          "response": "remove key as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Walk-Around",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "Check for damage, fluid leaks and levels.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mission Equipment",
+          "response": "secure",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DA Forms 2408-12 and 2408-13",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "An entry on DA Form 2408-13 is required if the helicopter was flown in a loose grass environment, operated in a salt-laden environment, exposed to radioactivity, operated in rain, ice or snow, or operated in a volcanic ash environment. An entry is also required any time an operating limit was exceeded.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Helicopter",
+          "response": "secure",
+          "accept": [
+            "check"
+          ],
+          "note": "Install rotor blade tiedown, pitot tube cover and tailpipe cover.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Idle cool-down",
+          "response": "idle 2 minutes, cutoff",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "engines_running",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Main fuel switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Avionics",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Battery",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
           }
         }
       ]
@@ -124,137 +1655,6 @@
             "var": "rotor_governor_on",
             "op": "eq",
             "value": true
-          }
-        }
-      ]
-    },
-    "before_takeoff": {
-      "title": {
-        "en": "before takeoff",
-        "fr": "avant décollage"
-      },
-      "items": [
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        },
-        {
-          "challenge": "Pitot heat and transponder",
-          "response": "on / alt",
-          "accept": [
-            "set",
-            "on"
-          ],
-          "check": [
-            {
-              "var": "pitot_heat",
-              "op": "eq",
-              "value": true
-            },
-            {
-              "var": "transponder_state",
-              "op": "in",
-              "value": [
-                3,
-                4
-              ]
-            }
-          ]
-        }
-      ]
-    },
-    "before_landing": {
-      "title": {
-        "en": "before landing",
-        "fr": "avant atterrissage"
-      },
-      "items": [
-        {
-          "challenge": "Landing light",
-          "response": "on",
-          "accept": [
-            "on"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "RPM",
-          "response": "6600 / 324 green",
-          "accept": [
-            "check",
-            "value",
-            "green"
-          ]
-        }
-      ]
-    },
-    "shutdown": {
-      "title": {
-        "en": "shutdown",
-        "fr": "arrêt"
-      },
-      "items": [
-        {
-          "challenge": "Idle cool-down",
-          "response": "idle 2 minutes, cutoff",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "engines_running",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Main fuel switch",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "fuel_pump_on",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Avionics",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "avionics_master",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Battery",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": false
           }
         }
       ]

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import re
+
 from ...sim.adapters.rotorcraft import send_collective, source_is_xplane
 from ...sim.state import combustion
 from ._shared import (
-    _engine_check,
+    _reported_slots,
+    holds,
     ip,
     log,
     time,
@@ -134,13 +137,116 @@ class ChecklistsMixin(GroundControlMixin):
         # FO cannot leave generators, condition levers and fuel selectors
         # untouched for minutes merely because the voice is still being
         # synthesised. Work and verify the item while the line catches up.
+        if self._shutdown_cooldown_pending(runner, item, now):
+            # A cooling line is a clock, not merely a throttle position
+            # that is already true. Hold the card there for the published
+            # time so the cutoff step cannot be read early.
+            return
+        if self._phase_condition_pending(runner, item, state):
+            # Takeoff cards often include the positive-climb gear or the
+            # autopilot engagement line. Those are not disagreements while
+            # the aeroplane is still on the runway; hold the card at the
+            # line until its procedure time instead of opening it.
+            self._checklist_item_since = now
+            self._checklist_perform_since = now
+            return
+        if self._reference_unresolved(runner, item):
+            # Clearance-derived MCP/FCU targets are often the last input
+            # to arrive during cockpit preparation. The line must wait for
+            # that clearance rather than fail strict verification or be
+            # answered before there is a target to set.
+            self._checklist_item_since = now
+            self._checklist_perform_since = now
+            return
         if self._perform_check_item(state, item) \
                 and now - self._checklist_perform_since < 4.0:
             self._checklist_item_since = now
             return
-        if now - self._checklist_item_since >= 2.0:
+        answer_after = 3.5 if getattr(item, "execution", "") == "manual" else 2.0
+        if now - self._checklist_item_since >= answer_after:
             runner.fo_answer()
             self._checklist_item_since = now
+
+    def _shutdown_cooldown_pending(self, runner, item, now: float) -> bool:
+        """A shutdown cooling line whose published dwell is still running."""
+        if getattr(runner, "running", "") != "shutdown":
+            return False
+        try:
+            text = (item.challenge_in("en") + " " + item.response_in("en")).lower()
+        except Exception:
+            text = (str(getattr(item, "challenge", "")) + " "
+                    + str(getattr(item, "response", ""))).lower()
+        if "cooldown" not in text and "cool down" not in text                 and not re.search(r"idle[^.]*(?:for|at)[^.]*(?:minute|min|second|sec)", text):
+            return False
+        words = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+                 "1": 1, "2": 2, "3": 3, "4": 4, "5": 5}
+        amount = 0.0
+        for word, number in words.items():
+            if re.search(rf"{word}\s*(?:minute|min)s?", text):
+                amount = float(number) * 60.0
+                break
+            if re.search(rf"{word}\s*(?:second|sec)s?", text):
+                amount = float(number)
+                break
+        if not amount:
+            amount = 60.0 if "cool" in text else 0.0
+        if not amount:
+            return False
+        since = float(getattr(self, "_checklist_item_since", now) or now)
+        return now - since < amount
+
+    @staticmethod
+    def _phase_condition_pending(runner, item, state) -> bool:
+        """A verified line whose procedure time has not arrived yet."""
+        expected_of = getattr(runner, "_expected", None)
+        on_ground = bool(getattr(state, "on_ground", False))
+        agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+        for check in getattr(item, "checks", ()) or ():
+            try:
+                expected = expected_of(check) if callable(expected_of) else getattr(check, "value", None)
+            except Exception:
+                expected = getattr(check, "value", None)
+            if getattr(check, "var", "") == "gear_down" and expected is False:
+                try:
+                    vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+                except (TypeError, ValueError):
+                    vs = 0.0
+                # Positive climb is part of the gear-up call, not merely
+                # weight-off-wheels. Where the sim does not publish a useful
+                # rate yet, fifty feet AGL is the conservative evidence of it.
+                if on_ground or (vs < 100.0 and agl < 50.0):
+                    return True
+            running = getattr(runner, "running", "")
+            if (getattr(check, "var", "") == "flaps_index"
+                    and expected == 0
+                    and running in {"takeoff", "after_takeoff", "go_around"}
+                    and (on_ground or agl < 400.0)):
+                return True
+            if getattr(check, "var", "") == "autopilot" and expected is True:
+                try:
+                    text = (item.challenge_in("en") + " " + item.response_in("en")).lower()
+                except Exception:
+                    text = ""
+                ap_agl = 400.0 if "400" in text else 100.0 if "100" in text else 300.0
+                if on_ground or agl < ap_agl:
+                    return True
+        return False
+
+    @staticmethod
+    def _reference_unresolved(runner, item) -> bool:
+        """A clearance-derived target is pending, not wrong or absent."""
+        expected = getattr(runner, "_expected", None)
+        if not callable(expected):
+            return False
+        for check in getattr(item, "checks", ()) or ():
+            value = getattr(check, "value", None)
+            if value in {"$altitude", "$heading", "$runway", "$frequency"}:
+                try:
+                    if expected(check) is None:
+                        return True
+                except Exception:
+                    return True
+        return False
 
     def _run_checklist_for_phase(self, checklist_name: str) -> None:
         runner = getattr(getattr(self, 'crew', None), 'checklists', None)
@@ -178,36 +284,88 @@ class ChecklistsMixin(GroundControlMixin):
             self._checklist_active = name
             break
 
+    @staticmethod
+    def _item_engine(item) -> int | None:
+        """The one engine a line names, or None for a both/all-engines line."""
+        try:
+            challenge = item.challenge_in('en').lower()
+            response = item.response_in('en').lower()
+        except Exception:
+            challenge = str(getattr(item, 'challenge', '')).lower()
+            response = str(getattr(item, 'response', '')).lower()
+        # A bare "right" in the response can be a tank or lever position
+        # rather than engine two; in the challenge it names the side's
+        # control. Numbered engines count in either half of the line.
+        engine_two = r"eng(?:ine)?\.?\s*(?:2|two)|number\s*(?:2|two)"
+        engine_one = r"eng(?:ine)?\.?\s*(?:1|one)|number\s*(?:1|one)"
+        if (re.search(engine_two, challenge)
+                or re.search(engine_two, response)
+                or re.search(r"\b(right|starboard)\b", challenge)
+                or re.search(r"(?:^|\s)r(?:\s|$)", challenge)):
+            return 2
+        if (re.search(engine_one, challenge)
+                or re.search(engine_one, response)
+                or re.search(r"\b(left|port)\b", challenge)
+                or re.search(r"(?:^|\s)l(?:\s|$)", challenge)):
+            return 1
+        return None
+
     def _perform_check_item(self, state, item) -> bool:
-        """Move the switch an item's check names, where it disagrees."""
-        checks = getattr(item, "checks", None) or ()
+        """Move the control an item verifies or explicitly owns."""
+        checks = list(getattr(item, "checks", None) or ())
+        # no_check means the add-on does not publish the state for
+        # verification; it does not mean the cockpit control is imaginary.
+        # The stripped condition survives as an action so the FO still
+        # performs the physical step instead of merely narrating it.
+        for action in getattr(item, "actions", None) or ():
+            if not any(action.var == check.var
+                       and getattr(action, "engine", None) == getattr(check, "engine", None)
+                       for check in checks):
+                checks.append(action)
         if not checks:
             return False
+        engine = self._item_engine(item)
         asked_any = False
         for check in checks:
-            if self._move_for_check(state, check):
+            target_engine = getattr(check, "engine", None) or engine
+            if self._move_for_check(state, check, engine=target_engine):
                 asked_any = True
         return asked_any
 
-    def _move_for_check(self, state, check) -> bool:
-        if check.var in getattr(state, "unavailable", ()):
-            return False
+    def _move_for_check(self, state, check, engine: int | None = None) -> bool:
+        if engine is None:
+            engine = getattr(check, "engine", None)
         runner = self.crew.checklists
         try:
             expected = runner._expected(check)
         except Exception:
             expected = check.value
-        ok, _actual = _engine_check(state, check, expected)
-        if ok:
+        if expected is None:
             return False
+        # Control execution is stricter than the old unknown-is-agreement
+        # verification rule: an unread or unpublished switch is not already
+        # in the required position. Try the documented control even when
+        # the add-on cannot read it back; verification remains strict in
+        # the runner, while no_check items survive as unverified actions.
+        slots = _reported_slots(state, check.var,
+                                getattr(check, "engine", None) or engine)
+        if slots:
+            try:
+                if all(getattr(state, name, None) is not None
+                       and holds(check, getattr(state, name), expected)
+                       for name in slots):
+                    return False
+            except (TypeError, ValueError):
+                pass
         op = getattr(check, "op", "eq") or "eq"
+        sent_key = f"{check.var}#{engine or 0}"
         if check.var in self._TOGGLED_ONCE \
-                and check.var in self._checklist_sent:
+                and sent_key in self._checklist_sent:
             return True
         if check.var == "parking_brake" \
                 and getattr(state, "parking_brake_trap", False) \
                 and _want_check_on(expected, op) \
-                and check.var in self._checklist_sent:
+                and sent_key in self._checklist_sent:
             # A trapped-pressure system never gets its parking brake set
             # -- toe braking substitutes, hydraulically invisible to the
             # parking ratio -- so the verification can never pass and the
@@ -222,8 +380,32 @@ class ChecklistsMixin(GroundControlMixin):
         } or (check.var.startswith("eng")
               and check.var.endswith("_ignition_on"))
         running_name = getattr(runner, "running", "")
-        ground_cards = ("preflight", "before_start", "after_start", "taxi",
-                        "before_takeoff", "after_landing", "shutdown")
+        if running_name == "engine_start":
+            stem = check.var
+            if stem.startswith("eng_"):
+                stem = stem[4:]
+            else:
+                for engine_no in range(2, 17):
+                    prefix = f"eng{engine_no}_"
+                    if stem.startswith(prefix):
+                        stem = stem[len(prefix):]
+                        break
+            if stem in {
+                "engines_running", "combustion", "condition_pct", "mixture_pct",
+                "throttle_pct", "prop_pct", "starter_active", "ignition_on",
+                "magneto_pos", "fuel_pump_on", "fuel_selector",
+            } or stem.startswith("magneto"):
+                # The engine-start procedure owns priming, motoring, fuel
+                # introduction and starter cut. The card verifies those
+                # lines; it must not drag the condition lever or mixture
+                # forward before the published N1/N2. This is not a
+                # checklist control write, so it also must not add the
+                # four-second movement hold: transient positions such as
+                # ignition START are verified while the procedure is in
+                # that stage, not after it has already released to BOTH.
+                return False
+        ground_cards = ("preflight", "before_start", "engine_start", "after_start",
+                        "taxi", "before_takeoff", "after_landing", "shutdown")
         if (start_only or running_name in ground_cards) \
                 and getattr(state, "on_ground", True) is False:
             # A ground card still running because speech synthesis was slow
@@ -236,12 +418,13 @@ class ChecklistsMixin(GroundControlMixin):
                 and check.var in ("mixture_pct", "condition_pct", "magneto_pos", "fuel_selector") \
                 and not _want_check_on(expected, op) and op != "ne":
             return False
-        asked = self._switch_for(state, check.var, expected, op=op)
+        asked = self._switch_for(state, check.var, expected, op=op, engine=engine)
         if asked:
-            self._checklist_sent.add(check.var)
+            self._checklist_sent.add(sent_key)
         return asked
 
-    def _switch_for(self, state, var: str, expected, op: str = "eq") -> bool:
+    def _switch_for(self, state, var: str, expected, op: str = "eq",
+                    engine: int | None = None) -> bool:
         """The cockpit control behind a checklist variable, phase-guarded."""
         d = self.director
         want_on = _want_check_on(expected, op)
@@ -252,6 +435,10 @@ class ChecklistsMixin(GroundControlMixin):
         if op == 'min' and var in self._FULL_RANGE_VARS:
             num_val = 100.0
         eng_count = max(1, min(16, int(getattr(state, "engine_count", 0) or 1)))
+        if engine is not None and 1 <= engine <= eng_count:
+            engine_indexes = (engine,)
+        else:
+            engine_indexes = tuple(range(1, eng_count + 1))
         on_ground = bool(getattr(state, "on_ground", False))
         gs = getattr(state, "ground_speed_kt", 0.0) or 0.0
         parked = on_ground and gs <= 5.0
@@ -265,7 +452,7 @@ class ChecklistsMixin(GroundControlMixin):
             if pos == 0.0 and not parked:
                 return False
             wrote = False
-            for idx in range(1, eng_count + 1):
+            for idx in engine_indexes:
                 wrote = d.write(f"FUEL TANK SELECTOR:{idx}", pos) or wrote
             return wrote
 
@@ -291,8 +478,14 @@ class ChecklistsMixin(GroundControlMixin):
 
         def _magnetos() -> bool:
             wrote = False
-            for idx in range(1, eng_count + 1):
+            for idx in engine_indexes:
                 wrote = self._magneto(d, idx, expected, state) or wrote
+            return wrote
+
+        def _cowl_flaps() -> bool:
+            wrote = False
+            for idx in engine_indexes:
+                wrote = d.cowl_flaps(num_val / 100.0, engine=idx) or wrote
             return wrote
 
         table = {
@@ -335,7 +528,8 @@ class ChecklistsMixin(GroundControlMixin):
             "mixture_pct": lambda: (
                 self._checklist_cutoff_allowed(state, num_val)
                 and (num_val > 0.0 or parked)
-                and d.mixture(num_val / 100.0)),
+                and (d.write(f"GENERAL ENG MIXTURE LEVER POSITION:{engine}", num_val)
+                     if engine is not None else d.mixture(num_val / 100.0))),
             "apu_pct": lambda: _apu_write(),
             "collective_position": lambda: send_collective(
                 d.send,
@@ -353,11 +547,20 @@ class ChecklistsMixin(GroundControlMixin):
             "condition_pct": lambda: (
                 self._checklist_cutoff_allowed(state, num_val)
                 and (num_val > 0.0 or parked)
-                and d.condition(max(1.0, round(num_val / 50.0))
-                               if num_val > 0.0 else 0.0)),
+                and (d.write("TURB ENG CONDITION LEVER POSITION:"
+                             f"{engine}",
+                             max(1.0, round(num_val / 50.0)) if num_val > 0.0 else 0.0,
+                             unit="Enum")
+                     if engine is not None else d.condition(
+                         max(1.0, round(num_val / 50.0)) if num_val > 0.0 else 0.0))),
             "throttle_pct": lambda: ((not on_ground or gs <= 30.0 or num_val <= 20.0)
-                                     and d.throttle(min(1.0, num_val / 100.0))),
-            "prop_pct": lambda: d.prop(min(1.0, num_val / 100.0)),
+                                     and (d.write("GENERAL ENG THROTTLE LEVER POSITION:"
+                                                  f"{engine}", num_val)
+                                          if engine is not None
+                                          else d.throttle(min(1.0, num_val / 100.0)))),
+            "prop_pct": lambda: (
+                d.write(f"GENERAL ENG PROPELLER LEVER POSITION:{engine}", num_val)
+                if engine is not None else d.prop(min(1.0, num_val / 100.0))),
             "transponder_state": lambda: _transponder_state_write(),
             "transponder_code": lambda: d.transponder(str(expected)),
             "com1_standby": lambda: d.com1_standby(num_val),
@@ -366,22 +569,36 @@ class ChecklistsMixin(GroundControlMixin):
             "kohlsman_hpa": lambda: d.kohlsman(self._altimeter_hpa(expected)),
             "flaps_index": lambda: self._checklist_flaps(state, expected),
             "spoilers": lambda: d.spoilers(min(1.0, num_val)),
-            "fuel_pump_on": lambda: self._write_engines(
-                d, "GENERAL ENG FUEL PUMP SWITCH", 1.0 if want_on else 0.0, eng_count),
+            "fuel_pump_on": lambda: (
+                d.write(f"GENERAL ENG FUEL PUMP SWITCH:{engine}", 1.0 if want_on else 0.0)
+                if engine is not None else self._write_engines(
+                    d, "GENERAL ENG FUEL PUMP SWITCH", 1.0 if want_on else 0.0, eng_count)),
             "generator_on": lambda: (
                 self._checklist_electrical_allowed(state, want_on)
-                and (want_on or parked) and self._write_engines(
-                    d, "GENERAL ENG GENERATOR SWITCH",
-                    1.0 if want_on else 0.0, eng_count)),
+                and (want_on or parked) and (
+                    d.write(f"GENERAL ENG GENERATOR SWITCH:{engine}",
+                            1.0 if want_on else 0.0)
+                    if engine is not None else self._write_engines(
+                        d, "GENERAL ENG GENERATOR SWITCH",
+                        1.0 if want_on else 0.0, eng_count))),
             "alternator_on": lambda: (
                 self._checklist_electrical_allowed(state, want_on)
-                and (want_on or parked) and self._write_engines(
-                    d, "GENERAL ENG MASTER ALTERNATOR",
-                    1.0 if want_on else 0.0, eng_count)),
-            "ignition_on": lambda: self._write_engines(
-                d, "TURB ENG IGNITION SWITCH", 1.0 if want_on else 0.0, eng_count),
-            "starter_active": lambda: self._starter(d, state, want_on),
-            "magneto_pos": lambda: (want_on or parked) and _magnetos(),
+                and (want_on or parked) and (
+                    d.write(f"GENERAL ENG MASTER ALTERNATOR:{engine}",
+                            1.0 if want_on else 0.0)
+                    if engine is not None else self._write_engines(
+                        d, "GENERAL ENG MASTER ALTERNATOR",
+                        1.0 if want_on else 0.0, eng_count))),
+            "ignition_on": lambda: (
+                d.write(f"TURB ENG IGNITION SWITCH:{engine}", 1.0 if want_on else 0.0)
+                if engine is not None else self._write_engines(
+                    d, "TURB ENG IGNITION SWITCH", 1.0 if want_on else 0.0, eng_count)),
+            "starter_active": lambda: (
+                d.starter(want_on, engine) if engine is not None
+                else self._starter(d, state, want_on)),
+            "magneto_pos": lambda: (want_on or parked) and (
+                self._magneto(d, engine, expected, state)
+                if engine is not None else _magnetos()),
             "magneto1_left": lambda: (want_on or parked) and self._magneto_side(
                 d, 1, True, want_on, state),
             "magneto1_right": lambda: (want_on or parked) and self._magneto_side(
@@ -391,6 +608,10 @@ class ChecklistsMixin(GroundControlMixin):
                 max(0.0, min(1.0, num_val))),
             "carb_heat_pct": lambda: self._write_engines(
                 d, "GENERAL ENG ANTI ICE POSITION", num_val / 100.0, eng_count),
+            "eng_cowl_pct": lambda: _cowl_flaps(),
+            "elevator_trim_pct": lambda: d.trim_elevator(num_val / 100.0),
+            "aileron_trim_pct": lambda: d.trim_aileron(num_val / 100.0),
+            "rudder_trim_pct": lambda: d.trim_rudder(num_val / 100.0),
             "exits_open_pct": lambda: self._write_indexed(d, "EXIT OPEN", num_val, 4),
             "brake_left_pct": lambda: d.write("BRAKE LEFT POSITION", num_val, unit="Percent"),
             "brake_right_pct": lambda: d.write("BRAKE RIGHT POSITION", num_val, unit="Percent"),
@@ -460,6 +681,20 @@ class ChecklistsMixin(GroundControlMixin):
                 f"eng{n}_magneto_pos",
                 lambda n=n: (want_on or parked) and self._magneto(d, n, expected, state))
             table.setdefault(
+                f"eng{n}_mixture_pct",
+                lambda n=n: self._checklist_cutoff_allowed(state, num_val) \
+                    and (num_val > 0.0 or parked) \
+                    and d.write(f"GENERAL ENG MIXTURE LEVER POSITION:{n}",
+                                num_val))
+            table.setdefault(
+                f"eng{n}_throttle_pct",
+                lambda n=n: d.write(
+                    f"GENERAL ENG THROTTLE LEVER POSITION:{n}", num_val))
+            table.setdefault(
+                f"eng{n}_prop_pct",
+                lambda n=n: d.write(
+                    f"GENERAL ENG PROPELLER LEVER POSITION:{n}", num_val))
+            table.setdefault(
                 f"eng{n}_bleed_air_on",
                 lambda n=n: d.write(f"BLEED AIR ENGINE:{n}",
                                     1.0 if want_on else 0.0))
@@ -496,21 +731,34 @@ class ChecklistsMixin(GroundControlMixin):
     def _checklist_ready(self, name: str) -> bool:
         """Whether a gate may treat the named card as complete.
 
-        The runner's ``done`` set is authoritative. The finished/missing
-        sets are evidence, never credit: a reset, a fresh flight, or a book
-        or rules change cannot leave them bypassing a real card.
+        The runner's ``done`` set is authoritative, and a card done with
+        open items is not ready. The finished/missing sets are evidence,
+        never credit: a reset, a fresh flight, or a book or rules change
+        cannot leave them bypassing a real card.
         """
         runner = getattr(getattr(self, "crew", None), "checklists", None)
         if runner is None:
+            return True
+        try:
+            gates = self.config.immersion.first_officer.checklist_gates
+        except Exception:
+            gates = True
+        if not gates:
             return True
         self.state.checklists_missing.discard(name)
         self.state.checklists_finished.discard(name)
         book = getattr(runner, "book", None)
         rules = getattr(runner, "rules", "vfr")
         done = getattr(runner, "done", set())
+        open_items = getattr(runner, "open_items", {})
+        if not isinstance(open_items, dict):
+            open_items = {}
         if isinstance(done, (set, frozenset, list, tuple)) and name in done:
-            self.state.checklists_finished.add(name)
-            return True
+            if not open_items.get(name):
+                self.state.checklists_finished.add(name)
+                return True
+            self.state.checklists_finished.discard(name)
+            return False
         if book is None:
             return False
         try:
@@ -527,6 +775,55 @@ class ChecklistsMixin(GroundControlMixin):
     def _checklists_ready(self, *names: str) -> bool:
         """Whether every named checklist has genuinely finished."""
         return all(self._checklist_ready(name) for name in names if name)
+
+    def _shutdown_checklist_allows_cutoff(self) -> bool:
+        """Whether the shutdown card has reached its engine-cutoff step.
+
+        The phase controller must not overtake the card and cut fuel while
+        the FO is still working the securing items ahead of it. Once the
+        card reaches the type's cutoff/off step, the controller may help
+        that step physically; the step then verifies and the card owns the
+        remaining electrics-off order.
+        """
+        runner = getattr(getattr(self, "crew", None), "checklists", None)
+        if runner is None:
+            return True
+        if self._checklist_ready("shutdown"):
+            return True
+        done = getattr(runner, "done", set())
+        if isinstance(done, (set, frozenset, list, tuple)) and "shutdown" in done:
+            return False
+        if getattr(runner, "running", "") != "shutdown":
+            return False
+        try:
+            item, _state = runner.pending()
+        except Exception:
+            item = None
+        if item is None:
+            return False
+        try:
+            challenge = item.challenge_in("en").lower()
+            response = item.response_in("en").lower()
+        except Exception:
+            challenge = str(getattr(item, "challenge", "")).lower()
+            response = str(getattr(item, "response", "")).lower()
+        text = f"{challenge} {response}"
+        # A cooldown line names the engine but is exactly what the cutoff
+        # must wait for. Only the fuel/ignition cutoff step itself lets
+        # the controller help: start or fuel-control levers, condition
+        # levers, mixture cutoff, an explicitly shut-down engine, or the
+        # ignition-off line on a card with no separate fuel lever step.
+        if (("cooldown" in text or "cool down" in text)
+                and not re.search(r"cut\s*-?\s*off|cutoff", text)):
+            return False
+        if re.search(r"cut\s*-?\s*off|cutoff|shut\s*-?\s*down", text):
+            return True
+        if re.search(r"\b(start|fuel control|condition)\s+levers?\b", text):
+            return True
+        if "mixture" in challenge and re.search(r"off|idle|cut", response):
+            return True
+        return bool(re.search(r"\b(magnetos?|ignition)\b", challenge)
+                    and re.search(r"\boff\b", response))
 
     def _is_rotorcraft_state(self, state) -> bool:
         if getattr(self, "_heli", None) is not None \
@@ -854,7 +1151,14 @@ class ChecklistsMixin(GroundControlMixin):
     def _engines_for_checklist(self, want_on: bool, state=None) -> bool:
         """The engine-running state a shutdown/start item verifies."""
         if want_on:
-            return bool(self._send_event(b"ENGINE_AUTO_START", 1))
+            # A checklist verification must never be satisfied by the
+            # simulator's all-engines autostart shortcut. Ask the phase
+            # controller's typed start procedure for the engine instead;
+            # it owns prime/motoring, fuel introduction and starter cut.
+            if state is not None and hasattr(self, "_start_engines"):
+                self._start_engines(state)
+                return True
+            return False
         if state is None:
             state = getattr(self, "_last_state", None)
             if state is None:

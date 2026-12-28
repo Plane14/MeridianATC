@@ -1,6 +1,6 @@
 {
   "_comment": "Airbus/Eurocopter EC135 T1 twin-turbine helicopter IFR-capable normal flows.",
-  "source": "Eurocopter EC135 Flight Manual operating flows",
+  "source": "flightchecklist.app/msfs/ec135-t1",
   "match": [
     "ec135",
     "ec135-t1",
@@ -8,6 +8,1233 @@
     "ec35"
   ],
   "checklists": {
+    "preflight": {
+      "title": "preflight",
+      "items": [
+        {
+          "challenge": "Flight Planning",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "EC135 P2+ FM 4.2.1.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Types of Operation",
+          "response": "confirmed",
+          "accept": [
+            "check"
+          ],
+          "note": "EASA TCDS EASA.R.009 para III.11: VFR day and night, non-icing conditions. For IFR and Category A operation see the additional equipment requirements and limitations in the relevant EASA-approved RFMS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weather Briefing",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mass and Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "EC135 P2+ FM 4.2.2. CAUTION: TCDS para III.12: maximum mass is 2,720 kg. Operation between 2,720 kg and 2,835 kg is only permitted in accordance with RFMS 9.1-3 and when SB EC135-11-003 is incorporated.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Centre of Gravity",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "TCDS para III.13: maximum forward limit 4,180 mm aft of datum at 1,840 kg and 4,219 mm at 2,720 kg. Maximum rearward limit 4,570 mm at 1,500 kg and 4,387 mm at 2,720 kg. Lateral CG maximum deviation is 100 mm right or left.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cargo Loading",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "TCDS para III.19: cargo floor maximum load is 1,130 kg and maximum unit load is 600 kg per square metre.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seating and Crew",
+          "response": "confirmed",
+          "accept": [
+            "check"
+          ],
+          "note": "TCDS para III.16 and III.17: minimum flight crew is 1 pilot in the right seat. Maximum passenger seating is 1 cockpit and six cabin, or seven cabin if the kit described in RFMS 9.2-31 is installed and operated.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Planning",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "TCDS para III.7.1: standard fuel tank capacity is 680.0 litres with 670.5 litres usable up to s/n 0249, and 710.0 litres with 700.5 litres usable from s/n 0250 or with SB EC135-28-007. Self-sealing tanks hold slightly less.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altitude Planning",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "TCDS para III.10.1: maximum operating altitude is 20,000 ft (6,096 m) pressure altitude. Refer to the approved RFM for variation according to MTOW.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Height-Velocity Diagram",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "EC135 P2+ FM 4.6 directs the pilot to observe the Height-Velocity diagram described in Section 5 during the acceleration and climb.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radio Frequencies",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Helicopter Forms and Documents",
+          "response": "check - complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and CG",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Covers and Tie-Downs",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ice and Snow (If Any)",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ground Handling Wheels",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Tanks",
+          "response": "drain",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Equipment and Cargo",
+          "response": "secured",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Helicopter Heading",
+          "response": "into wind",
+          "accept": [
+            "check"
+          ],
+          "note": "EC135 P2+ FM 4.3.2: the area around the helicopter should be clear of all foreign objects.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Walk-Around - Fuselage RH",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "The exterior check is laid out as a walk-around starting forward right at the pilot's door and proceeding clockwise.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Walk-Around - Rear Structure",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Tail boom, Fenestron and rear structure.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Walk-Around - Fuselage LH",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Walk-Around - Cabin Top",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Main rotor head, blades and transmission area. TCDS para III.2: the main rotor is bearingless with 4 blades and 10.20 m diameter; the tail rotor is a Fenestron with 10 blades and 1.00 m diameter.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Walk-Around - Nose Area",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "The walk-around is completed at the helicopter nose area.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "External Power Unit",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "To avoid excessive drain on the helicopter battery, particularly in cold weather, all ground operations should be conducted using an external power unit. Prior to EPU connection make sure the battery is connected. When the battery is used, the operation of electrical equipment should be kept to a minimum.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seats and Pedals",
+          "response": "adjusted and locked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Safety Belt",
+          "response": "fastened",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pilot / Copilot Door",
+          "response": "check latches engaged",
+          "accept": [
+            "check"
+          ],
+          "note": "Check all latches properly engaged by pushing the doors outwards. If the optional pre-catch device is installed, the door must be in the fully closed position prior to the next opening.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Overhead Panel - Circuit Breakers",
+          "response": "all in",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Overhead Panel - Switches",
+          "response": "off or norm",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotor Brake Lever (If Installed)",
+          "response": "off (upward) position",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Instrument Panel - Instruments",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Clock",
+          "response": "check and set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Instrument Panel - Switches",
+          "response": "off or norm",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Static Pressure Switch",
+          "response": "static tube static pressure",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "COM/NAV Equipment",
+          "response": "check condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Collective Pitch Switches",
+          "response": "off, norm, guarded if possible",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Twist Grips",
+          "response": "neutral",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Collective Lever",
+          "response": "check locked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BAT MSTR Switch",
+          "response": "on - cpds internal test starts",
+          "accept": [
+            "on"
+          ],
+          "note": "CAUTION: EC135 P2+ FM 4.4.1.1: after the BAT MSTR switch is switched on the low rotor RPM audio tone appears. Do not press the RESET pushbutton on the cyclic stick until the end of the CPDS test, otherwise the INPUT FAIL caution logic may be corrupted.",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "NR/N2 Instrument",
+          "response": "check full deflection",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GND PWR Switches (If Installed)",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CAD",
+          "response": "check no inp fail caution",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Low NR RPM Audio Tone",
+          "response": "reset",
+          "accept": [
+            "value",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FIRE EW 1 Test Switch",
+          "response": "ext then ext/warn then off",
+          "accept": [
+            "off"
+          ],
+          "note": "At EXT the CAD FIRE EXT must come on for system I. At EXT/WARN the CAD FIRE EXT and FIRE E TST must come on, the warning panel FIRE I must come on, and the aural warning signal must come on in the headset.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FIRE EW 2 Test Switch",
+          "response": "ext then ext/warn then off",
+          "accept": [
+            "off"
+          ],
+          "note": "Same checks for system II, with the warning panel showing FIRE II.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "CDS/WARN UNIT TEST Switch",
+          "response": "warn unit",
+          "accept": [
+            "check"
+          ],
+          "note": "All warning lights and the double gong must come on. The low NR RPM audio tone comes on and must be reset.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "CDS/WARN UNIT TEST Switch",
+          "response": "cds",
+          "accept": [
+            "check"
+          ],
+          "note": "Check the CPDS display self test. All warning lights and the double gong must come on. The low NR RPM audio tone comes on and must be reset.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel PRIME Pumps (1 and 2)",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Check the PRIME PUMP 1 / 2 cautions come on. The FUEL PRESS 1 / 2 caution may remain on when engine 1 or 2 is not running.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "A-COLL Light Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Instrument Panel Cooling",
+          "response": "check operative",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CAD and VEMD Brightness",
+          "response": "adjust as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "VEMD - DC Voltage",
+          "response": "minimum 24 v dc",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CAD Fuel Quantity Indication",
+          "response": "check quantity",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NAV/COM",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TRIM REL Switch (On Cyclic Stick)",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cyclic Stick",
+          "response": "centered",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FADEC Switch I Then II",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Check the TRAINING, TRAIN IDLE and FADEC MINR cautions come up on the CAD for a few seconds for systems 1 and 2.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Optional Equipment Checks",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Power Check",
+          "response": "perform as required",
+          "accept": [
+            "check"
+          ],
+          "note": "TCDS engine limits for the Arrius 2B1: AEO take-off (5 min) 2 x 75 percent torque, Ng 57,706 rpm (101.1 percent), power turbine 104 percent, TOT 895 degC. AEO maximum continuous 2 x 69 percent torque, Ng 53,406 rpm (98.7 percent), power turbine 104 percent, TOT 855 degC.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "SAS DCPL Push-Button",
+          "response": "press - check yaw sas caution",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "P&R // Y RST Switch",
+          "response": "reengage yaw sas",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cyclic Trim System",
+          "response": "check function in all four main directions",
+          "accept": [
+            "check"
+          ],
+          "note": "Monitor the mast moment indication, if installed, while performing small cyclic inputs.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "TRIM-REL Switch",
+          "response": "press while making small cyclic inputs",
+          "accept": [
+            "check"
+          ],
+          "note": "In all four directions. Check that no spring forces are present.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Standby Horizon (If Installed)",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Required for IFR. Pull and rotate the cage button, set STBY/HOR to TEST for 5 seconds and check HOR BAT remains on in the CAD MISC group, then set STBY/HOR ON and check HOR BAT goes off.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Bleed Air Heating Check",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Before the first flight if use of the heating system is intended. Pull the HEATING/DEFOG knob, set BLD HTG to NORM and the rheostat to MAX, check the BLEED AIR indication comes on, then set the rheostat OFF and check the indication disappears.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "Fire Guard",
+          "response": "posted (if available)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotor Area",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Abort Criteria",
+          "response": "briefed",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: The P2+ manual's TOT abort thresholds (rising abnormally rapidly above 650 degC and quickly approaching 760 degC) are Pratt and Whitney PW206B2 values and do NOT apply to the Arrius 2B1. Use the T1 certified TOT limits from the EASA TCDS: 895 degC AEO take-off and 855 degC maximum continuous.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "First Limit Indicator",
+          "response": "check needle shows tot",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG MAIN Switch First Engine",
+          "response": "idle - start clock simultaneously",
+          "accept": [
+            "check"
+          ],
+          "note": "Either engine may be started first. In case of operation under low OAT, observe oil limits, fuel limits and the warm up procedure.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "N1",
+          "response": "monitor increase",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TOT",
+          "response": "monitor rise",
+          "accept": [
+            "check"
+          ],
+          "note": "The FLI needle does not move until about 350 degC. CAUTION: Certified T1 TOT limits from the EASA TCDS are 895 degC for AEO take-off (5 min) and 855 degC maximum continuous. Consult the approved EC135 T1 RFM for the Arrius 2B1 starting TOT limit, which is not published in the TCDS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Oil Pressure",
+          "response": "monitor increase",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "N2 and Rotor RPM",
+          "response": "monitor increase",
+          "accept": [
+            "check"
+          ],
+          "note": "A GEN PARAM OVERLIMIT message on the FLI is normal during start.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ground Idle",
+          "response": "check n2 stabilized",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "note": "CAUTION: The P2+ manual specifies ground idle at N2 of at least 74 percent. That figure is a PW206B2 value; confirm the Arrius 2B1 ground idle N2 against the approved EC135 T1 RFM.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "HYD Test Switch",
+          "response": "sys 1 and hold",
+          "accept": [
+            "value"
+          ],
+          "note": "Check the HYD PRESS caution for system 2, then make small movements with the cyclic stick (TRIM REL pressed) checking mast moment indication if installed, with collective pitch, and with pedals checking higher forces.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "HYD Test Switch",
+          "response": "sys 2 and hold",
+          "accept": [
+            "value"
+          ],
+          "note": "Check the HYD PRESS caution for system 1, then check correct operation with small cyclic stick, collective pitch and pedal movements. Check the HYD PRESS caution for system 2, then make small movements with the cyclic stick (TRIM REL pressed) checking mast moment indication if installed, with collective pitch, and with pedals checking higher forces.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG MAIN Switch Second Engine",
+          "response": "idle - start clock simultaneously",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "N1, TOT, Oil Pressure, N2 and Rotor RPM",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "Same monitoring as for the first engine. A GEN PARAM OVERLIMIT message on the FLI is normal during start.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Avionic Master Switches",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Once idle speed is reached.",
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Inverter Switch (If Installed)",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot Heater 1 and 2",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Both Fuel XFER Pumps",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Both Fuel PRIME Pumps",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Position Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Mandatory for night flight.",
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Avionics",
+          "response": "check on and set",
+          "accept": [
+            "on",
+            "set",
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Instruments",
+          "response": "set and check",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Both ENG MAIN Switches",
+          "response": "flight",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Both ENG MAIN Switch Guards",
+          "response": "close",
+          "accept": [
+            "check"
+          ],
+          "note": "After rotor RPM has stabilized.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Rotor RPM / N2",
+          "response": "check at or above 97 percent",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "note": "TCDS para III.9: certified power-on rotor speed limits for the T1 are 104 percent maximum and 95 percent minimum.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "All WARNING, CAD and VEMD Indications",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "All Doors",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Cyclic Stick",
+          "response": "check centering device secured",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Collective Pitch",
+          "response": "unlock",
+          "accept": [
+            "check"
+          ],
+          "note": "When pushing the collective down to release the collective lock, the FADEC MINR caution may appear. It disappears when pressure is released from the collective.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Intercom Volume",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: EC135 P2+ FM 4.5: check that the adjustment of the intercom volume regulator guarantees audible signals.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Collective",
+          "response": "check starting triangles disappeared",
+          "accept": [
+            "check"
+          ],
+          "note": "If not, perform a small input of about 30 percent torque.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hover Flight",
+          "response": "perform",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NR/N2 Instrument",
+          "response": "check at or above 100 percent",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "note": "CAUTION: TCDS para III.9: maximum power-on rotor speed is 104 percent.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLI Needles",
+          "response": "check matched at same parameter",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Acceleration and Climb",
+          "response": "start nose down pitch rotation",
+          "accept": [
+            "down"
+          ],
+          "note": "Simultaneously increase power smoothly so that the helicopter gains speed and height. Observe the Height-Velocity diagram.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "At 50 KIAS",
+          "response": "maintain until 50 ft agl",
+          "accept": [
+            "value"
+          ],
+          "note": "Then accelerate to Vy (65 kt) and climb through 100 ft AGL.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Torque",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: TCDS: AEO take-off torque limit for the T1 is 2 x 75 percent for 5 minutes; AEO maximum continuous is 2 x 69 percent.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Airspeed",
+          "response": "within vne",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altitude",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "TCDS para III.10.1: maximum operating altitude is 20,000 ft (6,096 m) pressure altitude, with variation according to MTOW per the approved RFM.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotor RPM",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "TCDS para III.9: power on maximum 104 percent, minimum 95 percent. Power off maximum 106 percent, minimum 80 percent up to 1,900 kg and 85 percent above 1,900 kg.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Parameters",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "TCDS: AEO maximum continuous is 2 x 69 percent torque, Ng 53,406 rpm (98.7 percent), power turbine 104 percent, TOT 855 degC.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel State",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "All Instruments",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "All WARNING, CAD and VEMD Indications",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Descent",
+          "response": "300 to 500 ft/min at 40 kias",
+          "accept": [
+            "value"
+          ],
+          "note": "EC135 P2+ FM 4.8: after reaching 50 ft AGL.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Before Touchdown",
+          "response": "establish flare attitude",
+          "accept": [
+            "check"
+          ],
+          "note": "Reduce ground speed and raise the collective lever to cushion the landing.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Touchdown",
+          "response": "establish with zero groundspeed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cyclic Stick",
+          "response": "neutral",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Collective Pitch",
+          "response": "lock",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "ENG I / II Main Switches",
+          "response": "idle",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Clock",
+          "response": "start",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Inverter Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Avionic Master Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "STBY/HOR Switch (If Installed)",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel XFER Forward and Aft Pumps",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "All Electrical Consumers",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Except the anti-collision light and the FADEC switches.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cyclic Stick",
+          "response": "centered",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG I / II Main Switches",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Parameters",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Anti-Collision Light",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "When the rotor has stopped.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "VEMD",
+          "response": "check flight report page",
+          "accept": [
+            "check"
+          ],
+          "note": "Check counter cycles and perform the appropriate logbook entry.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FADEC Switches (2)",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "note": "Allow approximately 10 seconds between the rotor stopping and placing the FADEC switches to OFF, to ensure that the LCF data is stored in the DCU.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "BAT MSTR Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Idle cool-down",
+          "response": "idle 30 seconds, then off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "engines_running",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Fuel transfer pumps",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ]
+        },
+        {
+          "challenge": "FADEC switches",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ]
+        },
+        {
+          "challenge": "Avionics",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Battery",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          }
+        }
+      ]
+    },
     "before_start": {
       "title": {
         "en": "before start",
@@ -235,67 +1462,6 @@
           "accept": [
             "check"
           ]
-        }
-      ]
-    },
-    "shutdown": {
-      "title": {
-        "en": "shutdown",
-        "fr": "arrêt"
-      },
-      "items": [
-        {
-          "challenge": "Idle cool-down",
-          "response": "idle 30 seconds, then off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "engines_running",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Fuel transfer pumps",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ]
-        },
-        {
-          "challenge": "FADEC switches",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Avionics",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "avionics_master",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Battery",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": false
-          }
         }
       ]
     },

@@ -53,9 +53,10 @@ TYPES = SHIPPED / "types"
 
 #: The checklists every class with checklists ships, in the order a flight
 #: meets them. A file may add others, which are started by name.
-STANDARD_CHECKLISTS = ("preflight", "before_start", "after_start", "taxi",
-                       "before_takeoff", "after_takeoff", "cruise", "descent",
-                       "approach", "before_landing", "after_landing",
+STANDARD_CHECKLISTS = ("preflight", "before_start", "engine_start",
+                       "after_start", "taxi", "before_takeoff", "takeoff",
+                       "after_takeoff", "cruise", "descent", "approach",
+                       "before_landing", "landing", "after_landing",
                        "shutdown")
 
 #: Which flight a checklist or an item belongs to.
@@ -91,6 +92,8 @@ class Check:
     op: str = "eq"
     value: object = True
     tolerance: float = 0.0
+    #: One engine-side line's engine, or None for an all-engines condition.
+    engine: int | None = None
 
 
 @dataclass(frozen=True)
@@ -106,8 +109,18 @@ class Item:
     #: name several switches ("APU generator and bleed"), so the check
     #: is a conjunction. An empty tuple is an answer-only item.
     checks: tuple[Check, ...] = ()
+    #: Controls the first officer may move even where the add-on does not
+    #: publish the state needed to verify them. These never make an item
+    #: pass by themselves; they only keep execution physical rather than
+    #: narrated.
+    actions: tuple[Check, ...] = ()
     #: Why the item is there, or why it is not sure it belongs.
     note: str = ""
+    #: ``verified`` items name simulator state and the first officer may
+    #: move the control behind them; ``manual`` items are observational,
+    #: outside the simulator's published state, or executable only through
+    #: an unverified action rather than a verified switch movement.
+    execution: str = "manual"
 
     @property
     def check(self) -> Check | None:
@@ -225,7 +238,17 @@ def _check(raw, where: str, problems: list[str]) -> Check | None:
             and (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value))):
         problems.append(f"{where}: {op} needs a finite numeric value or reference")
         return None
-    return Check(var=var, op=op, value=value, tolerance=tolerance)
+    engine = raw.get("engine")
+    if engine is not None:
+        try:
+            engine = int(engine)
+            if not 1 <= engine <= 16:
+                raise ValueError
+        except (TypeError, ValueError):
+            problems.append(f"{where}: engine must be an integer from 1 to 16")
+            return None
+    return Check(var=var, op=op, value=value, tolerance=tolerance,
+                 engine=engine)
 
 
 def _rules(value, where: str, problems: list[str]) -> str:
@@ -255,12 +278,40 @@ def _item(raw, where: str, problems: list[str]) -> Item | None:
     if not challenge.get("en") or not response.get("en"):
         problems.append(f"{where}: challenge and response need English fallback text")
         return None
+    checks = _checks(raw.get("check"), where, problems)
+    transponder_mode = response.get("en", "").strip().lower()
+    # Transponder ON (program state 3) is not ALT reporting (state 4).
+    # Older cards accepted both, which let a pre-start ON write satisfy
+    # the runway-time ALT item. "ALT OFF" is its own panel position --
+    # active without altitude reporting -- not the ALT response.
+    if "alt off" in transponder_mode:
+        checks = tuple(Check(c.var, "eq", 3, c.tolerance)
+                       if c.var == "transponder_state" else c
+                       for c in checks)
+    elif re.search(r"\balt\b|\baltitude\b|\bmode c\b|\bmode charlie\b|\bta\s*/\s*ra\b|\bta\s+ra\b",
+                   transponder_mode):
+        checks = tuple(Check(c.var, "eq", 4, c.tolerance)
+                       if c.var == "transponder_state" else c
+                       for c in checks)
+    elif re.search(r"\bon\b|operating", transponder_mode):
+        checks = tuple(Check(c.var, "eq", 3, c.tolerance)
+                       if c.var == "transponder_state" else c
+                       for c in checks)
+    elif re.search(r"\bstandby\b|\bstby\b", transponder_mode):
+        checks = tuple(Check(c.var, "eq", 1, c.tolerance)
+                       if c.var == "transponder_state" else c
+                       for c in checks)
+    execution = str(raw.get("execution") or "").strip().lower()
+    if execution not in {"verified", "manual"}:
+        execution = "verified" if checks else "manual"
     return Item(challenge=challenge,
                 response=response,
                 accept=tuple(accept),
                 rules=_rules(raw.get("rules"), where, problems),
-                checks=_checks(raw.get("check"), where, problems),
-                note=str(raw.get("note", "")))
+                checks=checks,
+                actions=_checks(raw.get("action"), where, problems),
+                note=str(raw.get("note", "")),
+                execution=execution)
 
 
 def _checklist(name: str, raw, origin: str,
@@ -495,10 +546,10 @@ def _simulator_allows(stem: str, simulator: str, declared_sim: str = "",
 
 _ADDON_INDEX_LOCK = threading.Lock()
 _ADDON_INDEX_STAMP: tuple | None = None
-_ADDON_INDEX: list[tuple[Path, bool, list[str] | None, frozenset[str], str, bool, str]] = []
+_ADDON_INDEX: list[tuple[Path, bool, list[str] | None, frozenset[str], str, bool, str, bool]] = []
 
 
-def _addon_catalog() -> list[tuple[Path, bool, list[str] | None, frozenset[str], str, bool, str]]:
+def _addon_catalog() -> list[tuple[Path, bool, list[str] | None, frozenset[str], str, bool, str, bool]]:
     """Cached metadata for every file in ``TYPES``, refreshed only on stat change."""
     global _ADDON_INDEX_STAMP, _ADDON_INDEX
     if not TYPES.is_dir():
@@ -515,20 +566,20 @@ def _addon_catalog() -> list[tuple[Path, bool, list[str] | None, frozenset[str],
     with _ADDON_INDEX_LOCK:
         if stamp == _ADDON_INDEX_STAMP:
             return _ADDON_INDEX
-    entries: list[tuple[Path, bool, list[str] | None, frozenset[str], str, bool, str]] = []
+    entries: list[tuple[Path, bool, list[str] | None, frozenset[str], str, bool, str, bool]] = []
     for path in paths:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            entries.append((path, True, None, frozenset(), "", False, ""))
+            entries.append((path, True, None, frozenset(), "", False, "", True))
             continue
         if not isinstance(data, dict):
-            entries.append((path, True, None, frozenset(), "", False, ""))
+            entries.append((path, True, None, frozenset(), "", False, "", True))
             continue
         matches = data.get("match", [])
         if not isinstance(matches, list) or not all(
                 isinstance(m, str) and m.strip() for m in matches):
-            entries.append((path, True, None, frozenset(), "", False, ""))
+            entries.append((path, True, None, frozenset(), "", False, "", True))
             continue
         vendors = set(_vendors_required(matches))
         stem_vendor = _vendor_from_stem(path.stem)
@@ -543,9 +594,10 @@ def _addon_catalog() -> list[tuple[Path, bool, list[str] | None, frozenset[str],
             or re.search(r"\d+[- ]?[a-z]{2,}", fragment.lower())
             for fragment in matches)
         declared_sim = str(data.get("simulator") or "").strip().lower()
+        require_vendor = bool(data.get("require_vendor", True))
         entries.append((
             path, False, list(matches), frozenset(vendors),
-            path.stem, strict_variants, declared_sim))
+            path.stem, strict_variants, declared_sim, require_vendor))
     with _ADDON_INDEX_LOCK:
         _ADDON_INDEX_STAMP = stamp
         _ADDON_INDEX = entries
@@ -563,13 +615,14 @@ def _add_ons(title: str, type_code: str = "",
     msfs = sim_key.startswith(("msfs", "simconnect"))
     bad_files: list[Path] = []
     ranked: list[tuple[tuple[int, int, int, int, int, str], Path]] = []
-    for path, bad, matches, vendors, stem, strict_variants, declared_sim in _addon_catalog():
+    for path, bad, matches, vendors, stem, strict_variants, declared_sim, require_vendor in _addon_catalog():
         if bad:
             bad_files.append(path)        # read again, and reported, by _merge
             continue
         if not _simulator_allows(stem, simulator, declared_sim, vendors, title_key):
             continue
-        if vendors and not any(vendor in title_key for vendor in vendors):
+        if vendors and require_vendor \
+                and not any(vendor in title_key for vendor in vendors):
             continue
         compact_matches = [_compact_key(m) for m in (matches or ())]
         bare_families = frozenset(
@@ -591,12 +644,18 @@ def _add_ons(title: str, type_code: str = "",
                 (xplane and (decl_key.startswith(("xplane", "xp")) or stem_key.startswith("xplane")))
                 or (msfs and (decl_key.startswith(("msfs", "simconnect")) or stem_key.startswith("asobo")))
             ) else 0
-            vendor_hit = 1 if (vendors and any(vendor in title_key for vendor in vendors)) else 0
+            vendor_hit = 1 if vendors and (
+                not require_vendor
+                or any(vendor in title_key for vendor in vendors)) else 0
             # A dedicated POH card overrides a plain type marker for the
             # same model when both match at the same specificity.
             poh = 1 if stem_key.endswith("poh") else 0
-            score = (sim_match, max(matched_lens), vendor_hit,
-                     len(matched_lens), poh, path.name)
+            # Match specificity decides before vendor identity: a vendor
+            # marker such as "just" or "flight" is weaker evidence than the
+            # exact Turbo Arrow model name. Vendor identity breaks otherwise
+            # equal stock/add-on matches (the Zibo sorting case).
+            score = (sim_match, max(matched_lens), len(matched_lens),
+                     vendor_hit, poh, path.name)
             ranked.append((score, path))
     ranked.sort(key=lambda pair: pair[0])
     return bad_files + [path for _score, path in ranked]
@@ -666,8 +725,12 @@ def _uncheck(book: Book, variables: set[str]) -> None:
             if len(remaining) == len(item.checks):
                 items.append(item)
                 continue
+            removed = tuple(c for c in item.checks
+                            if c.var in variables)
             items.append(dataclasses.replace(
                 item, checks=remaining,
+                actions=item.actions + removed,
+                execution="verified" if remaining else "manual",
                 note=(item.note + "; " if item.note else "")
                 + "unchecked: the add-on does not publish it"))
         book.checklists[name] = dataclasses.replace(

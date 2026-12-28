@@ -1772,6 +1772,15 @@ class FirstOfficerConfig:
     # ground for taxi"). Never by default, never a readback that was not
     # handed over too.
     radio: bool = True
+    # A checked item whose variable the simulator does not answer is
+    # unverified, not agreement. Leave this on for authoritative checklist
+    # execution; turn it off only for an add-on whose files have not yet
+    # declared their unpublished variables.
+    strict_verification: bool = True
+    # Critical phase changes wait for clean checklist completion. Disable
+    # only for troubleshooting an add-on whose state is not yet mapped;
+    # the cards still run and still report open items.
+    checklist_gates: bool = True
 
 
 _FO_TIMING = dict(tab="first_officer", group="fo_timing", advanced=True,
@@ -1792,6 +1801,10 @@ describe(
     flare_callouts=Setting("first_officer", "first_officer"),
     notices=Setting("first_officer", "first_officer"),
     radio=Setting("first_officer", "first_officer"),
+    strict_verification=Setting("first_officer", "first_officer",
+                                advanced=True),
+    checklist_gates=Setting("first_officer", "first_officer",
+                            advanced=True),
 )
 
 

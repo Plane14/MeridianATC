@@ -678,12 +678,8 @@
             "value",
             "check"
           ],
-          "check": {
-            "var": "flaps_index",
-            "op": "max",
-            "value": 1
-          },
-          "note": "Up to the first stage, the C172's 0 to 10 degrees. UNVERIFIED for other types."
+          "note": "Up to the first stage, the C172's 0 to 10 degrees. UNVERIFIED for other types.",
+          "execution": "manual"
         },
         {
           "challenge": {
@@ -989,11 +985,7 @@
             "set",
             "check"
           ],
-          "check": {
-            "var": "mixture_pct",
-            "op": "min",
-            "value": 90
-          }
+          "execution": "manual"
         },
         {
           "challenge": {
@@ -1871,6 +1863,168 @@
             "en": "as soon as possible",
             "fr": "dès que possible"
           }
+        }
+      ]
+    },
+    "engine_start": {
+      "title": {
+        "en": "engine start"
+      },
+      "items": [
+        {
+          "challenge": "Throttle",
+          "response": "one quarter open",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "prime, then idle cutoff",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Magnetos or ignition",
+          "response": "start",
+          "accept": [
+            "set",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine",
+          "response": "running",
+          "accept": [
+            "check",
+            "on"
+          ],
+          "check": {
+            "var": "engines_running",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "smoothly rich",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 90
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Magnetos or ignition",
+          "response": "both",
+          "accept": [
+            "set",
+            "on"
+          ],
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 3
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Starter",
+          "response": "disengaged",
+          "accept": [
+            "check",
+            "off"
+          ],
+          "check": {
+            "var": "starter_active",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": {
+        "en": "takeoff"
+      },
+      "items": [
+        {
+          "challenge": "Takeoff power",
+          "response": "set",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine instruments",
+          "response": "normal",
+          "accept": [
+            "check",
+            "green"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "alive",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "indicated_airspeed_kt",
+            "op": "min",
+            "value": 40
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "landing": {
+      "title": {
+        "en": "landing"
+      },
+      "items": [
+        {
+          "challenge": "Flare",
+          "response": "at the correct height",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Touchdown",
+          "response": "on the runway",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes and reverse",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
         }
       ]
     }

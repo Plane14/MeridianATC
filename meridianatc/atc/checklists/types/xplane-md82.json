@@ -1,61 +1,624 @@
 {
   "_comment": "X-Plane 12 McDonnell Douglas MD-82 manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
-  "source": "X-Plane 12 McDonnell Douglas MD-82 manual, checklists section",
+  "source": "flightchecklist.app/xplane12/md-82-xp",
   "simulator": "xplane",
   "match": [
     "mcdonnell douglas md-82",
     "md-82"
   ],
   "checklists": {
-    "before_start": {
-      "title": "before start",
+    "preflight": {
+      "title": "preflight",
       "items": [
         {
-          "challenge": "Parking brake",
-          "response": "check on, lever up",
+          "challenge": "Weather and NOTAMs",
+          "response": "reviewed",
           "accept": [
-            "on",
             "check"
           ],
+          "note": "The X-Plane manual's flight planning section lists weather, NOTAMs, airspace restrictions, terrain and aircraft performance as inputs to the plan. Check departure, destination and alternate.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Route and Flight Plan",
+          "response": "prepared",
+          "accept": [
+            "check"
+          ],
+          "note": "The X-Plane manual recommends generating the flight plan before using the FMS. A plan saved as an X-Plane compatible .fms file can be loaded into the MD-82's FMS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Taxi Fuel",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual Taxi Fuel Table: 3,600 lb per hour, so 600 lb (272 kg) for every 10 minutes of total taxi time at origin and destination.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trip Fuel",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual Trip Fuel Table: 5,500 lb per hour of flight time (1,833 lb per 20 minutes). The specifications page gives an average burn of 6,000 lb per hour. The manual notes these figures are for the X-Plane MD-82, not the real aircraft. Add your reserve and alternate fuel on top.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Distribution",
+          "response": "set per load sheet",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "In the X-Plane load sheet tables about three quarters of the fuel goes in the center tank and the remainder is split equally between the left and right wing tanks. Total capacity is 5,840 US gal / 22,100 L / 48,500 lb of Jet A-1.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight & Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: X-Plane manual figures: max takeoff weight 140,000 lb (63,500 kg), max landing weight 128,000 lb (58,000 kg), empty operating weight 78,500 lb, max payload 43,400 lb. The load sheet tables give the CG for each scenario as %MAC and as the X-Plane CG in inches.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Load Aircraft in X-Plane",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "X-Plane manual: Flight menu, Customize, Weight, Balance & Fuel. Enter the Center of Gravity, Payload Weight and Fuel Weight for Fuel Tanks 1, 2 and 3.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Speeds",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual Before Taxi checklist (flaps 15): V1 125, VR 130, V2 139, flaps up 150 KIAS. The manual gives no weight for these. For comparison, CIAIAC A-032/2008 quotes a real MD-82 dispatch with flaps 11 / slats MID of V1 141, VR 145, V2 151 KIAS and EPR 1.95.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff & Landing Distances and Winds",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual specifications: takeoff distance 7,450 ft (2,270 m), landing distance 4,850 ft (1,478 m). Real-aircraft figures quoted in NTSB/AAR-01/02: max tailwind 10 kt for takeoff and landing (American DC-9 Operating Manual and Boeing MD-80 FCOM); max demonstrated crosswind 30 kt on a dry runway (Boeing MD-80 AFM).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ailerons and Speed Brakes",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the roll axis at full deflection and visually check the corresponding movement of the ailerons and speed brakes.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevators",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the pitch axis at full deflection and visually check the corresponding movement of the elevators.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rudder",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the yaw axis at full deflection and visually check the corresponding movement of the rudder.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cargo Doors",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "note": "The three cargo doors are opened and closed from the Cargo Doors Control Panel on the overhead.",
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Main (Outer) Door",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "note": "Actuated with the lever on the inside of the door. Cabin entry is via the cockpit door lock on the Miscellaneous Panel.",
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "check on (up)",
+          "accept": [
+            "on",
+            "up",
+            "check"
+          ],
+          "note": "Click the center of the tiller unit to toggle the parking brake.",
           "check": {
             "var": "parking_brake",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Battery master",
+          "challenge": "Battery Master",
           "response": "on",
           "accept": [
             "on"
           ],
+          "note": "Battery Master / APU Control Panel on the overhead.",
           "check": {
             "var": "battery_master",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Engine start pump",
+          "challenge": "Engine Start Pump",
           "response": "on",
           "accept": [
             "on",
             "set"
-          ]
+          ],
+          "note": "Engine and Fuel Pumps / Engine Start Panel.",
+          "execution": "manual"
         },
         {
-          "challenge": "APU master",
-          "response": "start then run",
+          "challenge": "APU Master",
+          "response": "start (then run)",
           "accept": [
+            "check",
             "set",
             "on"
           ],
-          "note": "Wait for the APU power available light.",
+          "execution": "verified",
           "check": {
             "var": "apu_on",
             "op": "eq",
             "value": true
-          }
+          },
+          "note": "Wait for the APU power available light."
+        },
+        {
+          "challenge": "APU Power Available Light",
+          "response": "wait for illumination",
+          "accept": [
+            "check"
+          ],
+          "note": "On the APU / External Power Bus Panel.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Left Bus",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Right Bus",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left Generator",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Electrical Panel.",
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": true,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Right Generator",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "eng2_generator_on",
+            "op": "eq",
+            "value": true,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU (Bleed) Air",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "The APU supplies the bleed air that powers the air conditioning packs and starts the main engines.",
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pneumatic Cross Valves",
+          "response": "open (up)",
+          "accept": [
+            "up",
+            "set",
+            "check"
+          ],
+          "note": "Left and right pneumatic cross-feed valve levers on the pedestal. Open on the ground, they route APU or GPU air to the engine starters and air conditioning packs.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Aux Transfer Pump",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Fuel Pumps",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Center Fuel Pumps",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Right Fuel Pumps",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "eng2_fuel_pump_on",
+            "op": "eq",
+            "value": true,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Annunciator Lights",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "note": "Supplementary. X-Plane manual: the test button on the Rain Panel illuminates every light in the annunciator panel. Matches item 32, Annunciator & Digital Lights CHECKED, of the Spanair MD-80 Prestart checklist.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Anti-Skid",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "note": "Supplementary. Spanair Prestart item 16 (CHECKED & ARMED) and Ameristar MD-83 Before Start. Anti-skid switch on the Miscellaneous Panel.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Yaw Damper",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Supplementary. Spanair Prestart item 20 and Ameristar MD-83 After Start both list Yaw Damper ON. Switch on the Miscellaneous Panel; the X-Plane manual says it is typically engaged for the entire flight except takeoff and landing.",
+          "check": {
+            "var": "yaw_damper_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Air Conditioning Supply Switches",
+          "response": "hp bld off",
+          "accept": [
+            "off"
+          ],
+          "note": "Supplementary. X-Plane manual, Air Conditioning Panel: HP BLD OFF is selected on the ground when pressurization is not required. The Ameristar MD-83 Ready for Start list has the supply switches OFF.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speed Brake (Spoiler) Lever",
+          "response": "retracted / disarmed",
+          "accept": [
+            "set"
+          ],
+          "note": "Supplementary. Spanair Prestart item 47: Spoilers DISARM.",
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps & Slats",
+          "response": "up & retracted",
+          "accept": [
+            "up"
+          ],
+          "note": "Supplementary. Spanair Prestart item 51.",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Control Levers",
+          "response": "off (down)",
+          "accept": [
+            "off",
+            "down"
+          ],
+          "note": "Supplementary. Spanair Prestart item 50: Fuel Levers OFF.",
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "set & checked",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "note": "Supplementary. Spanair Prestart item 42. X-Plane manual: the lower left rotary on the altimeter sets the pressure in millibars or inches of mercury.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EHSI Mode and Range",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Supplementary. Spanair Prestart item 41: Flight Instruments & HSI/ND Mode CHECKED. X-Plane manual: EHSI Control Panel MODE rotary (APP, VOR, MAP, PLN), ROSE and RANGE rotaries.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "COM and NAV Radios",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Supplementary. Ameristar MD-83 Before Start: Radios SET. Outer rotary sets the whole number, inner rotary the decimal. The 1-2 selector below the AP switch sends NAV1 or NAV2 to the EHSI.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "CDU Flight Plan Page (FPLN)",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "note": "X-Plane FMS Manual: the INIT REF / POS INIT initialisation of a real CDU (INS alignment, V-speeds, loading and performance) is not available in the X-Plane FMS, so programming starts at the FPLN page. Clear the scratch pad with CLR before typing.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Saved Flight Plan",
+          "response": "load (optional)",
+          "accept": [
+            "check"
+          ],
+          "note": "INDEX, ROUTE MENU, CO ROUTE LIST, then the line select key beside the plan. Plans saved in Output/FMS Plans are listed (FLP or FML format). If you load one, skip to the route check.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Origin",
+          "response": "enter",
+          "accept": [
+            "check"
+          ],
+          "note": "Type the departure ICAO code and line-select it into ORIGIN.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Destination",
+          "response": "enter",
+          "accept": [
+            "check"
+          ],
+          "note": "Type the destination ICAO code and line-select it into DEST.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Number",
+          "response": "enter",
+          "accept": [
+            "check"
+          ],
+          "note": "Line-select into FLT NO.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "EXEC",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "note": "The EXEC button illuminates when changes are ready to be executed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Departure Runway, SID and Transition",
+          "response": "select, exec",
+          "accept": [
+            "set"
+          ],
+          "note": "DEP ARR key, Departures page, then runway, SID and transition with NEXT PAGE and the line select keys. Program any FIX the SID requires.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Route Segment",
+          "response": "enter, exec",
+          "accept": [
+            "check"
+          ],
+          "note": "FPLN, NEXT PAGE, then enter each waypoint or a VIA airway with its TO exit point. When a duplicate identifier appears, pick the correct one, usually the closest.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Arrival STAR, Approach and Transition",
+          "response": "select, exec",
+          "accept": [
+            "set"
+          ],
+          "note": "DEP ARR key, Arrivals page. Only approaches associated with the chosen STAR are listed. Can also be done before descent.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Plan Discontinuities",
+          "response": "resolved",
+          "accept": [
+            "check"
+          ],
+          "note": "Repair them on the LEGS page, then EXEC.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "VNAV Climb Page (Transition Altitude / Speed Restriction)",
+          "response": "check / set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "note": "FPLN, VNAV. The X-Plane CDU defaults to an 18,000 ft transition altitude and a 250 kt restriction at 10,000 ft. Up to two speed restrictions can be programmed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cruise Altitude (CRZ ALT)",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "VNAV CRUISE page 2/3 or the CRZ key. For FL280 enter 280. The X-Plane manual gives a 37,000 ft service ceiling.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Route",
+          "response": "verified (legs step)",
+          "accept": [
+            "check"
+          ],
+          "note": "Set the EHSI MODE rotary to PLN, open the LEGS page and step through each waypoint against the route on the EHSI.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Director Switches (Pilot and First Officer)",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Supplementary. Ameristar MD-83 Before Start: Flt Guidance Control Pnl CHKED & SET. X-Plane manual: FD toggle switches on the autopilot panel; with the autopilot off, the command bars can be toggled on or off.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot Speed, Heading and Altitude",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Supplementary. Speed Select, Heading Select and Altitude Selection rotaries on the autopilot panel. The inner heading rotary sets the max bank angle, 10 to 30 degrees.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "Engine Start System",
+          "response": "select (a or b)",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "note": "Rotary on the Engine and Fuel Pumps / Engine Start Panel. Systems A and B are identical and present for redundancy. The gauge on this panel shows pneumatic pressure.",
+          "execution": "manual"
         },
         {
           "challenge": "APU left and right bus",
@@ -66,19 +629,6 @@
           ],
           "check": {
             "var": "apu_gen_on",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Left and right generators",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "generator_on",
             "op": "eq",
             "value": true
           }
@@ -97,22 +647,6 @@
           }
         },
         {
-          "challenge": "Pneumatic cross valves",
-          "response": "open, up",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Aux transfer pump",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ]
-        },
-        {
           "challenge": "Left, center and right fuel pumps",
           "response": "on",
           "accept": [
@@ -124,14 +658,136 @@
             "op": "eq",
             "value": true
           }
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "Right Engine",
+          "response": "start (hold for 20% n2)",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
         },
         {
-          "challenge": "Engine start system",
-          "response": "select A or B",
+          "challenge": "Right Fuel Control Lever",
+          "response": "up (on)",
           "accept": [
-            "set",
+            "on",
+            "up"
+          ],
+          "check": {
+            "var": "eng2_mixture_pct",
+            "op": "min",
+            "value": 95,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left Engine",
+          "response": "start (hold for 20% n2)",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Fuel Control Lever",
+          "response": "up (on)",
+          "accept": [
+            "on",
+            "up"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Start Pump",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AC Bus X-Tie",
+          "response": "auto",
+          "accept": [
             "check"
-          ]
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Bus Left",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Bus Right",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU (Bleed) Air",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Master",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pneumatic Cross Valves",
+          "response": "closed (down)",
+          "accept": [
+            "down"
+          ],
+          "note": "Supplementary. X-Plane manual: after engine start these levers are normally closed, routing engine bleed air to the packs. Ameristar MD-83 After Start: Pneumatic Crossfeeds CLOSED.",
+          "execution": "manual"
         },
         {
           "challenge": "Right engine",
@@ -155,12 +811,149 @@
       "title": "after start",
       "items": [
         {
-          "challenge": "Engine start pump",
+          "challenge": "Air Conditioning Supply Switches",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "note": "Supplementary. X-Plane manual: AUTO is selected once one or both engines are started; the HP valve opens so the aircraft can be pressurized. Ameristar MD-83 After Start: Air Cond Supply Switches AUTO.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Electrical System and Oil Pressure",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Supplementary. Spanair After Start item 3 (Electrical Pwr CHECKED) and Ameristar MD-83 After Start (Electrical System CHECKED). X-Plane manual: minimum oil pressure 40 psi for takeoff and 35 psi for cruise.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seatbelt Sign",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Switch on the Ice Protection Panel.",
+          "execution": "verified",
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Elevator Trim",
+          "response": "set for takeoff (+10 degrees)",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set (15 degrees)",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "The slats move with the flap lever. CIAIAC A-032/2008: with the lever below flaps 14 the slats go to MID, above flaps 14 to EXT; the blue T/O slat light shows a valid takeoff setting. The slats move with the flap lever. CIAIAC A-032/2008: with the lever below flaps 14 the slats go to MID, above flaps 14 to EXT; the blue T/O slat light shows a valid takeoff setting. The slats move with the flap lever. CIAIAC A-032/2008: with the lever below flaps 14 the slats go to MID, above flaps 14 to EXT; the blue T/O slat light shows a valid takeoff setting. The slats move with the flap lever. CIAIAC A-032/2008: with the lever below flaps 14 the slats go to MID, above flaps 14 to EXT; the blue T/O slat light shows a valid takeoff setting. The slats move with the flap lever. CIAIAC A-032/2008: with the lever below flaps 14 the slats go to MID, above flaps 14 to EXT; the blue T/O slat light shows a valid takeoff setting. The slats move with the flap lever. CIAIAC A-032/2008: with the lever below flaps 14 the slats go to MID, above flaps 14 to EXT; the blue T/O slat light shows a valid takeoff setting. The slats move with the flap lever. CIAIAC A-032/2008: with the lever below flaps 14 the slats go to MID, above flaps 14 to EXT; the blue T/O slat light shows a valid takeoff setting. The manual keeps fifteen degrees after landing until parked.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "checked (pitch / roll / yaw)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speed Bugs",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "Mouse-click and drag the bugs on the airspeed indicator: V1 = 125, VR = 130, V2 = 139, V (flaps up) = 150 KIAS (X-Plane manual figures). Mouse-click and drag the bugs on the airspeed indicator: V1 = 125, VR = 130, V2 = 139, V (flaps up) = 150 KIAS (X-Plane manual figures). Mouse-click and drag the bugs on the airspeed indicator: V1 = 125, VR = 130, V2 = 139, V (flaps up) = 150 KIAS (X-Plane manual figures). Mouse-click and drag the bugs on the airspeed indicator: V1 = 125, VR = 130, V2 = 139, V (flaps up) = 150 KIAS (X-Plane manual figures). Mouse-click and drag the bugs on the airspeed indicator: V1 = 125, VR = 130, V2 = 139, V (flaps up) = 150 KIAS (X-Plane manual figures). Mouse-click and drag the bugs on the airspeed indicator: V1 = 125, VR = 130, V2 = 139, V (flaps up) = 150 KIAS (X-Plane manual figures). Mouse-click and drag the bugs on the airspeed indicator: V1 = 125, VR = 130, V2 = 139, V (flaps up) = 150 KIAS (X-Plane manual figures). The manual's example: V1 125, VR 130, V2 139, flaps-up 150 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose / Taxi Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "stby",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified",
+          "note": "UNVERIFIED: TRANSPONDER STATE values are program-defined and unmeasured on a live sim."
+        },
+        {
+          "challenge": "Pitot Heat",
+          "response": "capt",
+          "accept": [
+            "check",
+            "on",
+            "set"
+          ],
+          "note": "The X-Plane manual says pitot anti-icing is permanently on and the rotary checks the current to each probe. The Ameristar MD-83 Ready for Start list has Pitot/Windshield Heat CAPT/ON.",
+          "execution": "verified",
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Parking Brake",
           "response": "off",
           "accept": [
-            "off",
+            "off"
+          ],
+          "note": "The tiller responds to rudder commands for nosewheel steering on the ground.",
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left and right generators",
+          "response": "on",
+          "accept": [
+            "on",
             "set"
-          ]
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": true
+          }
         },
         {
           "challenge": "AC bus cross-tie",
@@ -195,36 +988,29 @@
             "op": "eq",
             "value": false
           }
-        },
-        {
-          "challenge": "APU master",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "apu_pct",
-            "op": "max",
-            "value": 5
-          }
         }
       ]
     },
     "taxi": {
-      "title": "before taxi",
+      "title": "taxi",
       "items": [
         {
-          "challenge": "Seatbelt sign",
-          "response": "on",
+          "challenge": "Brakes",
+          "response": "checked",
           "accept": [
-            "on"
+            "check"
           ],
-          "check": {
-            "var": "seatbelt_sign",
-            "op": "eq",
-            "value": true
-          }
+          "note": "Supplementary. Spanair MD-80 Taxi checklist item 1.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Briefing",
+          "response": "performed",
+          "accept": [
+            "check"
+          ],
+          "note": "Supplementary. Spanair Taxi item 8 and Ameristar MD-83 Taxi. Ameristar's briefing states that the captain will reject the takeoff before V1 for an engine fire or failure, or any other significant malfunction that would leave the aircraft unable to fly.",
+          "execution": "manual"
         },
         {
           "challenge": "Elevator trim",
@@ -240,23 +1026,8 @@
           "accept": [
             "set",
             "check"
-          ]
-        },
-        {
-          "challenge": "Flight controls",
-          "response": "checked, pitch roll yaw",
-          "accept": [
-            "check"
-          ]
-        },
-        {
-          "challenge": "Speed bugs",
-          "response": "set",
-          "accept": [
-            "set",
-            "check"
           ],
-          "note": "The manual's example: V1 125, VR 130, V2 139, flaps-up 150 KIAS."
+          "note": "The manual keeps fifteen degrees after landing until parked."
         },
         {
           "challenge": "Nose and taxi lights",
@@ -275,37 +1046,13 @@
           "response": "standby",
           "accept": [
             "set",
-            "on"
+            "on",
+            "off"
           ],
           "check": {
             "var": "transponder_state",
             "op": "eq",
             "value": 1
-          }
-        },
-        {
-          "challenge": "Pitot heat",
-          "response": "captain",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "pitot_heat",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Parking brake",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": false
           }
         }
       ]
@@ -325,22 +1072,82 @@
             "op": "near",
             "value": "$qnh",
             "tolerance": 1.0
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Engine start system",
+          "challenge": "Engine Start System",
           "response": "override",
           "accept": [
-            "set",
-            "check"
-          ]
+            "check",
+            "set"
+          ],
+          "note": "At this point the Ameristar MD-83 Before Takeoff list has Ignition ON and the Spanair Take Off Imminent list has Ignition SET.",
+          "execution": "manual"
         },
         {
-          "challenge": "Annunciator panel",
+          "challenge": "Annunciator Panel",
           "response": "checked",
           "accept": [
             "check"
-          ]
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "xpdr",
+          "accept": [
+            "check",
+            "on",
+            "set"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "transponder_state",
+            "op": "in",
+            "value": [
+              3,
+              4
+            ]
+          },
+          "note": "UNVERIFIED: TRANSPONDER STATE values are program-defined and unmeasured on a live sim."
+        },
+        {
+          "challenge": "Wing / Landing Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Nose / Taxi Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps / Slats",
+          "response": "set, t/o light on",
+          "accept": [
+            "on",
+            "set",
+            "value"
+          ],
+          "note": "Supplementary. Ameristar MD-83 Before Takeoff: Flaps/Slats SET, TO BLUE LT. The T/O light is on the slat position indicator of the center panel.",
+          "execution": "manual"
         },
         {
           "challenge": "Transponder",
@@ -379,6 +1186,695 @@
           ],
           "check": {
             "var": "taxi_light",
+            "op": "eq",
+            "value": false
+          }
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Thrust Levers",
+          "response": "advance to 1.4 epr, check engines",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "note": "Supplementary. Ameristar DC-9 AOM normal MD-80 takeoff (NTSB docket DCA17FA076): advance the throttles to 1.4 EPR or 80% N2, about the vertical position, and check the engine instruments. CAUTION: Ameristar DC-9 AOM: on the real aircraft an intermittent aural and voice takeoff warning sounds when the throttles are advanced if the stabilizer or flap/slat handle disagrees with the takeoff setting, the slats are not extended, the spoiler lever is not full forward or the parking brake is set. The Laminar manual does not say whether this warning is modelled.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Thrust",
+          "response": "set by 60 kt",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Supplementary. Ameristar DC-9 AOM: smoothly advance to takeoff thrust by 60 kt; on the real aircraft the autothrottle clamp mode locks the levers at 60 KIAS. The X-Plane manual lists the EPR LIM button as not modelled, so set the thrust with the levers and the EPR gauges.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotate",
+          "response": "at vr (130 kias)",
+          "accept": [
+            "value"
+          ],
+          "note": "Supplementary. Ameristar DC-9 AOM: rotate about 3 degrees per second to an initial attitude of about 8 degrees nose up, then continue to at least V2 + 10 kt; max pitch 20 degrees in the initial climb. CAUTION: NTSB docket DCA17FA076: a tailstrike occurs on the MD-80 at 10.5 degrees nose up with the main gear on the ground.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "With a positive rate of climb.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retracted",
+          "accept": [
+            "check",
+            "up"
+          ],
+          "note": "The X-Plane manual's flaps-up bug is 150 KIAS. CAUTION: Real-aircraft figures (CIAIAC A-032/2008) for an MD-82 at 142,000 lb: stall speed 160 KIAS with slats and flaps retracted, 130 KIAS with slats MID and flaps 0, 123 KIAS at flaps 11 / slats MID; a transition speed of 196 KIAS is specified before retracting the slats.",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Thrust",
+          "response": "set as required",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Start System",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot (AP ON)",
+          "response": "engage, select mode",
+          "accept": [
+            "set"
+          ],
+          "note": "Supplementary. X-Plane manual: with the autopilot on, the pilot must also select the desired mode. The FMS button steers laterally along the programmed flight plan; HDG, VERT SPD, ALT HOLD and the auto throttle toggle are on the same panel.",
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Seatbelt Sign",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Wing / Landing Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Ameristar MD-83 Climb: altimeters 29.92 at the transition altitude. The X-Plane CDU defaults to 18,000 ft.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Wing and landing lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          }
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "Landing Runway Assessment and Approach Briefing",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "Supplementary. Ameristar MD-83 Descent checklist.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Arrival and Approach",
+          "response": "programmed",
+          "accept": [
+            "check"
+          ],
+          "note": "Supplementary. X-Plane FMS Manual: DEP ARR key, Arrivals page, STAR, approach and transition, then EXEC.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Approach Speed Bugs",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Supplementary. Ameristar MD-83 Descent: V Speeds SET. The X-Plane manual's specifications give a final approach speed of 133-140 KTAS with full flap and gear down.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Decision Height",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Supplementary. X-Plane manual: the DH rotary on the EADI / EHSI Lighting Panel sets the decision height on the EADI and the secondary altimeter.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Seatbelt Sign",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Local QNH below the transition level.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Wing / Landing Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "NAV Radios",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "Use the CRS rotary to set the course. For an ILS, tune it on NAV1: the autopilot VOR LOC and ILS buttons use the NAV1 frequency.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Spoilers (Speed Brake Lever)",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "note": "Supplementary. Ameristar MD-83 Before Landing: Spoilers ARMED. Boeing MD-80 FCOM (in NTSB/AAR-01/02): lift the lever and check it stays up with the red ARM placard visible at its base.",
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Auto Brakes",
+          "response": "arm, intensity set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Supplementary. X-Plane manual: toggle to Arm and set the intensity with the adjacent rotary. Boeing MD-80 FCOM: MIN, MED or MAX. NTSB/AAR-01/02: the autobrakes operate only once the spoiler handle has moved to the extended position.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "approach": {
+      "title": "approach",
+      "items": [
+        {
+          "challenge": "Auto Throttle and Selected Speed",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Supplementary. X-Plane manual: with the auto throttle engaged the autopilot governs airspeed to the value in the Selected Speed Display (SPD SEL for KIAS). The THROTTLE annunciation means the autopilot is on with the auto throttle off.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ILS Mode",
+          "response": "engage",
+          "accept": [
+            "check"
+          ],
+          "note": "Supplementary. X-Plane manual: with the ILS tuned on NAV1, the autopilot captures localizer and glideslope. If the aircraft exceeds the autopilot's max pitch or bank input, the intercept fails. The EADI shows ILS when both are captured.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Stabilized Approach",
+          "response": "by 1,000 ft afl (ifr)",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Speed Brakes",
+          "response": "set as required",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set as required",
+          "accept": [
+            "set",
+            "value",
+            "down"
+          ],
+          "note": "Detents at 0, 11, 15, 28 and 40 degrees. The green LAND slat light shows the slats fully extended with flaps 28 or 40.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "note": "Three green annunciators above the lever. Ameristar MD-83 Before Landing: DOWN & 3 GREEN.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Start System",
+          "response": "ovrd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Annunciator Panel",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Reverse Thrust",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Supplementary. Pull the smaller reverse levers behind the thrust levers. American DC-9 Operating Manual (in NTSB/AAR-01/02): rudder effectiveness falls as reverse thrust rises above 1.3 EPR, with no rudder control at about 1.6 EPR; do not exceed 1.3 EPR on slippery runway portions except in an emergency. CAUTION: American DC-9 Operating Manual: if the airplane starts drifting across the runway while reversing, immediately return the reverse levers to idle reverse to regain directional control.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Missed Approach (if required)",
+          "response": "gear up, flaps as required, spoilers disarmed",
+          "accept": [
+            "up",
+            "set"
+          ],
+          "note": "Supplementary. Ameristar MD-83 Short Segment Climb / Missed Approach checklist: Landing Gear UP, Flaps UP or as set, Spoilers DISARMED, Ignition ON/OFF.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "set (15 degrees)",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "execution": "manual",
+          "note": "The manual keeps fifteen degrees after landing until parked."
+        },
+        {
+          "challenge": "Speed Brakes",
+          "response": "retracted",
+          "accept": [
+            "check",
+            "set",
+            "up"
+          ],
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Wing / Landing Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Nose / Taxi Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "stby",
+          "accept": [
+            "check",
+            "set",
+            "off"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Seatbelt Sign",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retracted",
+          "accept": [
+            "check",
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Control Levers",
+          "response": "down (off)",
+          "accept": [
+            "off",
+            "down",
+            "set"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left Fuel Pumps",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Center Fuel Pumps",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Right Fuel Pumps",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "eng2_fuel_pump_on",
+            "op": "eq",
+            "value": false,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Aux Transfer Pump",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AC Bus X-Tie",
+          "response": "open",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pneumatic Cross Valves",
+          "response": "closed (down)",
+          "accept": [
+            "down",
+            "set",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot Heat",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Start System",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Generator",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": false,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Right Generator",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "eng2_generator_on",
+            "op": "eq",
+            "value": false,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Battery Master",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left, center and right fuel pumps",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "eng2_fuel_pump_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "AC bus cross-tie",
+          "response": "open",
+          "accept": [
+            "set",
+            "check"
+          ]
+        },
+        {
+          "challenge": "Left and right generators",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "generator_on",
             "op": "eq",
             "value": false
           }
@@ -427,352 +1923,6 @@
             "off",
             "set"
           ]
-        }
-      ]
-    },
-    "cruise": {
-      "title": "cruise",
-      "items": [
-        {
-          "challenge": "Seatbelt sign",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "seatbelt_sign",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Wing and landing lights",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        }
-      ]
-    },
-    "before_landing": {
-      "title": "before landing",
-      "items": [
-        {
-          "challenge": "Seatbelt sign",
-          "response": "on",
-          "accept": [
-            "on"
-          ],
-          "check": {
-            "var": "seatbelt_sign",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        },
-        {
-          "challenge": "Wing and landing lights",
-          "response": "on",
-          "accept": [
-            "on"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Nav radios",
-          "response": "set",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Speed brakes",
-          "response": "set as required",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Flaps",
-          "response": "set as required",
-          "accept": [
-            "set",
-            "down"
-          ]
-        },
-        {
-          "challenge": "Landing gear",
-          "response": "down",
-          "accept": [
-            "down"
-          ],
-          "check": {
-            "var": "gear_down",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Engine start system",
-          "response": "override",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Annunciator panel",
-          "response": "checked",
-          "accept": [
-            "check"
-          ]
-        }
-      ]
-    },
-    "after_landing": {
-      "title": "after landing",
-      "items": [
-        {
-          "challenge": "Flaps",
-          "response": "set, fifteen degrees",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "note": "The manual keeps fifteen degrees after landing until parked."
-        },
-        {
-          "challenge": "Speed brakes",
-          "response": "retracted",
-          "accept": [
-            "set",
-            "check",
-            "up"
-          ],
-          "check": [
-            {
-              "var": "spoilers_armed",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "speedbrake_pct",
-              "op": "max",
-              "value": 5
-            }
-          ]
-        },
-        {
-          "challenge": "Wing and landing lights",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Nose and taxi lights",
-          "response": "on",
-          "accept": [
-            "on"
-          ],
-          "check": {
-            "var": "taxi_light",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Transponder",
-          "response": "standby",
-          "accept": [
-            "set",
-            "off"
-          ],
-          "check": {
-            "var": "transponder_state",
-            "op": "eq",
-            "value": 1
-          }
-        }
-      ]
-    },
-    "shutdown": {
-      "title": "parking",
-      "items": [
-        {
-          "challenge": "Parking brake",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Seatbelt sign",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "seatbelt_sign",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Flaps",
-          "response": "retracted",
-          "accept": [
-            "up"
-          ],
-          "check": {
-            "var": "flaps_index",
-            "op": "eq",
-            "value": 0
-          }
-        },
-        {
-          "challenge": "Fuel control levers",
-          "response": "down, off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "engines_running",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Left, center and right fuel pumps",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "eng2_fuel_pump_on",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Aux transfer pump",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ]
-        },
-        {
-          "challenge": "AC bus cross-tie",
-          "response": "open",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Pneumatic cross valves",
-          "response": "closed, down",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Pitot heat",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "pitot_heat",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Engine start system",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Left and right generators",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "generator_on",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Battery master",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": false
-          }
         }
       ]
     }

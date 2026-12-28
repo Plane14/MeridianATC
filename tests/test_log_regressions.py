@@ -1243,7 +1243,8 @@ def test_every_after_flight_checklist_check_has_a_control_path():
     for n in range(2, 17):
         for suffix in ("fuel_pump_on", "generator_on", "alternator_on",
                        "ignition_on", "magneto_pos", "bleed_air_on",
-                       "condition_pct"):
+                       "condition_pct", "mixture_pct", "throttle_pct",
+                       "prop_pct"):
             supported.add(f"eng{n}_{suffix}")
     checked = set()
     files = (glob.glob("meridianatc/atc/checklists/*.json")

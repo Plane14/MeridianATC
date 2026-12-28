@@ -1,6 +1,6 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/a400m.json (Airbus A400M Atlas). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
-  "source": "StormATC Airbus A400M Atlas checklist set",
+  "source": "flightchecklist.app/msfs/a400m",
   "match": [
     "a400m",
     "airbus",
@@ -8,10 +8,258 @@
   ],
   "checklists": {
     "preflight": {
-      "title": {
-        "en": "preflight"
-      },
+      "title": "preflight",
       "items": [
+        {
+          "challenge": "Weather Briefing (METAR / TAF / SIGMET)",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs / Mission Brief",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Plan / Route",
+          "response": "filed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "LOAD and verify."
+        },
+        {
+          "challenge": "Fuel Planning",
+          "response": "verified",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Calculate block fuel plus reserves."
+        },
+        {
+          "challenge": "Weight and Balance / Cargo Manifest",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SID / STAR / Approach Review",
+          "response": "briefed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Data",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Crew Briefing",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery 1, 2 and ESS Battery",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "The A400M has an essential battery in addition to batteries 1 and 2.",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "External Power",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "execution": "manual",
+          "note": "ON if available."
+        },
+        {
+          "challenge": "APU",
+          "response": "start",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Bleed",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "GADIRS",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "The A400M uses GADIRS, the GPS Air Data Inertial Reference System.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lights",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency Exit Lights",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seatbelt Signs",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FMGES - Flight Plan",
+          "response": "enter route",
+          "accept": [
+            "check"
+          ],
+          "note": "App-authored scaffolding. The QRC states only EFIS Set and FMGES Set. App-authored scaffolding. The QRC states only EFIS Set and FMGES Set. App-authored scaffolding. The QRC states only EFIS Set and FMGES Set. App-authored scaffolding. The QRC states only EFIS Set and FMGES Set. App-authored scaffolding. The QRC states only EFIS Set and FMGES Set. App-authored scaffolding. The QRC states only EFIS Set and FMGES Set. LOAD and verify.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMGES - Performance",
+          "response": "enter takeoff data",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "execution": "manual",
+          "note": "ENTER fuel, weights, speeds."
+        },
+        {
+          "challenge": "FCU Altitude",
+          "response": "set initial climb altitude",
+          "accept": [
+            "set",
+            "value",
+            "on",
+            "off",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "ap_altitude_ft",
+            "op": "near",
+            "value": "$altitude",
+            "tolerance": 100
+          },
+          "note": "SET initial climb altitude."
+        },
+        {
+          "challenge": "Transponder",
+          "response": "set assigned code",
+          "accept": [
+            "set",
+            "value",
+            "on",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "transponder_code",
+            "op": "eq",
+            "value": "$squawk"
+          },
+          "execution": "verified",
+          "note": "SET - STBY."
+        },
+        {
+          "challenge": "Radios",
+          "response": "set com1 / com2 frequencies",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
         {
           "challenge": "Weather Briefing",
           "response": "check",
@@ -88,36 +336,6 @@
           "note": "ON if available."
         },
         {
-          "challenge": "APU",
-          "response": "start",
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "apu_on",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "APU Bleed",
-          "response": "on",
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "apu_bleed_on",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
           "challenge": "Navigation Lights",
           "response": "on",
           "check": {
@@ -146,21 +364,6 @@
             "off",
             "check"
           ]
-        },
-        {
-          "challenge": "Fuel Pumps",
-          "response": "on",
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "fuel_pump_on",
-            "op": "eq",
-            "value": true
-          }
         },
         {
           "challenge": "FMC - Route",
@@ -266,6 +469,874 @@
             "off",
             "check"
           ]
+        }
+      ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "EFIS",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMGES",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cockpit Preparation",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Gear Pins and Covers",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Quantity",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Data",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Beacon",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "Engine Start Selector",
+          "response": "ign start",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG Master 1",
+          "response": "set feather",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "CAUTION: The master goes to FEATHER first, not straight to RUN. This is a turboprop start sequence.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "AVAIL on E/WD",
+          "response": "wait for indication",
+          "accept": [
+            "check"
+          ],
+          "note": "Only when AVAIL is displayed on the E/WD does the master move to RUN.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG Master 1",
+          "response": "set run",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual",
+          "note": "CAUTION: The master goes to FEATHER first, not straight to RUN. This is a turboprop start sequence."
+        },
+        {
+          "challenge": "Engines 2, 3 and 4",
+          "response": "start",
+          "accept": [
+            "check"
+          ],
+          "note": "Engine 1 is started first, then 2, 3 and 4 in sequence.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "Engine Start Selector",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Bleed",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Anti Ice",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Auto Brakes",
+          "response": "hi/rto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ground Spoilers",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Yaw Trim",
+          "response": "reset",
+          "accept": [
+            "value",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "T.O. and Taxi Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Runway Turnoff Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "taxi": {
+      "title": "taxi",
+      "items": [
+        {
+          "challenge": "Taxi Clearance",
+          "response": "obtained",
+          "accept": [
+            "check"
+          ],
+          "note": "App-authored. The QRC does not carry a separate taxi checklist.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "release",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "check during first movement",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nosewheel Steering",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Instruments",
+          "response": "check during taxi",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Flight Controls",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Strobe and Landing Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pack 1 and 2",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing and Strobe Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Power Levers",
+          "response": "set for takeoff",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "App-authored. The QRC does not detail the takeoff roll.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Parameters",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotate",
+          "response": "at vr",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Positive Climb",
+          "response": "confirmed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retracted",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ground Spoilers",
+          "response": "disarm",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "T.O. and Taxi Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Runway Turnoff Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Baro Reference",
+          "response": "set std above transition altitude",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "App-authored. The QRC has no climb or cruise checklist.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": 1013.25,
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FCU Altitude",
+          "response": "set cleared cruise level",
+          "accept": [
+            "set",
+            "value",
+            "on",
+            "off",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "ap_altitude_ft",
+            "op": "near",
+            "value": "$altitude",
+            "tolerance": 100
+          },
+          "note": "SET initial climb altitude."
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Parameters",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Quantity and Balance",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seatbelt Signs",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "ATIS / Destination Weather",
+          "response": "obtained",
+          "accept": [
+            "check"
+          ],
+          "note": "App-authored. The QRC begins again at Approach.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FCU Altitude",
+          "response": "set cleared altitude",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Approach Briefing",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seatbelt Signs",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "approach": {
+      "title": "approach",
+      "items": [
+        {
+          "challenge": "Approach Data and Minima",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Start Selector",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ground Spoilers",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Auto Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Strobe and Landing Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ground Spoilers",
+          "response": "disarm",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retract",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU",
+          "response": "start",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "APU Bleed",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engines",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "engines_running",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Seat Belts",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Beacon",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "External Power",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency Exit Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "GADIRS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Bleed",
+          "response": "off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "External Power",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery 1, 2 and ESS Battery",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
         }
       ]
     }

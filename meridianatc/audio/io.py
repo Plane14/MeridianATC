@@ -1237,8 +1237,6 @@ class InputMeter:
             self._shut()
 
     def _open(self, device) -> None:
-        import sounddevice as sd
-
         self._shut()
         self._device = device
         self._error = ""
@@ -1250,6 +1248,10 @@ class InputMeter:
                 self._peak = loudest
 
         try:
+            # sounddevice loads PortAudio at import time on Linux; on a
+            # machine without that library the import itself is the failure
+            # the setup screen must report as a meter error, not a web 500.
+            import sounddevice as sd
             actual_rate = _input_rate(sd, device, self.sample_rate)
             self._stream = sd.InputStream(
                 device=device, samplerate=actual_rate, channels=1,

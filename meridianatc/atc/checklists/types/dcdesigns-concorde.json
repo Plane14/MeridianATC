@@ -55,11 +55,7 @@
             "set",
             "check"
           ],
-          "check": {
-            "var": "flaps_index",
-            "op": "eq",
-            "value": 1
-          }
+          "execution": "manual"
         },
         {
           "challenge": "Fuel panel",
@@ -82,7 +78,13 @@
           "accept": [
             "on",
             "check"
-          ]
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Engine master selectors",
@@ -106,7 +108,13 @@
           "accept": [
             "on",
             "check"
-          ]
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
         }
       ]
     },
@@ -122,11 +130,7 @@
             "set",
             "check"
           ],
-          "check": {
-            "var": "flaps_index",
-            "op": "eq",
-            "value": 1
-          }
+          "execution": "manual"
         },
         {
           "challenge": "Engine rating selectors",
@@ -200,11 +204,7 @@
             "up",
             "check"
           ],
-          "check": {
-            "var": "flaps_index",
-            "op": "eq",
-            "value": 0
-          }
+          "execution": "manual"
         },
         {
           "challenge": "Engine rating selectors",
@@ -228,11 +228,7 @@
             "down",
             "check"
           ],
-          "check": {
-            "var": "flaps_index",
-            "op": "eq",
-            "value": 3
-          }
+          "execution": "manual"
         },
         {
           "challenge": "Landing gear",
@@ -282,7 +278,13 @@
           "accept": [
             "off",
             "check"
-          ]
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Electrical power",

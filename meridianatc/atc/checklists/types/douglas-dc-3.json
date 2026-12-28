@@ -10,6 +10,77 @@
       "title": "preflight",
       "items": [
         {
+          "challenge": "Weather Briefing",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Required",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Main tanks are used for takeoff and landing, cruise tanks in the cruise.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Balance / Cargo Manifest",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Normal maximum gross 29,300 lbs. Restricted takeoff maximum 31,000 lbs. Recommended maximum landing weight 26,000 lbs.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff and Landing Distances",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Charts and Route",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Cruise is about 185 mph TAS at 10,000 ft. Service ceiling 24,100 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Payload Configuration",
+          "response": "matched to sim settings",
+          "accept": [
+            "value",
+            "set"
+          ],
+          "note": "The manual asks that the selected airframe configuration matches the fuel and payload entered in the sim, since the simulation reacts to those values.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passenger Briefing",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "Seating capacity 28 passengers.",
+          "execution": "manual"
+        },
+        {
           "challenge": "Weather Briefing and NOTAMs",
           "response": "check",
           "accept": [
@@ -26,43 +97,6 @@
           ]
         },
         {
-          "challenge": "Gear Latch",
-          "response": "down and locked",
-          "accept": [
-            "down",
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "gear_down",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Flap Handle",
-          "response": "up, then neutral",
-          "accept": [
-            "up",
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "flaps_index",
-            "op": "eq",
-            "value": 0
-          }
-        },
-        {
-          "challenge": "Cowl Flaps",
-          "response": "open",
-          "accept": [
-            "on",
-            "set",
-            "check"
-          ]
-        },
-        {
           "challenge": "De-Icers and Autopilot",
           "response": "off",
           "accept": [
@@ -74,14 +108,6 @@
             "op": "eq",
             "value": false
           }
-        },
-        {
-          "challenge": "Crossfeed",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ]
         },
         {
           "challenge": "Parking Brake",
@@ -99,30 +125,1130 @@
         }
       ]
     },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "Hydraulic Pump Selector",
+          "response": "left engine",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Gear Latch",
+          "response": "down and locked",
+          "accept": [
+            "down",
+            "set",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Flap Handle",
+          "response": "flaps up, then neutral",
+          "accept": [
+            "up",
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Gear Handle",
+          "response": "neutral",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery Switch",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Battery Cart (GPU)",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Gauges",
+          "response": "check all",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cowl Flaps",
+          "response": "open",
+          "accept": [
+            "check",
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "eng_cowl_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "De-Icers",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Automatic Pilot",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "free",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Crossfeed",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trim Tabs",
+          "response": "neutral",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Tailwheel",
+          "response": "locked",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Carburettor Air",
+          "response": "cold",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Selector Valves",
+          "response": "left to left main, right to right main",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propellers",
+          "response": "full forward, high rpm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttles",
+          "response": "cracked (5-10%)",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixtures",
+          "response": "full rich",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pitot Heaters",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Inverter",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Booster Pumps",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "Propeller Area",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Engine Primer",
+          "response": "on 5 seconds, then off",
+          "accept": [
+            "off",
+            "on",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Master Ignition Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 3
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Right Engine Magneto",
+          "response": "both",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "eng2_magneto_pos",
+            "op": "eq",
+            "value": 3,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Right Starter (Energiser)",
+          "response": "on - wait",
+          "accept": [
+            "on"
+          ],
+          "note": "The DC-3 uses an inertia starter. The energiser spins the flywheel up first, and only then is the mesh engaged.",
+          "check": {
+            "var": "eng2_ignition_on",
+            "op": "eq",
+            "value": true,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Right Engine Mesh",
+          "response": "on - wait",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Engine Primer",
+          "response": "on after 15 blades",
+          "accept": [
+            "on",
+            "value",
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ground Power Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Engine",
+          "response": "repeat the same procedure",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "Hydraulic Pressure",
+          "response": "675-925 psi",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radios",
+          "response": "on and tuned",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Clock",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Gyros",
+          "response": "set and uncaged",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "free",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Tailwheel",
+          "response": "unlocked",
+          "accept": [
+            "check"
+          ],
+          "note": "The tailwheel is unlocked to steer during taxi, and locked again for the run-up and takeoff.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Taxi",
+          "response": "to run-up area",
+          "accept": [
+            "up"
+          ],
+          "note": "Maintain direction in a crosswind by adding power on the upwind engine.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Tailwheel",
+          "response": "locked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Booster Pumps",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixtures",
+          "response": "auto rich",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Cowl Flaps",
+          "response": "open",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "eng_cowl_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Selectors",
+          "response": "main tanks",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propellers",
+          "response": "through full range",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Magnetos",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle Friction",
+          "response": "tightened",
+          "accept": [
+            "check"
+          ],
+          "note": "Tighten the friction control before takeoff so the throttles cannot slip.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cowl Flaps",
+          "response": "trail",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "eng_cowl_pct",
+            "op": "near",
+            "value": 50,
+            "tolerance": 15
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Propellers",
+          "response": "increase rpm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Gyros",
+          "response": "set and uncaged",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Booster Pumps",
+          "response": "on",
+          "accept": [
+            "on",
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tailwheel",
+          "response": "locked when lined up with runway",
+          "accept": [
+            "up",
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Throttles",
+          "response": "advance evenly over a full 5 seconds",
+          "accept": [
+            "value"
+          ],
+          "note": "Advance smoothly and steadily to takeoff power. The movement should take a full five seconds.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "release",
+          "accept": [
+            "check",
+            "set",
+            "on"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Directional Control",
+          "response": "rudder, then throttles if needed",
+          "accept": [
+            "check"
+          ],
+          "note": "Rudder control is available directly after reaching takeoff power. In a crosswind add power on the upwind engine.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tail",
+          "response": "comes up by itself - assist with slight forward pressure",
+          "accept": [
+            "up"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lift Off",
+          "response": "85-90 mph",
+          "accept": [
+            "value"
+          ],
+          "note": "Break ground with gentle back pressure once flying speed is attained under normal conditions.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Short Field Technique",
+          "response": "hold brakes to 25-30 in hg",
+          "accept": [
+            "value"
+          ],
+          "note": "Hold on the brakes until manifold pressure reaches 25 to 30 inches, then release and raise the tail as soon as possible.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Safe Single Engine Speed",
+          "response": "110-120 mph ias",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: Hold a minimum climb until safe single engine speed is reached. The exact figure varies with gross weight.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "Safety latch full up, gear lever UP, then return the lever to NEUTRAL once up and locked. The red warning light will burn.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Wheels",
+          "response": "stop rotation with brakes",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Power Reductions",
+          "response": "first reduction at 120 mph",
+          "accept": [
+            "value"
+          ],
+          "note": "Once 120 mph is attained it is safe to make the first power reduction.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Climb Power",
+          "response": "42 in hg",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Booster Pumps",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cowl Flaps",
+          "response": "trail or closed",
+          "accept": [
+            "check"
+          ],
+          "note": "Cowl flaps buffet if left open. Trail is normal, closed at higher altitude or in cold conditions.",
+          "check": {
+            "var": "eng_cowl_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Mixtures",
+          "response": "auto lean",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cylinder Head Temperature",
+          "response": "may exceed 232 degc in climb",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Fuel Selector Valves",
+          "response": "cruise tanks",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Power Adjustments",
+          "response": "as advised",
+          "accept": [
+            "check"
+          ],
+          "note": "Grade 91 fuel, low blower: 2,000-2,250 RPM at 28-32 in Hg Auto-Lean, or 2,250-2,350 RPM at 32-36 in Hg Auto-Rich.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "High Blower Settings",
+          "response": "per table if selected",
+          "accept": [
+            "set"
+          ],
+          "note": "High blower runs 27-30 in Hg at 2,000-2,250 RPM and is Auto-Rich at every RPM band.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cylinder Head Temperature",
+          "response": "at or below 232 degc",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: For all level flight conditions, regardless of altitude or power, keep CHT at or below 232 degC.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Automatic Pilot",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "The Sperry Gyro Pilot is for ordinary conditions only, never for extremely turbulent air.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "within level flight limit",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Maximum level flight IAS is 204 mph at 26,000 lbs, 187 mph at 29,000 lbs and 170 mph at 31,000 lbs.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Automatic Pilot",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Selector Valves",
+          "response": "left to left main, right to right main",
+          "accept": [
+            "check"
+          ],
+          "note": "Set mains before entering the pattern. Landing on auxiliary tanks is permissible if they are fuller.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixtures",
+          "response": "auto rich",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Carburettor Air",
+          "response": "cold",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Booster Pumps",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ignition",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propellers",
+          "response": "set - 2,250 rpm on downwind",
+          "accept": [
+            "on",
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "down and latched, handle neutral, green light, wheels checked",
+          "accept": [
+            "down",
+            "check",
+            "green"
+          ],
+          "note": "CAUTION: Maximum speed for extending the landing gear is 160 mph IAS at any weight.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Tailwheel",
+          "response": "locked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "De-Icers",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Maximum speed for extending the wing flaps is 112 mph IAS at any weight. Use less flap in strong crosswinds, and none at all in a strong 90 degree or gusty crosswind.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Descent Rate",
+          "response": "300-400 fpm with gear extended",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Base Leg Speed",
+          "response": "120 mph",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Approach Speed",
+          "response": "85-95 mph",
+          "accept": [
+            "value"
+          ],
+          "note": "Make a further power reduction on the approach leg to settle at approach speed.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Landing Type",
+          "response": "tail-low (normal)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Manifold Pressure",
+          "response": "reduce to minimum during round-out",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Touchdown",
+          "response": "main wheels, tail lowers itself",
+          "accept": [
+            "check"
+          ],
+          "note": "Aid the tail down with slight back pressure once roll speed is slow.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wheel Landing Alternative",
+          "response": "contact 10-15 mph faster",
+          "accept": [
+            "value"
+          ],
+          "note": "Hold roundout to a minimum, settle on the mains from level flight and hold them down with slight forward pressure.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Crosswind Technique",
+          "response": "crab plus lower upwind wing",
+          "accept": [
+            "check"
+          ],
+          "note": "The combination method keeps bank and crab to a minimum. Wheel landings are preferred in a crosswind.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Directional Control",
+          "response": "rudder, upwind engine power, brakes",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: You have not finished flying the aircraft until it has come to a complete stop, especially in a crosswind.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Cowl Flaps",
+          "response": "open",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "eng_cowl_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Booster Pumps",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevator Trim",
+          "response": "neutral",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "elevator_trim_pct",
+            "op": "near",
+            "value": 0,
+            "tolerance": 3
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Propellers",
+          "response": "full forward, high rpm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tailwheel",
+          "response": "unlocked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
     "shutdown": {
       "title": "shutdown",
       "items": [
         {
           "challenge": "Parking Brake",
-          "response": "set",
+          "response": "on",
           "accept": [
-            "set",
             "on",
+            "set",
             "check"
           ],
           "check": {
             "var": "parking_brake",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Cowl Flaps",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
         },
         {
           "challenge": "Tailwheel",
           "response": "locked",
           "accept": [
-            "set",
-            "check"
-          ]
+            "check",
+            "set"
+          ],
+          "execution": "manual"
         },
         {
           "challenge": "Mixtures",
@@ -136,7 +1262,8 @@
             "var": "mixture_pct",
             "op": "max",
             "value": 5
-          }
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Fuel Selectors",
@@ -149,7 +1276,69 @@
             "var": "fuel_selector",
             "op": "eq",
             "value": 0
-          }
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ignition",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Radios",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery Switch",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Gear Handle",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flap Handle",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Ignition / Magnetos",
@@ -173,19 +1362,6 @@
           ],
           "check": {
             "var": "avionics_master",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Battery Switch",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "battery_master",
             "op": "eq",
             "value": false
           }

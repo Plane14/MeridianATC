@@ -188,8 +188,8 @@ class PushbackHelpersMixin:
             log.warning("%s", text)
         self.on_event(kind, text, "Autonomous", key=key)
 
-    def _ensure_systems_on(self, state) -> None:
-        """Ensure battery, avionics, and essential systems are on."""
+    def _ensure_systems_on(self, state, avionics: bool = True) -> None:
+        """Ensure battery and essential systems, with avionics when due."""
         adapter = real_adapter(self.director)
         if adapter is not None and adapter.ensure_systems(
                 state, powered=bool(getattr(state, "battery_master", False))):
@@ -197,7 +197,457 @@ class PushbackHelpersMixin:
         if not getattr(state, "battery_master", False):
             self._send_event(b"MASTER_BATTERY_SET", 1)
         self.director.battery(True)
-        self.director.avionics(True)
+        if avionics:
+            self.director.avionics(True)
+
+    @staticmethod
+    def _engine_combustion(state, engine: int):
+        return (getattr(state, "engines_running", None) if engine == 1
+                else getattr(state, f"eng{engine}_combustion", None))
+
+    @staticmethod
+    def _engine_measure(state, engine: int, base: str):
+        return (getattr(state, f"eng_{base}", None) if engine == 1
+                else getattr(state, f"eng{engine}_{base}", None))
+
+    def _engine_turbine_pct(self, state, engine: int, spool: str = "n1"):
+        value = self._engine_measure(state, engine, f"{spool}_pct")
+        if value is not None:
+            try:
+                return float(value)
+            except (TypeError, ValueError):
+                pass
+        other = self._engine_measure(
+            state, engine, "n2_pct" if spool == "n1" else "n1_pct")
+        if other is not None:
+            try:
+                return float(other)
+            except (TypeError, ValueError):
+                pass
+        rpm = self._engine_measure(state, engine, "rpm")
+        rated = float(getattr(state, "max_rated_rpm", 0.0) or 0.0)
+        if rpm is not None and rated > 0.0:
+            try:
+                return float(rpm) * 100.0 / rated
+            except (TypeError, ValueError, ZeroDivisionError):
+                pass
+        return 0.0
+
+    @staticmethod
+    def _engine_lever_write(d, root: str, engine: int, value: float,
+                            unit: str | None = None) -> bool:
+        return bool(d.write(f"{root}:{engine}", float(value), unit=unit))
+
+    def _start_procedure(self, kind: str, engine: int):
+        proc = getattr(self, "_engine_start_procedure", None)
+        if not isinstance(proc, dict) \
+                or proc.get("kind") != kind or proc.get("engine") != engine:
+            proc = {"kind": kind, "engine": engine, "stage": "prepare",
+                    "at": time.monotonic(), "attempt": 0, "failed": False}
+            self._engine_start_procedure = proc
+        return proc
+
+    def _finish_start_engine(self, proc) -> None:
+        proc["stage"] = "done"
+        proc["at"] = time.monotonic()
+        self._engine_start_procedure = None
+
+    def _starter_resting(self, proc, now: float, crank_s: float = 15.0,
+                         rest_s: float = 20.0) -> bool:
+        """True while a failed cranking attempt is being rested."""
+        if proc.get("stage") != "rest":
+            return False
+        if now - float(proc.get("at", now)) < rest_s:
+            return True
+        if int(proc.get("attempt", 0) or 0) >= 4:
+            proc["failed"] = True
+            self._phase_overdue(
+                "start", now - self.state.engines_started_at, 1.0,
+                "Engine start failed after several attempts; starter rested")
+            return True
+        proc["stage"] = "prepare"
+        proc["at"] = now
+        return False
+
+    def _begin_start_rest(self, proc, now: float) -> None:
+        self.director.all_starters(False)
+        proc["attempt"] = int(proc.get("attempt", 0) or 0) + 1
+        proc["stage"] = "rest"
+        proc["at"] = now
+
+    def _engine_start_line(self) -> str:
+        """The active engine-start checklist line, or empty when none."""
+        runner = getattr(getattr(self, "crew", None), "checklists", None)
+        if runner is None:
+            return ""
+        if (getattr(runner, "running", "") != "engine_start"
+                and getattr(self, "_checklist_active", "") != "engine_start"):
+            return ""
+        try:
+            item, _run_state = runner.pending()
+        except Exception:
+            item = None
+        if item is None:
+            return ""
+        try:
+            return (item.challenge_in("en") + " " + item.response_in("en")).lower()
+        except Exception:
+            return (str(getattr(item, "challenge", "")) + " "
+                    + str(getattr(item, "response", ""))).lower()
+
+    def _engine_start_waits_for_line(self, *words: str) -> bool:
+        """Whether a procedural transition must wait for its checklist line.
+
+        With no engine-start card the procedure owns the whole sequence.
+        With one, transient positions such as pump-on-prime and ignition
+        START cannot race minutes ahead of the challenge that verifies
+        them; the transition is armed only while that line is active.
+        """
+        active = False
+        runner = getattr(getattr(self, "crew", None), "checklists", None)
+        if runner is not None:
+            active = getattr(runner, "running", "") == "engine_start"
+        active = active or getattr(self, "_checklist_active", "") == "engine_start"
+        if not active:
+            return True
+        line = self._engine_start_line()
+        if not line:
+            # The card has finished (or has not published its first line
+            # yet); there is no later line left to synchronise with.
+            return True
+        if any(word in line for word in words):
+            return True
+        # A sparse or differently worded card must not deadlock the start
+        # procedure. Wait only when a later line really does name the
+        # transient control being armed.
+        book = getattr(runner, "book", None)
+        try:
+            cards = book.for_rules(getattr(runner, "rules", "vfr")) if book is not None else {}
+            card = cards.get("engine_start") if isinstance(cards, dict) else None
+        except Exception:
+            card = None
+        for item in getattr(card, "items", ()) or ():
+            try:
+                text = (item.challenge_in("en") + " " + item.response_in("en")).lower()
+            except Exception:
+                text = (str(getattr(item, "challenge", "")) + " "
+                        + str(getattr(item, "response", ""))).lower()
+            if any(word in text for word in words):
+                return False
+        return True
+
+    def _engine_start_order(self, count: int, descending: bool = False):
+        """Engine start order, led by the type card when it names one."""
+        preferred = 0
+        runner = getattr(getattr(self, "crew", None), "checklists", None)
+        book = getattr(runner, "book", None)
+        card = None
+        if book is not None:
+            try:
+                cards = book.for_rules(getattr(runner, "rules", "vfr"))
+                card = cards.get("engine_start") if isinstance(cards, dict) else None
+            except Exception:
+                card = None
+        for item in getattr(card, "items", ()) or ():
+            try:
+                side = self._item_engine(item)
+            except Exception:
+                side = None
+            if side in range(1, count + 1):
+                preferred = side
+                break
+        rest = list(range(1, count + 1))
+        if preferred:
+            rest.remove(preferred)
+            rest.sort(reverse=descending)
+            return [preferred] + rest
+        return list(range(count, 0, -1) if descending else range(1, count + 1))
+
+    def _start_piston_procedural(self, state, count: int) -> bool:
+        """Prime, crank, enrich and release a piston engine in order."""
+        d = self.director
+        source = str(getattr(state, "source", "") or "").lower()
+        now = time.monotonic()
+        engine = 0
+        for idx in self._engine_start_order(count):
+            if self._engine_combustion(state, idx) is not True:
+                engine = idx
+                break
+        if not engine:
+            return False
+        proc = self._start_procedure("piston", engine)
+        if proc.get("failed") or self._starter_resting(proc, now):
+            return True
+        stage = proc.get("stage", "prepare")
+        elapsed = now - float(proc.get("at", now) or now)
+        self._engine_lever_write(
+            d, "FUEL TANK SELECTOR", engine, 1.0)
+        self._prop_levers()
+        if stage == "prepare":
+            # C172-style cold start: avionics protected while the starter
+            # loads the bus, throttle cracked, mixture initially idle
+            # cut-off, then a short pump-on prime. On types without a
+            # pump/primer the writes are inert but the order remains the
+            # published one.
+            d.avionics(False)
+            d.throttle(0.25)
+            self._crank_throttle_cracked = True
+            self._engine_lever_write(
+                d, "GENERAL ENG MIXTURE LEVER POSITION", engine, 0.0)
+            self._engine_lever_write(
+                d, "GENERAL ENG FUEL PUMP SWITCH", engine, 1.0)
+            if elapsed >= 0.5 and self._engine_start_waits_for_line(
+                    "mixture", "prime"):
+                proc["stage"] = "prime"
+                proc["at"] = now
+            return True
+        if stage == "prime":
+            self._engine_lever_write(
+                d, "GENERAL ENG FUEL PUMP SWITCH", engine, 1.0)
+            self._engine_lever_write(
+                d, "GENERAL ENG MIXTURE LEVER POSITION", engine, 100.0)
+            if elapsed >= 3.0:
+                self._engine_lever_write(
+                    d, "GENERAL ENG MIXTURE LEVER POSITION", engine, 0.0)
+                self._engine_lever_write(
+                    d, "GENERAL ENG FUEL PUMP SWITCH", engine, 0.0)
+                proc["stage"] = "crank_ready"
+                proc["at"] = now
+            return True
+        if stage == "crank_ready":
+            self._engine_lever_write(
+                d, "GENERAL ENG MIXTURE LEVER POSITION", engine, 0.0)
+            self._engine_lever_write(
+                d, "GENERAL ENG FUEL PUMP SWITCH", engine, 0.0)
+            if elapsed >= 0.5 and self._engine_start_waits_for_line(
+                    "ignition", "starter", "magneto", "start switch"):
+                proc["stage"] = "crank"
+                proc["at"] = now
+            return True
+        if stage == "crank":
+            self._engine_lever_write(
+                d, "GENERAL ENG FUEL PUMP SWITCH", engine, 0.0)
+            d.throttle(0.25)
+            self._crank_throttle_cracked = True
+            if source == "simconnect":
+                with contextlib.suppress(Exception):
+                    d.send(f"MAGNETO{engine}_START".encode(), 0)
+            else:
+                d.write(f"IGNITION KEY:{engine}", 4.0)
+            d.starter(True, engine)
+            rpm = self._engine_measure(state, engine, "rpm") or 0.0
+            if self._engine_combustion(state, engine) is True or rpm > 300.0:
+                proc["stage"] = "enrich"
+                proc["at"] = now
+            elif elapsed >= 15.0:
+                if source != "simconnect":
+                    d.write(f"IGNITION KEY:{engine}", 3.0)
+                d.starter(False, engine)
+                self._begin_start_rest(proc, now)
+            return True
+        if stage == "enrich":
+            # Smoothly means staged here rather than one instantaneous write.
+            self._engine_lever_write(
+                d, "GENERAL ENG MIXTURE LEVER POSITION", engine,
+                50.0 if elapsed < 0.5 else 100.0)
+            if source == "simconnect":
+                with contextlib.suppress(Exception):
+                    d.send(f"MAGNETO{engine}_BOTH".encode(), 0)
+            else:
+                d.write(f"IGNITION KEY:{engine}", 3.0)
+            d.starter(False, engine)
+            if elapsed >= 1.0:
+                d.avionics(True)
+            if elapsed >= 3.0:
+                self._finish_start_engine(proc)
+            return True
+        return True
+
+    def _start_turboprop_procedural(self, state, count: int) -> bool:
+        """Crank on the starter, then introduce fuel at the published Ng."""
+        d = self.director
+        now = time.monotonic()
+        engine = 0
+        for idx in self._engine_start_order(count, descending=count > 1):
+            if self._engine_combustion(state, idx) is not True:
+                engine = idx
+                break
+        if not engine:
+            return False
+        proc = self._start_procedure("turboprop", engine)
+        if proc.get("failed") or self._starter_resting(proc, now):
+            return True
+        stage = proc.get("stage", "prepare")
+        elapsed = now - float(proc.get("at", now) or now)
+        n1 = self._engine_turbine_pct(state, engine, "n1")
+        if stage == "prepare":
+            d.avionics(False)
+            d.throttle(0.0)
+            d.prop(1.0)
+            self._engine_lever_write(
+                d, "TURB ENG CONDITION LEVER POSITION", engine, 0.0,
+                unit="Enum")
+            self._engine_lever_write(
+                d, "TURB ENG IGNITION SWITCH", engine, 0.0)
+            if elapsed >= 1.0 and self._engine_start_waits_for_line(
+                    "ignition", "starter", "start switch", "engine start"):
+                proc["stage"] = "crank"
+                proc["at"] = now
+            return True
+        if stage == "crank":
+            self._engine_lever_write(
+                d, "TURB ENG IGNITION SWITCH", engine, 1.0)
+            d.starter(True, engine)
+            if n1 >= 12.0 and self._engine_start_waits_for_line(
+                    "condition lever", "fuel control", "fuel lever"):
+                # King Air procedure: condition lever to low idle only
+                # after the turbine is motoring at roughly twelve percent.
+                self._engine_lever_write(
+                    d, "TURB ENG CONDITION LEVER POSITION", engine, 1.0,
+                    unit="Enum")
+                proc["stage"] = "lightoff"
+                proc["at"] = now
+            elif elapsed >= 20.0:
+                d.starter(False, engine)
+                self._begin_start_rest(proc, now)
+            return True
+        if stage == "lightoff":
+            self._engine_lever_write(
+                d, "TURB ENG CONDITION LEVER POSITION", engine, 1.0,
+                unit="Enum")
+            if self._engine_combustion(state, engine) is True or n1 >= 40.0:
+                proc["stage"] = "stabilize"
+                proc["at"] = now
+            elif elapsed >= 20.0:
+                d.starter(False, engine)
+                self._begin_start_rest(proc, now)
+            return True
+        if stage == "stabilize":
+            if (n1 >= 50.0 or elapsed >= 2.0)                     and self._engine_start_waits_for_line(
+                        "ignition", "starter", "start switch"):
+                d.starter(False, engine)
+                self._engine_lever_write(
+                    d, "TURB ENG IGNITION SWITCH", engine, 0.0)
+            self._engine_lever_write(
+                d, "TURB ENG CONDITION LEVER POSITION", engine, 1.0,
+                unit="Enum")
+            if elapsed >= 1.0:
+                d.avionics(True)
+            if elapsed >= 4.0:
+                self._finish_start_engine(proc)
+            return True
+        return True
+
+    @staticmethod
+    def _jet_start_profile(state) -> tuple[float, float]:
+        """(fuel-introduction N2, starter-cut N2) for the airframe.
+
+        Airbus/FADEC types introduce fuel with the engine master at the
+        start of the automatic sequence (zero here), the BAE 146/Avro RJ
+        procedure calls for fuel at ten percent N2, and the 737NG procedure
+        calls for the start lever at twenty-five percent N2 with the start
+        switch off at fifty-six. Other jets use the common twenty/forty
+        motoring profile rather than the old all-engines autostart.
+        """
+        code = str(getattr(state, "type_code", "") or "").upper()
+        title = str(getattr(state, "title", "") or "").lower()
+        if code.startswith(("A3", "A2")) or "airbus" in title \
+                or "toliss" in title or "inibuilds" in title:
+            return 0.0, 50.0
+        if code.startswith(("B46", "RJ")) or "bae 146" in title \
+                or "avro" in title:
+            return 10.0, 45.0
+        if code.startswith(("B73", "B38", "B39")) or "737" in title:
+            return 25.0, 56.0
+        if code.startswith(("CL", "BD")) or "challenger" in title \
+                or "global" in title:
+            return 0.0, 45.0
+        return 20.0, 40.0
+
+    def _start_jet_procedural(self, state, count: int) -> bool:
+        """Motor, introduce fuel at N2, light off, then cut the starter."""
+        d = self.director
+        now = time.monotonic()
+        engine = 0
+        # Airbus and Challenger cards start the right side first; the
+        # X-Plane 737 reference numbers engine one first. Treat the type's
+        # published order as part of the procedure rather than using one
+        # transport-jet habit for every airframe.
+        code = str(getattr(state, "type_code", "") or "").upper()
+        title = str(getattr(state, "title", "") or "").lower()
+        ascending = code.startswith(("B73", "B38", "B39")) or "737" in title
+        order = self._engine_start_order(count, descending=not ascending)
+        for idx in order:
+            if self._engine_combustion(state, idx) is not True:
+                engine = idx
+                break
+        if not engine:
+            return False
+        proc = self._start_procedure("jet", engine)
+        if proc.get("failed") or self._starter_resting(
+                proc, now, crank_s=30.0, rest_s=30.0):
+            return True
+        stage = proc.get("stage", "prepare")
+        elapsed = now - float(proc.get("at", now) or now)
+        n1 = self._engine_turbine_pct(state, engine, "n1")
+        n2 = self._engine_turbine_pct(state, engine, "n2")
+        motoring = max(n2, n1 * 0.8)
+        fuel_at, starter_cut = self._jet_start_profile(state)
+        if stage == "prepare":
+            d.throttle(0.0)
+            self._engine_lever_write(
+                d, "GENERAL ENG MIXTURE LEVER POSITION", engine, 0.0)
+            self._engine_lever_write(
+                d, "TURB ENG IGNITION SWITCH", engine, 0.0)
+            if elapsed >= 1.0 and self._engine_start_waits_for_line(
+                    "ignition", "starter", "start switch", "engine start"):
+                proc["stage"] = "motor"
+                proc["at"] = now
+            return True
+        if stage == "motor":
+            self._engine_lever_write(
+                d, "TURB ENG IGNITION SWITCH", engine, 1.0)
+            d.starter(True, engine)
+            if (fuel_at <= 0.0 or motoring >= fuel_at)                     and self._engine_start_waits_for_line(
+                        "start lever", "fuel control", "fuel lever", "master"):
+                # Airbus/FADEC types take the master lever at the start of
+                # the automatic sequence; the BAE 146/Avro RJ introduces
+                # fuel at ten percent N2 and the 737NG at twenty-five.
+                self._engine_lever_write(
+                    d, "GENERAL ENG MIXTURE LEVER POSITION", engine, 100.0)
+                self._engine_lever_write(
+                    d, "GENERAL ENG FUEL VALVE", engine, 1.0)
+                proc["stage"] = "lightoff"
+                proc["at"] = now
+            elif elapsed >= 30.0:
+                d.starter(False, engine)
+                self._begin_start_rest(proc, now)
+            return True
+        if stage == "lightoff":
+            self._engine_lever_write(
+                d, "GENERAL ENG MIXTURE LEVER POSITION", engine, 100.0)
+            self._engine_lever_write(
+                d, "GENERAL ENG FUEL VALVE", engine, 1.0)
+            if self._engine_combustion(state, engine) is True or n1 >= 40.0:
+                proc["stage"] = "stabilize"
+                proc["at"] = now
+            elif elapsed >= 30.0:
+                d.starter(False, engine)
+                self._begin_start_rest(proc, now)
+            return True
+        if stage == "stabilize":
+            spool = max(n2, n1)
+            cut_ready = (spool >= starter_cut or elapsed >= 8.0)                 and self._engine_start_waits_for_line(
+                    "start switch", "ignition", "starter")
+            if cut_ready:
+                d.starter(False, engine)
+            if cut_ready:
+                self._engine_lever_write(
+                    d, "TURB ENG IGNITION SWITCH", engine, 0.0)
+            if elapsed >= 4.0 and cut_ready:
+                self._finish_start_engine(proc)
+            return True
+        return True
 
     def _start_engines(self, state) -> None:
         """Start engines using fuel, ignition, and starter controls."""
@@ -225,6 +675,7 @@ class PushbackHelpersMixin:
                 # its brakes while the tug is still being waited for.
                 self.director.throttle(0.0)
                 self._crank_throttle_cracked = False
+            self._engine_start_procedure = None
             return
         adapter = real_adapter(self.director)
         if adapter is not None and adapter.start_engines(state):
@@ -243,6 +694,15 @@ class PushbackHelpersMixin:
         count = max(1, min(16, int(getattr(state, "engine_count", 0) or 1)))
         source = str(getattr(state, "source", "") or "").lower()
         d = self.director
+        if cls in (ac.PISTON_SINGLE, ac.PISTON_TWIN) \
+                and self._start_piston_procedural(state, count):
+            return
+        if cls in (ac.TURBOPROP_SINGLE, ac.TURBOPROP_TWIN) \
+                and self._start_turboprop_procedural(state, count):
+            return
+        if cls in (ac.AIRLINER, ac.BUSINESS_JET) \
+                and self._start_jet_procedural(state, count):
+            return
         # Ensure fuel pumps and magnetos/ignition are energized directly rather than
         # relying exclusively on async checklists when immersion is disabled.
         for idx in range(1, count + 1):
@@ -848,13 +1308,16 @@ class PushbackHelpersMixin:
         d.mixture(0.0)
         d.condition(0.0)
         for idx in range(1, count + 1):
+            # The cutoff is the procedure, not a whole-aircraft magic
+            # shutdown event: fuel/condition/mixture first, then the
+            # pumps and ignition sources in the type's electrical order.
+            d.write(f"GENERAL ENG FUEL VALVE:{idx}", 0.0)
             d.write(f"GENERAL ENG FUEL PUMP SWITCH:{idx}", 0.0)
             if source != "simconnect":
                 d.write(f"IGNITION KEY:{idx}", 0.0)
             d.write(f"RECIP ENG LEFT MAGNETO:{idx}", 0.0)
             d.write(f"RECIP ENG RIGHT MAGNETO:{idx}", 0.0)
             d.write(f"TURB ENG IGNITION SWITCH:{idx}", 0.0)
-        self._send_event(b"ENGINE_AUTO_SHUTDOWN", 1)
 
     def _send_event(self, event_name: bytes, value: int) -> bool:
         """Send a SimConnect event."""

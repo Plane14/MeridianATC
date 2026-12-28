@@ -1,6 +1,6 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/blacksquare-bonanza.json (Beechcraft Bonanza (Black Square)). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
-  "source": "StormATC Beechcraft Bonanza (Black Square) checklist set",
+  "source": "flightchecklist.app/msfs/blacksquare-bonanza",
   "simulator": "msfs",
   "match": [
     "beechcraft",
@@ -12,10 +12,80 @@
   ],
   "checklists": {
     "preflight": {
-      "title": {
-        "en": "preflight"
-      },
+      "title": "preflight",
       "items": [
+        {
+          "challenge": "Weather Briefing (METAR / TAF)",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Check icing. The Analog Bonanza flies on vacuum-driven gyros with a standby gyro pump as the only backup. Check icing. The Analog Bonanza flies on vacuum-driven gyros with a standby gyro pump as the only backup. Check icing. The Analog Bonanza flies on vacuum-driven gyros with a standby gyro pump as the only backup. Check icing. The Analog Bonanza flies on vacuum-driven gyros with a standby gyro pump as the only backup. Check icing. The Analog Bonanza flies on vacuum-driven gyros with a standby gyro pump as the only backup. Check icing. The Analog Bonanza flies on vacuum-driven gyros with a standby gyro pump as the only backup. Check icing. The Analog Bonanza flies on vacuum-driven gyros with a standby gyro pump as the only backup. Check icing. The Analog Bonanza flies on vacuum-driven gyros with a standby gyro pump as the only backup. Check icing. The Analog Bonanza flies on vacuum-driven gyros with a standby gyro pump as the only backup. Check current conditions and forecast.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Check for runway closures and airspace restrictions."
+        },
+        {
+          "challenge": "Fuel Required",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "74 US gal usable (445 lbs), or 104 US gal (625 lbs) with the optional tip tanks. Fuel flow redline is 27.5 GPH. 74 US gal usable (445 lbs), or 104 US gal (625 lbs) with the optional tip tanks. Fuel flow redline is 27.5 GPH. 74 US gal usable (445 lbs), or 104 US gal (625 lbs) with the optional tip tanks. Fuel flow redline is 27.5 GPH. 74 US gal usable (445 lbs), or 104 US gal (625 lbs) with the optional tip tanks. Fuel flow redline is 27.5 GPH. 74 US gal usable (445 lbs), or 104 US gal (625 lbs) with the optional tip tanks. Fuel flow redline is 27.5 GPH. 74 US gal usable (445 lbs), or 104 US gal (625 lbs) with the optional tip tanks. Fuel flow redline is 27.5 GPH. 74 US gal usable (445 lbs), or 104 US gal (625 lbs) with the optional tip tanks. Fuel flow redline is 27.5 GPH. 74 US gal usable (445 lbs), or 104 US gal (625 lbs) with the optional tip tanks. Fuel flow redline is 27.5 GPH. 74 US gal usable (445 lbs), or 104 US gal (625 lbs) with the optional tip tanks. Fuel flow redline is 27.5 GPH. Calculate fuel required for trip plus reserve.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Max takeoff weight 3,600 lbs normally aspirated, 4,030 lbs turbonormalized. Max ramp 3,650 / 4,080 lbs. CAUTION: Max takeoff weight 3,600 lbs normally aspirated, 4,030 lbs turbonormalized. Max ramp 3,650 / 4,080 lbs. CAUTION: Max takeoff weight 3,600 lbs normally aspirated, 4,030 lbs turbonormalized. Max ramp 3,650 / 4,080 lbs. CAUTION: Max takeoff weight 3,600 lbs normally aspirated, 4,030 lbs turbonormalized. Max ramp 3,650 / 4,080 lbs. CAUTION: Max takeoff weight 3,600 lbs normally aspirated, 4,030 lbs turbonormalized. Max ramp 3,650 / 4,080 lbs. CAUTION: Max takeoff weight 3,600 lbs normally aspirated, 4,030 lbs turbonormalized. Max ramp 3,650 / 4,080 lbs. CAUTION: Max takeoff weight 3,600 lbs normally aspirated, 4,030 lbs turbonormalized. Max ramp 3,650 / 4,080 lbs. CAUTION: Max takeoff weight 3,600 lbs normally aspirated, 4,030 lbs turbonormalized. Max ramp 3,650 / 4,080 lbs. CAUTION: Max takeoff weight 3,600 lbs normally aspirated, 4,030 lbs turbonormalized. Max ramp 3,650 / 4,080 lbs. Verify within limits.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff and Landing Distance",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Book figures: takeoff 2,040 ft over 50 ft (962 ft ground roll); landing 1,450 ft over 50 ft (833 ft ground roll).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Minimum Departure Fuel",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Do not take off with the fuel gauges in the yellow arc, or with less than 13 US gal usable in each main tank.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radio Stack Configuration",
+          "response": "selected",
+          "accept": [
+            "set"
+          ],
+          "note": "Black Square's hot-swappable radio panels run from no-GPS period stacks to modern touchscreen navigators.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Failure Settings",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "80+ system failures are configurable from the in-cockpit interface, random by MTBF or scheduled.",
+          "execution": "manual"
+        },
         {
           "challenge": "Weather Briefing (METAR / TAF)",
           "response": "check",
@@ -58,21 +128,6 @@
             "off"
           ],
           "note": "Remove - check for pitot blockage."
-        },
-        {
-          "challenge": "Parking Brake",
-          "response": "set",
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ]
         },
         {
           "challenge": "Control Wheel Lock",
@@ -166,14 +221,6 @@
           "note": "CHECK inflation and condition."
         },
         {
-          "challenge": "Preflight Inspection",
-          "response": "complete",
-          "accept": [
-            "check",
-            "complete"
-          ]
-        },
-        {
           "challenge": "Seats and Seat Belts",
           "response": "check",
           "accept": [
@@ -187,18 +234,14 @@
         {
           "challenge": "Brakes",
           "response": "set",
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          },
           "accept": [
             "set",
             "on",
             "off",
             "check"
           ],
-          "note": "TEST and SET."
+          "note": "TEST and SET.",
+          "execution": "manual"
         },
         {
           "challenge": "Circuit Breakers",
@@ -232,6 +275,1910 @@
           ]
         }
       ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "Preflight Inspection",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seats and Seatbelts",
+          "response": "secure",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "execution": "manual",
+          "note": "ADJUST and LOCK."
+        },
+        {
+          "challenge": "Cabin Doors",
+          "response": "latched",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "on",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Emergency Gear Handle",
+          "response": "stowed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Avionics Breakers",
+          "response": "all in",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Oxygen Pressure",
+          "response": "1550-1850 psi",
+          "accept": [
+            "value"
+          ],
+          "note": "The manual's instrument markings show the oxygen green arc as 1850-2200 psi; the checklist calls for 1550-1850 psi.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Avionics",
+          "response": "off",
+          "accept": [
+            "off",
+            "set",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Propeller",
+          "response": "high rpm",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "full rich",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Cowl Flaps",
+          "response": "open",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "eng_cowl_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Aileron Trim",
+          "response": "centered",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Alternate Air",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Firewall Valve",
+          "response": "open (push)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "All Subpanel Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Loadmeter",
+          "response": "primary",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Main Breakers",
+          "response": "all in",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Alternate Static Air",
+          "response": "normal",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CO Detector",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Selector",
+          "response": "fullest tank",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Beacon Light",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Battery Master",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Bus Volts",
+          "response": "23v minimum",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Annunciators",
+          "response": "test and consider",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Primary Alternator",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "alternator_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Standby Alternator",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "alternator_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Quantities",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "CHECK VISUALLY."
+        },
+        {
+          "challenge": "Aux Fuel Pump",
+          "response": "lo",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Aux Fuel Pump",
+          "response": "audible",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Aux Fuel Pump",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Standby Gyro Pump",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "STBY GYRO P Annun",
+          "response": "illuminated",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Instrument Air",
+          "response": "green",
+          "accept": [
+            "green"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Standby Gyro Pump",
+          "response": "off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "Mixture",
+          "response": "full rich",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Propeller",
+          "response": "high rpm",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "full open",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Aux Fuel Pump",
+          "response": "hi for 2-3 sec",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Flow",
+          "response": "greater than 3 gph",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Aux Fuel Pump",
+          "response": "off",
+          "accept": [
+            "off",
+            "value"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "open 1/2 in",
+          "accept": [
+            "value",
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "near",
+            "value": 50,
+            "tolerance": 15
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Starter",
+          "response": "engage",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Do not engage the starter for more than 30 seconds in any 4-minute period.",
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "1000-1200 rpm",
+          "accept": [
+            "value",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "cut-off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Aux Fuel Pump",
+          "response": "hi for 10-20 sec",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "If No Start",
+          "response": "repeat",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "Throttle",
+          "response": "1000-1200 rpm",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oil Pressure",
+          "response": "green",
+          "accept": [
+            "green"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Start Annun",
+          "response": "extinguished",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Low Volts Annun",
+          "response": "extinguished",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Alternator Load",
+          "response": "below 25a in 2 min",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Bus Volts",
+          "response": "28v",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weather Radar",
+          "response": "off / standby",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Avionics",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Cabin Air and Heat",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Air Conditioning",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "lean for taxi",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "release",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Annunciators",
+          "response": "test and consider",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Remote Compass",
+          "response": "slaved and aligned",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "full rich",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "1700 rpm",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exercise Propeller",
+          "response": "to 300 rpm drop",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Check Magnetos",
+          "response": "150 rpm drop max",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Instrument Air",
+          "response": "green",
+          "accept": [
+            "green"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Primary Alternator",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "alternator_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Loadmeter",
+          "response": "secondary",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Alternator Load",
+          "response": "increase",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "STBY ALT Annun",
+          "response": "illuminated",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Standby Alternator",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "alternator_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Alternator Load",
+          "response": "zero",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Loadmeter",
+          "response": "primary",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Primary Alternator",
+          "response": "on",
+          "accept": [
+            "on",
+            "off"
+          ],
+          "check": {
+            "var": "alternator_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Standby Alternator",
+          "response": "on",
+          "accept": [
+            "on",
+            "off"
+          ],
+          "check": {
+            "var": "alternator_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Alternator Load",
+          "response": "above 25a",
+          "accept": [
+            "value",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller Heat",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "prop_deice_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Propeller Amps",
+          "response": "20-25a",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller Heat",
+          "response": "off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "check": {
+            "var": "prop_deice_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "1000-1200 rpm",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Electric Trim",
+          "response": "exercise",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Heading Bug",
+          "response": "30 degrees left",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot Master",
+          "response": "engage",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Heading Mode",
+          "response": "engage",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Yoke Movement",
+          "response": "observe",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Director",
+          "response": "bank left",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Heading Bug",
+          "response": "30 degrees right",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Director",
+          "response": "bank right",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot Disconnect",
+          "response": "press ap off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Autopilot Disconnect",
+          "response": "press fd off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Elevator Trim",
+          "response": "set takeoff",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "check operation",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set takeoff",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Windows",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "AFT DOOR Annun",
+          "response": "extinguished",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "free and correct",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Departure Altitude",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Heading",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Panel Lights",
+          "response": "dim for takeoff",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "release",
+          "accept": [
+            "check",
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "max power",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Oil Temperature",
+          "response": "24 degc minimum",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Aux Fuel Pump",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Air Conditioning",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Light",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "alt mode",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 4
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Weather Radar",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Throttle",
+          "response": "full open",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Manifold pressure redline is 29.6 inHg. Do not fully retard the throttle above the 19,000 ft critical altitude on the turbonormalized model.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "release",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "execution": "manual",
+          "note": "TEST and SET."
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear Up",
+          "response": "no runway remaining",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retract at 80 kts",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "engage",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "after_takeoff": {
+      "title": "after takeoff",
+      "items": [
+        {
+          "challenge": "Mixture",
+          "response": "max power",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Propeller",
+          "response": "2700 rpm",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: 2,700 RPM is the engine redline.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "full open",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Cowl Flaps",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Air Conditioning",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller",
+          "response": "2500 rpm",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual",
+          "note": "CAUTION: 2,700 RPM is the engine redline."
+        },
+        {
+          "challenge": "Oxygen",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Performance",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: CHT redline 238 degC (460 degF). Oil temperature redline 116 degC (240 degF).",
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Cowl Flaps",
+          "response": "close",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "eng_cowl_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Light",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pitot Heat",
+          "response": "on if oat less than 4 degc",
+          "accept": [
+            "on",
+            "value"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Propeller Heat",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Imbalance",
+          "response": "15 gal max",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tip Tank Transfer",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lean Mixture",
+          "response": "lop or rop",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller",
+          "response": "2500 rpm",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "full open",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Cabin Air and Heat",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Air Conditioning",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Performance",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "Cowl Flaps",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "eng_cowl_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "reduce",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "enrichen",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Performance",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cylinder Head Temp",
+          "response": "116 degc minimum",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "approach": {
+      "title": "approach",
+      "items": [
+        {
+          "challenge": "Seats and Seatbelts",
+          "response": "secure",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Selector",
+          "response": "fullest tank",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Imbalance",
+          "response": "15 gal max",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tip Tank Transfer",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oxygen",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "oxygen_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Light",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pitot Heat",
+          "response": "on if oat less than 4 degc",
+          "accept": [
+            "on",
+            "value"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Propeller Heat",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "prop_deice_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Air Conditioning",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cowl Flaps",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "max power",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "approach",
+          "accept": [
+            "check"
+          ],
+          "note": "Vfe is 123 kts.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Propeller",
+          "response": "high rpm",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "max power",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "down and locked",
+          "accept": [
+            "down"
+          ],
+          "note": "CAUTION: Vle is 152 kts.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Autopilot Disconnect",
+          "response": "press once",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Cowl Flaps",
+          "response": "open",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "eng_cowl_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot Heat",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Air Conditioning",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Air and Heat",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Avionics",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "All Subpanel Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Propeller",
+          "response": "high rpm",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "cut-off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Magnetos",
+          "response": "off",
+          "accept": [
+            "off",
+            "set",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Alternators",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "alternator_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Battery Master",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "release",
+          "accept": [
+            "check",
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
     }
-  }
+  },
+  "reference_phases_not_normal": [
+    "Engine Start (Flooded)"
+  ]
 }

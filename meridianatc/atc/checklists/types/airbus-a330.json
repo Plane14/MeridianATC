@@ -11,6 +11,1434 @@
       "title": "preflight",
       "items": [
         {
+          "challenge": "Aircraft Variant",
+          "response": "a330-300 selected",
+          "accept": [
+            "value",
+            "set"
+          ],
+          "note": "The MSFS aircraft selection lists A330-300 (RR) and (GE) passenger and P2F freighter versions plus the A330-200. The manual's walk-through flight uses the A330-300 passenger variant with Rolls-Royce engines (pp. 6 and 110).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Plan (SimBrief)",
+          "response": "generated",
+          "accept": [
+            "check"
+          ],
+          "note": "The manual's FMGS pre-initialization inserts FROM/TO or requests it from SimBrief (p. 115).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weather, Winds and Runway",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "A330-300 limits (p. 12): max tailwind 10 kt for takeoff and landing, max certified crosswind 32 kt for takeoff (dry), computed demonstrated landing crosswind 40 kt, runway slope +/-2%, max runway altitude 12,500 ft AMSL non-autoland.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Planning",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "A330-300 maximum fuel quantity 76,551 kg (168,765 lb), fuel capacity 95,340 L (pp. 10 and 17).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "A330-300 (p. 10): MTOW 233,000 kg, MLW 187,000 kg, MZFW 175,000 kg, OEW 121,000 kg, max passenger weight 37,400 kg, max cargo hold weight 18,397 kg. CAUTION: An immediate landing above MLW is permitted only under exceptional conditions with the overweight landing procedure; autoland above MLW has not been demonstrated (p. 10).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Master 1 & 2",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "note": "Preliminary Cockpit Preparation (iniBuilds manual p. 114)",
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Start Selector",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radar (SYS)",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Weather Radar (iniBuilds manual p. 114)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Predictive Windshear (PWS)",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Gain Knob",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mode Selector",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear Lever",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Wiper Selectors",
+          "response": "both off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "wiper_pos",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Battery 1, 2 & APU",
+          "response": "check voltage",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "External Power A & B",
+          "response": "on & auto",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Fire",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Agent Light",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Fire Test",
+          "response": "press and hold",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Master Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "APU Start (iniBuilds manual p. 114)",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Start",
+          "response": "press",
+          "accept": [
+            "check",
+            "on"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "apu_pct",
+            "op": "min",
+            "value": 80
+          }
+        },
+        {
+          "challenge": "Monitor APU Start",
+          "response": "wait",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "External Power A & B",
+          "response": "as reqd",
+          "accept": [
+            "check",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Bleed",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "note": "Air Conditioning Panel (iniBuilds manual p. 114-115)",
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "All White Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "X-BLEED",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cockpit and Cabin Temperatures",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cargo Temperature",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "note": "Cargo Air Conditioning Panel (iniBuilds manual p. 115)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "All Cargo White Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cockpit Lights",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EFB",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine and Aircraft Type",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "FMGS Pre-Initialization (iniBuilds manual p. 115)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Database Validity",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Number",
+          "response": "insert",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FROM/TO",
+          "response": "insert or request (simbrief)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airfield Data",
+          "response": "obtain",
+          "accept": [
+            "check"
+          ],
+          "note": "Preliminary Performance (iniBuilds manual p. 115)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Balance Data",
+          "response": "insert",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Preliminary Takeoff Performance",
+          "response": "compute on efb",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DOOR SD Page",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "ECAM Pages (iniBuilds manual p. 115)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "HYD SD Page",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG SD Page",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speed Brake Lever",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ACCU Pressure Indicator",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Park Brake Handle",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes Pressure Indicator",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Chocks",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Alternate Braking System (iniBuilds manual p. 116)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Park Brake Handle",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brake Pedals",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brake and Accumulator Pressure Indicator",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brake Pedals",
+          "response": "release",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Park Brake Handle",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency Equipment",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear Pins and Covers",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "All White Lights OFF",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Cockpit Preparation (iniBuilds manual p. 116)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "RCDR GND CTL",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EVAC CPT and PURS/CPT Switch",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ADIRS All IR Mode",
+          "response": "nav",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Strobe",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "note": "Exterior Lights (iniBuilds manual p. 116)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Beacon",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Wing",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NAV & Logo",
+          "response": "lt 1",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "RWY Turn Off",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Light",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Nose",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seat Belts",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "No Smoking",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emer Exit Light",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Probe/Window Heat",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Elevation",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Manual Valve Set",
+          "response": "both",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pack Flow",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ELEC SD Page",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "note": "Battery Charge Cycle (iniBuilds manual p. 117)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery 1, 2 & APU Battery",
+          "response": "off then on",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "ELEC SD Page",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Battery Charge Cycle (iniBuilds manual p. 117)"
+        },
+        {
+          "challenge": "Trim Tank Mode",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trim Tank Feed",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine 1 & 2 Fire",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Agent 1 & 2 Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG Fire Test",
+          "response": "press and hold",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Maintenance Panel",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Vent Panel",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "COM 3",
+          "response": "recept",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ISIS Brightness",
+          "response": "adjust",
+          "accept": [
+            "check"
+          ],
+          "note": "ISIS Check (iniBuilds manual p. 117)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ISIS IAS, ALT Readings",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ISIS Attitude",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "North Ref",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DMC Selector",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECAM ND Selector",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Clock",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG Gear Gravity Extn Selector",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "A/Skid & N/W Steering Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CPT RMP",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "CPT & FO Radio Management Panel (RMP) (iniBuilds manual p. 118)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "CPT Green NAV Light",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "CPT SEL Light",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CPT Comm Frequencies",
+          "response": "tune",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FO RMP",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FO Green NAV Light",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FO SEL Light",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FO Comm Frequencies",
+          "response": "tune",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CPT INT Knob",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CPT & FO Audio Control Panel (ACP) (iniBuilds manual p. 118)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "CPT VHF Knob",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FO INT Knob",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FO VHF Knob",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ACCU PRESS Indicator",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brake PRESS Indicator",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cockpit Door",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Switching Panel",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Lever",
+          "response": "idle",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Thrust Reverser Lever",
+          "response": "stowed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Master Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ATC Mode Selector",
+          "response": "stby",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ALT RPTG",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "XPDR Selector",
+          "response": "sys 1",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NAV Charts",
+          "response": "prepare",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INIT Key",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "note": "FMGS Preparation (iniBuilds manual p. 119)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FROM/TO",
+          "response": "check or request",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ALTN",
+          "response": "check or modify",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Number",
+          "response": "check or enter",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cost Index",
+          "response": "enter",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CRZ FL",
+          "response": "enter",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CRZ FL Temp",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Departure Airfield",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "note": "Flight Plan (Page A) (iniBuilds manual p. 119)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Departure Information",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INSERT (departure)",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Route as Required",
+          "response": "check or enter",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INSERT (route)",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Arrival Airfield",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Arrival Information",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INSERT (arrival)",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Winds",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Secondary Flight Plan",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radio NAV",
+          "response": "check / set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Calculate Weight / Perf",
+          "response": "on efb",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ZFW/ZFWCG",
+          "response": "insert",
+          "accept": [
+            "check"
+          ],
+          "note": "Gross Weight Insertion (Page INIT B) (iniBuilds manual p. 120)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Block Fuel",
+          "response": "insert",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "T.O. SHIFT",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "note": "Takeoff Data Insertion (Page PERF) (iniBuilds manual p. 120)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "V1, VR, V2",
+          "response": "insert",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLEX TO Temp",
+          "response": "insert",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "THR RED/ACC Altitude",
+          "response": "check / set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG Out ACC Altitude",
+          "response": "check / set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps/THS",
+          "response": "insert",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Next Phase",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Preset Speeds (PERF Pages)",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Loudspeaker",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Barometric Pressure",
+          "response": "set all",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FD 1/2",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LS 1/2",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ND Mode Range",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ADF/VOR Selector",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SPD Mach Window",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "HDG-VS / TRK-FPA Push Button",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ALT Window",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DOOR/OXY SD Page",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "REGUL LO PR Indication (check not displayed) (iniBuilds manual p. 121)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "EFIS DMC Selector",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PFD/ND Brightness",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PFD",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ND",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SD Pages",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "SD Page Push Button (press) (iniBuilds manual p. 121)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "INOP SYS Display",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "STS Page Push Button (press) (iniBuilds manual p. 121)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "IRS Align",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Briefing",
+          "response": "perform",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
           "challenge": "Parking Brake",
           "response": "set",
           "accept": [
@@ -64,19 +1492,6 @@
           }
         },
         {
-          "challenge": "APU Bleed",
-          "response": "on",
-          "accept": [
-            "on",
-            "check"
-          ],
-          "check": {
-            "var": "apu_bleed_on",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
           "challenge": "Beacon Light",
           "response": "on",
           "accept": [
@@ -91,22 +1506,3185 @@
         }
       ]
     },
-    "shutdown": {
-      "title": "shutdown",
+    "before_start": {
+      "title": "before start",
       "items": [
         {
-          "challenge": "Parking Brake",
+          "challenge": "Final Loadsheet",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Before Pushback or Start (iniBuilds manual p. 122)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ZFW/ZFWCG",
+          "response": "check/revise",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Loadsheet CG and ECAM CG",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel On Board (FOB)",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Final Takeoff Perf Data",
+          "response": "recompute",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMS Takeoff Data",
+          "response": "revise",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seating Position",
+          "response": "adjust",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMS Perf TO Page",
+          "response": "select capt side",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMS F-PLN Page",
+          "response": "select fo side",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EXT PWR",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EXT PWR Disconnection",
+          "response": "request",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cockpit Prep",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "Before Engine Start (To The Line) - checklist (iniBuilds manual p. 122)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ACARS INIT",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Gear Pins and Covers",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Signs",
+          "response": "on/auto",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ADIRS",
+          "response": "nav",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Quantity",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TO Data",
           "response": "set",
           "accept": [
             "set",
-            "on",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Baro Ref",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pushback/Start-Up Clearance",
+          "response": "obtain",
+          "accept": [
             "check"
+          ],
+          "note": "Before Engine Start (iniBuilds manual p. 123)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ATC",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CPT Window",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "note": "Windows and Doors (iniBuilds manual p. 123)",
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FO Window",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Doors",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flight Deck Door",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Slides",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Beacon Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Thrust Levers",
+          "response": "idle",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Accu Press Indicator",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Park Brake Handle",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NW STRG DISC Memo",
+          "response": "displayed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Windows/Doors",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Beacon",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "as reqd",
+          "accept": [
+            "check",
+            "set",
+            "on"
           ],
           "check": {
             "var": "parking_brake",
             "op": "eq",
             "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "Engine Start Selector",
+          "response": "ign start",
+          "accept": [
+            "check"
+          ],
+          "note": "Engine Start (iniBuilds manual p. 124)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine 1 Start",
+          "response": "announce",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine 1 Master",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Idle Parameters",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine 2 Start",
+          "response": "announce",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine 2 Master",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "eng2_mixture_pct",
+            "op": "min",
+            "value": 95,
+            "engine": 2
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "Engine Start Selector",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "note": "After Engines Start (iniBuilds manual p. 124)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Bleed",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ENG Anti-Ice",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wing Anti-Ice",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Master Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "NWS Towing Fault Light",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ground Spoilers",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Rudder Trim RESET Push Button",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "note": "Rudder Trim Position (check) (iniBuilds manual p. 124)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps Lever",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitch Trim",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "STS Push Button",
+          "response": "press and review",
+          "accept": [
+            "check"
+          ],
+          "note": "ECAM (check) (iniBuilds manual p. 124)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose Wheel Steering Disc Memo",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ground Crew Cleared to Disconnect",
+          "response": "announce",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Anti-Ice",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "note": "After Start - checklist (iniBuilds manual p. 125)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECAM Status",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitch Trim",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rudder Trim",
+          "response": "zero",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ground Equipment",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "taxi": {
+      "title": "taxi",
+      "items": [
+        {
+          "challenge": "Taxi Clearance",
+          "response": "obtain",
+          "accept": [
+            "check"
+          ],
+          "note": "Taxi-Out (iniBuilds manual p. 125)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose Light",
+          "response": "taxi",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "RWY Turn Off",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Brakes Pressure",
+          "response": "zero",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Levers",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brake Pedals",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tiller or Rudder Pedals",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ATC Clearance",
+          "response": "confirm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "F-PLN (SID, TRANS)",
+          "response": "revise or check",
+          "accept": [
+            "check"
+          ],
+          "note": "FMS Data (confirm) (iniBuilds manual p. 125-126)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Initial Climb Speed and Speed Limit",
+          "response": "revise or check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cleared Altitude on FCU",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Heading on FCU",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Both FD",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PFD/ND",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Briefing",
+          "response": "confirm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radar",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Predictive Windshear System (PWS)",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ATC (Transponder) Code/Mode",
+          "response": "confirm set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "transponder_code",
+            "op": "eq",
+            "value": "$squawk"
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "TERR on ND",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Auto Brake MAX",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "T.O. CONFIG",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "T.O. MEMO",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Report",
+          "response": "received",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Before Takeoff (To The Line) - checklist (iniBuilds manual p. 126)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Instruments",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Briefing",
+          "response": "confirmed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps Setting",
+          "response": "confirm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "V1, VR, V2/Flex Temp",
+          "response": "announce",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ATC (Transponder)",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Signs",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "ECAM Memo (T.O. no blue) (iniBuilds manual p. 126-127)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "SPLRS",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "t.o.",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Auto BRK",
+          "response": "max",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "T.O. CONFIG",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Brake Temperature",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Runway Line-Up - Brake Fans (check) (iniBuilds manual p. 127)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Line-Up or Takeoff Clearance",
+          "response": "obtain",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Strobe",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "TCAS",
+          "response": "ta/ra",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 4
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Approach Path",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Crew",
+          "response": "advise",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Start Selector",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Sliding Tables",
+          "response": "stow",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Runway",
+          "response": "confirm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PACK 1 and PACK 2",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Runway",
+          "response": "confirmed",
+          "accept": [
+            "check"
+          ],
+          "note": "Before Takeoff (Below The Line) - checklist (iniBuilds manual p. 128)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Crew",
+          "response": "advised",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TCAS",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 4
           }
+        },
+        {
+          "challenge": "PACKS",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Clearance",
+          "response": "obtain",
+          "accept": [
+            "check"
+          ],
+          "note": "Takeoff (iniBuilds manual p. 128)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose Light",
+          "response": "t.o.",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "RWY Turn Off Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "\"Take Off\"",
+          "response": "announce",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Levers",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Sidestick - crosswind below 20 kt and no tailwind",
+          "response": "half forward",
+          "accept": [
+            "check"
+          ],
+          "note": "Sidestick (check) (iniBuilds manual p. 128). Apply half forward sidestick until 80 kt, move to neutral by 100 kt.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Sidestick - crosswind above 20 kt or tailwind",
+          "response": "full forward",
+          "accept": [
+            "check"
+          ],
+          "note": "Apply full forward sidestick until 80 kt, move to neutral by 100 kt.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "release",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Levers",
+          "response": "flx or toga",
+          "accept": [
+            "check",
+            "set",
+            "value"
+          ],
+          "note": "The thrust levers have detents: FLEX is two detents forward, TOGA fully forward (three detents). FLEX needs a FLEX TO TEMP on the MCDU PERF page (p. 86).",
+          "check": {
+            "var": "throttle_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Directional Control",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Chrono",
+          "response": "start",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PFD/ND",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMA",
+          "response": "announce",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff EPR/N1",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "EPR is the primary thrust parameter on the Rolls-Royce Trent 700, N1 on the GE CF6 (p. 112).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "\"Thrust Set\"",
+          "response": "announce",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PFD and ENG Indications",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "\"One Hundred Knots\"",
+          "response": "announce",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "V1",
+          "response": "monitor or announce",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "At VR Rotation",
+          "response": "order",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotation",
+          "response": "perform",
+          "accept": [
+            "check"
+          ],
+          "note": "The walk-through aims for an initial climb attitude of 15 degrees within about 5 seconds, following the flight directors (p. 87).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "\"Positive Climb\"",
+          "response": "announce",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "\"Landing Gear Up\"",
+          "response": "order",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Levers",
+          "response": "cl (climb)",
+          "accept": [
+            "check",
+            "set",
+            "value"
+          ],
+          "note": "Thrust Reduction (iniBuilds manual p. 129)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "PACK 1 and PACK 2 (if applicable)",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "pack_left_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "At F Speed Flaps 1",
+          "response": "order",
+          "accept": [
+            "check"
+          ],
+          "note": "At Acceleration Altitude (check) (iniBuilds manual p. 129)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps 1",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "At S Speed Flaps 0",
+          "response": "order",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps 0",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ground Spoilers",
+          "response": "disarm",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Nose Light",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "RWY Turn Off Lights",
+          "response": "off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Other Exterior Lights",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Bleed",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "After Takeoff (iniBuilds manual p. 130)",
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Master",
+          "response": "off",
+          "accept": [
+            "off",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Anti-Ice",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wing Anti-Ice",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retracted",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Packs",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "pack_left_on",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "var": "pack_right_on",
+              "op": "eq",
+              "value": true
+            }
+          ],
+          "execution": "verified"
+        }
+      ]
+    },
+    "after_takeoff": {
+      "title": "after takeoff",
+      "items": [
+        {
+          "challenge": "PF MCDU",
+          "response": "perf clb",
+          "accept": [
+            "check"
+          ],
+          "note": "Climb (iniBuilds manual p. 130)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "PM MCDU",
+          "response": "f-pln",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Barometric Reference",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "CRZ FL",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG Anti-Ice",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Baro Ref",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Climb (Below The Line) - checklist (iniBuilds manual p. 130)",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Landing Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Above FL100/10,000 FT (iniBuilds manual p. 131)",
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Seat Belts",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EFIS Option",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECAM Memo",
+          "response": "review",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NAVAIDS",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SEC F-PLN",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "OPT/MAX ALT",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG SD Page",
+          "response": "review",
+          "accept": [
+            "check"
+          ],
+          "note": "ECAM SD Pages (review) (iniBuilds manual p. 132)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "BLEED SD Page",
+          "response": "review",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ELEC SD Page",
+          "response": "review",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "HYD SD Page",
+          "response": "review",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "COND SD Page",
+          "response": "review",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DOOR SD Page",
+          "response": "review",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "F/CTL SD Page",
+          "response": "review",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL SD Page",
+          "response": "review",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Progress",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Step Flight Level",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NAV Accuracy",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radar Tilt",
+          "response": "adjust",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "Weather and Landing Information",
+          "response": "obtain",
+          "accept": [
+            "check"
+          ],
+          "note": "Descent Preparation (iniBuilds manual p. 133)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NAV Charts",
+          "response": "prepare",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lateral Revision (LSK by the arrival airport)",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "note": "Arrival Page (check) (iniBuilds manual p. 133)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APPR, STAR, TRANS and APPR VIA",
+          "response": "enter",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "F-PLN A Page",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DES Wind Page",
+          "response": "check / enter",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PERF CRUISE Page",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PERF DES Page",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "QNH, Temperature and Wind at Destination",
+          "response": "enter",
+          "accept": [
+            "check"
+          ],
+          "note": "PERF APPR Page (check) (iniBuilds manual p. 133)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Minimum",
+          "response": "insert",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Config (Flaps)",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transition Altitude",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "THR RED ALT and ACC ALT",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "note": "PERF GO-AROUND Page (check) (iniBuilds manual p. 133)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NAVAIDS",
+          "response": "set as reqd",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "RADIO NAV Page (check) (iniBuilds manual p. 133)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "SEC F-PLN Page",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMS Preparation",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG ELEV",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autobrake - short or contaminated runway",
+          "response": "med",
+          "accept": [
+            "check"
+          ],
+          "note": "Auto BRK (check) (iniBuilds manual p. 134)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autobrake - long runway",
+          "response": "low",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Approach Briefing",
+          "response": "confirm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TERR ON ND",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radar",
+          "response": "adjust",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Anti-Ice",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wing Anti-Ice",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Descent Clearance",
+          "response": "obtain",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cleared Altitude on FCU",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ALT Knob on FCU - push for managed descent",
+          "response": "push",
+          "accept": [
+            "check"
+          ],
+          "note": "Descent (initiate) (iniBuilds manual p. 134). Push for MANAGED DESCENT, or pull for OPEN DESCENT.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "PF MCDU",
+          "response": "prog/perf page",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PM MCDU",
+          "response": "f-pln",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Descent",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Barometric Reference",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ECAM Status",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Land Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Below FL100/10,000 FT (iniBuilds manual p. 135)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seat Belts",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EFIS Option",
+          "response": "cstr",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LS",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "RAD NAVAIDS",
+          "response": "select",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual",
+          "note": "RADIO NAV Page (check) (iniBuilds manual p. 133)"
+        },
+        {
+          "challenge": "Engine Start Selector",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NAV Accuracy",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Briefing",
+          "response": "confirmed",
+          "accept": [
+            "check"
+          ],
+          "note": "Approach - checklist (iniBuilds manual p. 135)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECAM Status",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Baro Ref",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Minimum",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "approach": {
+      "title": "approach",
+      "items": [
+        {
+          "challenge": "F-PLN Sequencing",
+          "response": "adjust",
+          "accept": [
+            "check"
+          ],
+          "note": "Initial Approach (iniBuilds manual p. 135)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Approach Phase - if aircraft flies over DECEL pseudo waypoint",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Approach Phase (check) (iniBuilds manual p. 135)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Selected Speed - if ATC requires a specific speed",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Managed Speed (check) (iniBuilds manual p. 135)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Path",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speed Brakes",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radar",
+          "response": "adjust",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NAV Accuracy",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Approach Minimum",
+          "response": "determine",
+          "accept": [
+            "check"
+          ],
+          "note": "ILS Approach (LOC/GS) (iniBuilds manual p. 137)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APPR Push Button on FCU",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Both Autopilots",
+          "response": "engage",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "LOC (blue)",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "G/S (blue)",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LOC Capture",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "G/S Capture",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Go-Around Altitude",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Land Mode",
+          "response": "engaged/announce",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "One Hundred Above",
+          "response": "monitor or announce",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Minimum",
+          "response": "monitor or announce",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Continue",
+          "response": "announce",
+          "accept": [
+            "check"
+          ],
+          "note": "If visual references are sufficient (iniBuilds manual p. 137)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Go-Around",
+          "response": "perform",
+          "accept": [
+            "check"
+          ],
+          "note": "If visual references are not sufficient (iniBuilds manual p. 137)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "For RNAV (GNSS) Approaches",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "RNAV Approach (iniBuilds manual p. 138)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Reference RWY in BRG/DIST Field",
+          "response": "insert",
+          "accept": [
+            "check"
+          ],
+          "note": "PROG Page (check) (iniBuilds manual p. 138)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APPR Push Button on FCU",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APP NAV (blue or green)",
+          "response": "armed/engaged",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PFD",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "FINAL (blue) (iniBuilds manual p. 138)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Blue Arrow on ND",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Final APP",
+          "response": "engaged",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flight Director",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TRK FPA",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Runway Track",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Go-Around",
+          "response": "perform as reqd",
+          "accept": [
+            "check"
+          ],
+          "note": "If visual references are not sufficient (iniBuilds manual p. 138) If visual references are not sufficient (iniBuilds manual p. 137)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Use NAV",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "note": "Non-Precision Approach (TRK/FPA) - Lateral Guidance Mode (check) (iniBuilds manual p. 139)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Use LOC",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LOC Push Button",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LOC / LOC B/C",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lateral Path",
+          "response": "intercept",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TRK-FPA Push Button (BIRD)",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FPA for Final Approach",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FPA Selector",
+          "response": "pull",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FPA Mode",
+          "response": "engaged",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "TCAS Mode Selector",
+          "response": "ta/ra",
+          "accept": [
+            "check"
+          ],
+          "note": "Intermediate / Final Approach (iniBuilds manual p. 136-137)",
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 4
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps 1",
+          "response": "order",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps 1",
+          "response": "select",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps 2",
+          "response": "order",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps 2",
+          "response": "select",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear Down",
+          "response": "order",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear Lever",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Auto Brake",
+          "response": "confirm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ground Spoilers",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Nose Light",
+          "response": "t.o.",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "RWY Turn Off Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps 3",
+          "response": "order",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps 3",
+          "response": "select",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECAM WHEEL SD Page",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps Full",
+          "response": "order",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps Full",
+          "response": "select",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "A/THR",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wing Anti-Ice",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "wing_deice_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Sliding Table",
+          "response": "stow",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Crew",
+          "response": "advise",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Report",
+          "response": "receive",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG Memo",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Cabin Crew",
+          "response": "advised",
+          "accept": [
+            "check"
+          ],
+          "note": "Landing - checklist (iniBuilds manual p. 140)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Auto Thrust",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autobrake",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Missed Approach Altitude",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECAM Memo",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "go_around": {
+      "title": "go around",
+      "items": [
+        {
+          "challenge": "Thrust Levers",
+          "response": "toga",
+          "accept": [
+            "check"
+          ],
+          "note": "Go-Around (iniBuilds manual p. 140-141)",
+          "check": {
+            "var": "throttle_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Rotation",
+          "response": "perform",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Go-Around",
+          "response": "announce",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps Lever",
+          "response": "retract one stage",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FMA",
+          "response": "announce",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Positive Climb",
+          "response": "announce",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear Up",
+          "response": "order",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NAV or HDG Mode",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Levers",
+          "response": "cl",
+          "accept": [
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "throttle_pct",
+            "op": "min",
+            "value": 95
+          },
+          "note": "Go-Around (iniBuilds manual p. 140-141)"
+        },
+        {
+          "challenge": "At F Speed Flaps 1",
+          "response": "order",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps 1",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "At S Speed Flaps 0",
+          "response": "order",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps 0",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ground Spoilers",
+          "response": "disarm",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Nose Light",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "RWY Turn Off Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Missed Approach Procedure",
+          "response": "follow",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Climb Checklist (To The Line)",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Ground Spoilers",
+          "response": "disarm",
+          "accept": [
+            "set"
+          ],
+          "note": "After Landing (iniBuilds manual p. 141)",
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Lights Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Strobe Lights",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose Light",
+          "response": "taxi",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Other Exterior Lights",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radar",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Predictive Windshear System (PWS)",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG Start Selector",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retract",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "TCAS",
+          "response": "stby",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ATC",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU",
+          "response": "start",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Anti-Ice",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brake Temperature",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brake Fans",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retracted",
+          "accept": [
+            "check"
+          ],
+          "note": "After Landing - checklist (iniBuilds manual p. 142)",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Spoilers",
+          "response": "disarmed",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Predictive Windshear System",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "ACCU PRESS Indicator",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Parking (iniBuilds manual p. 142)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Park Brake Handle",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes PRESS Indicator",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Anti-Ice",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "engine_anti_ice_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Bleed Push Button",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "All Engine Masters",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Slide Disarmed",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seat Belt Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Beacon Lights",
+          "response": "off",
+          "accept": [
+            "off",
+            "check",
+            "on"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Other Exterior Lights",
+          "response": "as reqd",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ATC",
+          "response": "stby",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
         },
         {
           "challenge": "APU Bleed",
@@ -114,7 +4692,246 @@
           "accept": [
             "on",
             "check"
-          ]
+          ],
+          "note": "Parking - checklist (iniBuilds manual p. 143)",
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engines",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "engines_running",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Seat Belts",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Park Brake and Chocks",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Park Brake",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "check"
+          ],
+          "note": "Securing Aircraft (iniBuilds manual p. 143)",
+          "execution": "verified",
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Oxygen Crew Supply Push Button",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "oxygen_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "All IR Mode Selectors",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Bleed Push Button",
+          "response": "off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EXT PWR Push Button",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Master Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Emergency Exit Light Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Signs Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BATT 1, 2 & APU",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ADIRS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Securing Aircraft - checklist (iniBuilds manual p. 143-144)",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oxygen",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "oxygen_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Bleed",
+          "response": "off",
+          "accept": [
+            "off",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified",
+          "note": "Parking - checklist (iniBuilds manual p. 143)"
+        },
+        {
+          "challenge": "Emergency Exit Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Signs",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU and Batteries",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Engine Masters 1 and 2",
@@ -141,21 +4958,9 @@
             "op": "eq",
             "value": false
           }
-        },
-        {
-          "challenge": "Fuel Pumps",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "fuel_pump_on",
-            "op": "eq",
-            "value": false
-          }
         }
       ]
     }
-  }
+  },
+  "_comment": "FlightChecklist.app normal procedures, converted to MeridianATC type cards."
 }

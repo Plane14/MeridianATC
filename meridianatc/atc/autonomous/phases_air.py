@@ -965,6 +965,11 @@ class PhasesAirMixin:
             return
 
         if sub == "roll":
+            # The takeoff card belongs to the roll itself: power set,
+            # engine instruments live, airspeed alive. It must not be a
+            # pre-roll gate, because its items only become true once the
+            # aeroplane is moving.
+            self._run_checklist_for_phase("takeoff")
             if self._airborne_confirmed(state, now):
                 self.state.airborne_at = now
                 # The roll's into-wind aileron is a ground answer -- in
@@ -2727,11 +2732,20 @@ class PhasesAirMixin:
         agl = state.altitude_agl_ft or 0.0
         landing_authorized = self.session.cleared_landing \
             or not self._landing_clearance_needed()
+        before_landing_ready = not hasattr(self, "_checklist_ready") \
+            or self._checklist_ready("before_landing")
         if landing_authorized and 0.0 < agl < 500.0 \
                 and not self.state.circling \
+                and before_landing_ready \
                 and (self.state.stabilized or agl < 60.0):
             self._transition(AutonomousPhase.LANDING)
             self._goto_sub("flare")
+            return
+        if landing_authorized and 0.0 < agl < 300.0 \
+                and not self.state.circling \
+                and not before_landing_ready \
+                and not getattr(state, "on_ground", False):
+            self._start_go_around(state)
             return
 
         if self.session.phase == Phase.LANDING or self.session.phase == Phase.LANDED:
@@ -2780,6 +2794,13 @@ class PhasesAirMixin:
 
         if sub == "flare":
             self._run_checklist_for_phase("before_landing")
+            self._run_checklist_for_phase("landing")
+            if not getattr(state, "on_ground", False) \
+                    and hasattr(self, "_checklist_ready") \
+                    and not self._checklist_ready("before_landing"):
+                self._clear_flare_sink()
+                self._start_go_around(state)
+                return
             # A tower-phase handoff can reach this phase before the
             # approach's distance gates have finished configuring the
             # aeroplane. Airborne short final is still the final: keep

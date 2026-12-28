@@ -1,6 +1,6 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/md-11.json (McDonnell Douglas MD-11). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
-  "source": "StormATC McDonnell Douglas MD-11 checklist set",
+  "source": "flightchecklist.app/msfs/md-11",
   "match": [
     "douglas",
     "mcdonnell",
@@ -8,10 +8,401 @@
   ],
   "checklists": {
     "preflight": {
-      "title": {
-        "en": "preflight"
-      },
+      "title": "preflight",
       "items": [
+        {
+          "challenge": "Weather Briefing (METAR / TAF / SIGMET)",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Check departure, enroute, destination, and alternate weather."
+        },
+        {
+          "challenge": "Alternate Airports",
+          "response": "selected",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Check for runway closures and airspace restrictions."
+        },
+        {
+          "challenge": "OFP / Flight Plan",
+          "response": "filed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "LOAD and verify route, fuel, winds, alternates."
+        },
+        {
+          "challenge": "Block Fuel",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Balance / Loadsheet",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "Passenger MD-11 certificated maxima: takeoff 610,000 lb (618,000, 625,500 or 630,500 lb with the applicable service bulletins), taxi and ramp 613,000 to 633,000 lb, landing 458,000 lb, zero fuel 430,000 lb. The MD-11F freighter is certificated to a higher landing weight (471,500 to 491,500 lb) and zero fuel weight (451,300 to 461,300 lb). All weight above the zero fuel weight must be fuel. Passenger MD-11 certificated maxima: takeoff 610,000 lb (618,000, 625,500 or 630,500 lb with the applicable service bulletins), taxi and ramp 613,000 to 633,000 lb, landing 458,000 lb, zero fuel 430,000 lb. The MD-11F freighter is certificated to a higher landing weight (471,500 to 491,500 lb) and zero fuel weight (451,300 to 461,300 lb). All weight above the zero fuel weight must be fuel. Passenger MD-11 certificated maxima: takeoff 610,000 lb (618,000, 625,500 or 630,500 lb with the applicable service bulletins), taxi and ramp 613,000 to 633,000 lb, landing 458,000 lb, zero fuel 430,000 lb. The MD-11F freighter is certificated to a higher landing weight (471,500 to 491,500 lb) and zero fuel weight (451,300 to 461,300 lb). All weight above the zero fuel weight must be fuel. Passenger MD-11 certificated maxima: takeoff 610,000 lb (618,000, 625,500 or 630,500 lb with the applicable service bulletins), taxi and ramp 613,000 to 633,000 lb, landing 458,000 lb, zero fuel 430,000 lb. The MD-11F freighter is certificated to a higher landing weight (471,500 to 491,500 lb) and zero fuel weight (451,300 to 461,300 lb). All weight above the zero fuel weight must be fuel. Passenger MD-11 certificated maxima: takeoff 610,000 lb (618,000, 625,500 or 630,500 lb with the applicable service bulletins), taxi and ramp 613,000 to 633,000 lb, landing 458,000 lb, zero fuel 430,000 lb. The MD-11F freighter is certificated to a higher landing weight (471,500 to 491,500 lb) and zero fuel weight (451,300 to 461,300 lb). All weight above the zero fuel weight must be fuel. Passenger MD-11 certificated maxima: takeoff 610,000 lb (618,000, 625,500 or 630,500 lb with the applicable service bulletins), taxi and ramp 613,000 to 633,000 lb, landing 458,000 lb, zero fuel 430,000 lb. The MD-11F freighter is certificated to a higher landing weight (471,500 to 491,500 lb) and zero fuel weight (451,300 to 461,300 lb). All weight above the zero fuel weight must be fuel. Passenger MD-11 certificated maxima: takeoff 610,000 lb (618,000, 625,500 or 630,500 lb with the applicable service bulletins), taxi and ramp 613,000 to 633,000 lb, landing 458,000 lb, zero fuel 430,000 lb. The MD-11F freighter is certificated to a higher landing weight (471,500 to 491,500 lb) and zero fuel weight (451,300 to 461,300 lb). All weight above the zero fuel weight must be fuel. Passenger MD-11 certificated maxima: takeoff 610,000 lb (618,000, 625,500 or 630,500 lb with the applicable service bulletins), taxi and ramp 613,000 to 633,000 lb, landing 458,000 lb, zero fuel 430,000 lb. The MD-11F freighter is certificated to a higher landing weight (471,500 to 491,500 lb) and zero fuel weight (451,300 to 461,300 lb). All weight above the zero fuel weight must be fuel. Passenger MD-11 certificated maxima: takeoff 610,000 lb (618,000, 625,500 or 630,500 lb with the applicable service bulletins), taxi and ramp 613,000 to 633,000 lb, landing 458,000 lb, zero fuel 430,000 lb. The MD-11F freighter is certificated to a higher landing weight (471,500 to 491,500 lb) and zero fuel weight (451,300 to 461,300 lb). All weight above the zero fuel weight must be fuel. Verify ZFW, TOW, and LW within limits.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Center of Gravity (percent MAC)",
+          "response": "verified",
+          "accept": [
+            "check"
+          ],
+          "note": "The MD-11 uses a fuel-carrying horizontal stabilizer for cruise CG control, so planned CG drives both the takeoff trim setting and the fuel schedule.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff / Landing Wind Limits",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Maximum rolling takeoff or landing crosswind 31 knots. Maximum takeoff or landing tailwind 10 knots. Maximum crosswind with poor runway braking action 10 knots. Autoland crosswind 15 knots, autoland headwind 25 knots. CAT II/III crosswind 10 knots.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "SID / STAR / Approach",
+          "response": "briefed",
+          "accept": [
+            "check"
+          ],
+          "note": "The MD-11 is aircraft approach category D.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "MEL / CDL Check",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Dispatch is not permitted with the anti-skid system inoperative. Standard (reduced) takeoff thrust is not authorized with anti-skid inoperative, a wet, cluttered or icy runway, windshear, any wheelbrake inoperative, engine anti-ice on at airport pressure altitudes above 6,000 feet, or where noise abatement requires maximum takeoff thrust.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Performance / V-Speeds",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Entered later at the FMS/TAKEOFF DATA item on the Before Start checklist, once paperwork is received.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cruise Altitude",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "Maximum operating altitude 43,200 feet. VMO is 350 KCAS at sea level and 365 KCAS from 10,000 to 25,670 feet; above 25,670 feet MMO is Mach 0.87.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency Equipment",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "The Cockpit Preparation checklist is accomplished silently by the pilot not flying.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Clock",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "IRS",
+          "response": "nav",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cargo Fire Test",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Voice Recorder",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cargo Temperature",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Forward Aux Tanks (if required)",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ignition",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fire Handles / Discharge Lights",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hydraulic Panel",
+          "response": "auto or manual",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Electrical Panel",
+          "response": "auto or manual",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency Power Selector",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Air Panel",
+          "response": "auto or manual",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Panel",
+          "response": "auto or manual",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine / APU Fire Test",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GPWS Test",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Evac Signal Switch",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AFS Control Panel",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pressurization",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wing / Tail / Engine Anti-Ice",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "engine_anti_ice_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Windshield Defog",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Used Reset",
+          "response": "reset",
+          "accept": [
+            "value",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency Lights",
+          "response": "checked / armed",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "down / 4 green",
+          "accept": [
+            "down",
+            "value",
+            "green"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Anti-Skid",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Spoilers",
+          "response": "retract",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttles",
+          "response": "checked / idle",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps / Slats",
+          "response": "up / retract",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oil Quantity",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ACARS Info",
+          "response": "initialized",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ADG Release Handle",
+          "response": "safetied",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
         {
           "challenge": "Weather Briefing (METAR / TAF)",
           "response": "check",
@@ -347,6 +738,1411 @@
             "off",
             "check"
           ]
+        }
+      ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "Exterior Preflight / Cockpit Prep / Interior Preflight",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Log Book",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Circuit Breakers",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "IRS / FMS",
+          "response": "nav / initialized / checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "No Smoking / Seat Belts",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Glareshield Control Panel",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oxygen Mask / Regulator / Interphone",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Source Input Selector Panels",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Static Air Switches",
+          "response": "normal",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Standby Instruments",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Instruments / Display Units",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "System Display",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radios",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radar",
+          "response": "checked / test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder / TCAS",
+          "response": "test / ta / ra",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 4
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Rudder / Aileron Trim",
+          "response": "zero",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cockpit Windows",
+          "response": "over center and locked",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flight Attendant Briefing",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Departure Briefing",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Required",
+          "response": "on board",
+          "accept": [
+            "on"
+          ],
+          "note": "This item begins the After Paperwork Received section of the Before Start checklist.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passenger Load",
+          "response": "entered",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ACARS Info",
+          "response": "entered",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMS / Takeoff Data",
+          "response": "entered",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flap T/O Selector",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "IRS",
+          "response": "taxi",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EAD (Engine and Alert Display)",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "Door Alerts",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Aux Hyd Pump 1",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Beacon",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ignition",
+          "response": "a or b",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hyd Sys",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "note": "The Delayed Start checklist is used only when an engine start is deferred. This item and the next are accomplished before the delayed start.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECON",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Anti-Ice",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "This item and the three that follow are accomplished after the delayed start.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECON",
+          "response": "on",
+          "accept": [
+            "on",
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Air Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU",
+          "response": "verify off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "Engine Anti-Ice",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Wing, tail and engine anti-ice should be on whenever an ICE DETECTED alert is displayed or when icing conditions are expected.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autobrakes",
+          "response": "t/o",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hyd Sys",
+          "response": "manual",
+          "accept": [
+            "check"
+          ],
+          "note": "Applies only if taxiing with less than all engines operating.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Air Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "This item and the two that follow apply if two engines are running.",
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Elec Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU",
+          "response": "verify off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "taxi": {
+      "title": "taxi",
+      "items": [
+        {
+          "challenge": "Flaps / Slats",
+          "response": "flaps set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Spoilers",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Stab Trim",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "tops / bottoms",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "set / cross-checked",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flight / Nav Instruments",
+          "response": "set / cross-checked",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Shoulder Harness",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Auto Flight / NAV",
+          "response": "on / as required",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps / Slats",
+          "response": "flaps set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Attendants",
+          "response": "notified / acknowledged",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cockpit Door",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Takeoff Briefing",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wing and Tail Anti-Ice",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EAD",
+          "response": "checked / green box",
+          "accept": [
+            "check",
+            "green"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Final item of the Before Takeoff checklist.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Takeoff Power (GE N1 or PW EPR)",
+          "response": "set by 80 kias",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "After 80 KIAS do not adjust the throttles except to prevent exceeding engine limits.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "check proper indications early in the takeoff roll",
+          "accept": [
+            "check"
+          ],
+          "note": "On a contaminated runway, release the parking brakes before setting takeoff power, advance the throttles to approximately 70 percent N1, verify symmetrical thrust, then continue with normal takeoff procedures. CAUTION: On a slippery runway maintain heading during a rolling takeoff by using small rudder pedal steering inputs. Nose gear steering of 3 deg or more may cause the nose gear to slip on an icy or wet runway. Do not use differential thrust.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotation",
+          "response": "2.5 deg per second to approximately 15 deg pitch",
+          "accept": [
+            "value"
+          ],
+          "note": "Recommended rotation technique. A two step or segmented rotation is not appropriate and will significantly impact takeoff performance. CAUTION: The aft fuselage will contact the runway at approximately 10 deg of pitch attitude with the struts compressed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Director pitch bar",
+          "response": "follow after nose gear strut extension",
+          "accept": [
+            "check"
+          ],
+          "note": "The Flight Director pitch bar is not usable until approximately five seconds after nose gear strut extension.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Positive rate of climb",
+          "response": "confirmed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "VLO retraction 230 KCAS to Mach 0.70.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps / Slats",
+          "response": "up / retract",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Spoilers",
+          "response": "disarm",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Autobrakes",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "autobrake_pos",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Altimeters (Transition Altitude)",
+          "response": "29.92 (1013) set / cross-checked",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": 1013.25,
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "after_takeoff": {
+      "title": "after takeoff",
+      "items": [
+        {
+          "challenge": "No Smoking / Seat Belt Lights",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters (Transition Altitude)",
+          "response": "29.92 (1013) set / cross-checked",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": 1013.25,
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wing, Tail and Engine Anti-Ice",
+          "response": "on if ice detected",
+          "accept": [
+            "on"
+          ],
+          "note": "In moderate to severe icing conditions with prolonged periods of N1 settings less than 70 percent, every 10 minutes verify IGN OVRD is selected and, one engine at a time, reduce the throttle toward idle then advance to a minimum of 70 percent N1 for 10 to 30 seconds.",
+          "check": {
+            "var": "engine_anti_ice_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "GCP",
+          "response": "hdg / mag",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Windshield Anti-Ice",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seat Belt Lights",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters (Transition Level)",
+          "response": "set / cross-checked",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": 1013.25,
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Data",
+          "response": "checked / set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "note": "The MD-11/MD-10 Landing Data Card records ATIS, gate, altimeter, international transition level, planned flap setting and runway, and minimum and medium braking figures.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Shoulder Harness",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EAD",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMS Speed Target",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "Approaching 10,000 feet the FMS SPD target drops to 245 knots. At approximately 15 miles to go it drops to clean foot plus 20 knots. Magenta ball cues appear at approximately 11 miles for slats, 7 miles for flaps 15, 6 miles for flaps 28 and 5 miles for flaps 35.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "approach": {
+      "title": "approach",
+      "items": [
+        {
+          "challenge": "Approach Briefing",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "The pilot flying calls for the Approach checklist no earlier than adjusting all altimeters to the local pressure setting and no later than flaps 15, normally when below transition level with the briefing complete and the approach navaid tuned and identified.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radio / Baro Alt Bugs",
+          "response": "set / cross-checked",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EAD",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "set / cross-checked",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "note": "This item and the two that follow are the Final Items of the Approach checklist.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "No Smoking Lights",
+          "response": "cycled / on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "no_smoking_sign",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "PFD / ND",
+          "response": "set / cross-checked",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flap / Slat Deployment",
+          "response": "slats first, then flaps",
+          "accept": [
+            "check"
+          ],
+          "note": "Flaps and slats should not be used as drag devices to slow the aircraft by deploying them as soon as speed permits. Deploy each at a speed less than the maximum for the configuration desired. Flaps 15/EXT is the recommended configuration for maneuvering prior to the final approach fix. Placard speeds with slats extended: clean 280 KCAS, flaps 15 255 KCAS, flaps 22 240 KCAS, flaps 25 229 KCAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "VAPP",
+          "response": "vref plus wind additive",
+          "accept": [
+            "check"
+          ],
+          "note": "The wind additive is one half of the steady state wind in excess of 20 knots, or the full gust factor, whichever is greater. Minimum additive 5 knots, maximum additive 20 knots. The FMS automatically applies a standard 5 knot additive to VREF.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Approaching Minimums / Alert Height Callout",
+          "response": "200 feet above minimums",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Landing Gear",
+          "response": "down / 4 green",
+          "accept": [
+            "down",
+            "value",
+            "green"
+          ],
+          "note": "VLO extension 260 KCAS. VLE, gear extended, 300 KCAS.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Autobrakes",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps / Slats",
+          "response": "flaps 35 or 50",
+          "accept": [
+            "value"
+          ],
+          "note": "Flaps 35 or 50 are the normal landing configurations. Flaps 35 is recommended for crosswinds greater than 15 knots, potential windshear and noise abatement, and creates 10 percent less aerodynamic loading on the flap structure. Flaps 50 may be appropriate with tailwinds, contaminated runways, low visibility approaches and marginal computed landing distances, and decreases the approach deck angle by one degree and landing distance by up to 500 feet. Placard speeds with slats extended: flaps 28 219 KCAS, flaps 35 198 KCAS, flaps 50 178 KCAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Spoilers",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EAD",
+          "response": "checked / green box",
+          "accept": [
+            "check",
+            "green"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GCP",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Stable Callout",
+          "response": "1,000 feet agl and 500 feet agl",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Touchdown Point",
+          "response": "plan 1,500 feet from the runway threshold",
+          "accept": [
+            "value"
+          ],
+          "note": "During a visual approach the main landing gear should cross the runway threshold at approximately 50 feet above the TCH. Do not deviate from the visual glidepath in an attempt to touch down shorter than normal.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autothrottles",
+          "response": "retard mode at 50 feet ra",
+          "accept": [
+            "value"
+          ],
+          "note": "In retard mode the throttles move to idle at a preprogrammed rate without regard to airspeed, vertical velocity or radio altitude. The pilot flying must maintain the appropriate glide path to touchdown and override the autothrottles if a deviation occurs.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flare",
+          "response": "smooth 2.5 deg flare at 30 feet",
+          "accept": [
+            "value"
+          ],
+          "note": "Initiate a smooth 2.5 deg flare at 30 feet so as to arrive below 10 feet in the landing attitude. Do not trim in the flare. Elevator back pressure should be relaxed and a constant pitch attitude maintained from 10 feet radio altitude to touchdown. CAUTION: The aft fuselage will contact the runway at approximately 10 deg pitch attitude with the struts compressed. One degree per second of increasing pitch attitude rate at touchdown generates as much pitch up tendency as full spoiler deployment.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Crosswind Align",
+          "response": "align at approximately 200 feet agl",
+          "accept": [
+            "value"
+          ],
+          "note": "Fly the final approach in a wings level crab into the wind, then align the fuselage with the runway by smoothly applying rudder and maintain runway centerline by lowering the upwind wing. The align maneuver shall be established by 100 feet AGL.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autospoilers",
+          "response": "monitor / deploy manually if required",
+          "accept": [
+            "check"
+          ],
+          "note": "At main wheel touchdown the autospoilers partially deploy if throttle number 2 is at idle. If throttle number 2 is above idle at touchdown, autospoilers and autobrakes may not activate. Counter any pitch up tendency associated with spoiler extension.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nosewheel",
+          "response": "fly smoothly to the runway",
+          "accept": [
+            "check"
+          ],
+          "note": "Avoid full elevator down input. Do not delay lowering the nosewheel to the runway. Aerodynamic braking is ineffective and increases the likelihood of a tailstrike.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Reversers",
+          "response": "reverse all three engines as soon as possible",
+          "accept": [
+            "check"
+          ],
+          "note": "A momentary pause is encountered at the interlock stop. Engine number 2 provides only idle thrust until nosewheel strut compression.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Reverse Levers",
+          "response": "idle forward thrust by 60 knots",
+          "accept": [
+            "value"
+          ],
+          "note": "At 80 knots smoothly move the reverse thrust levers toward the reverse idle detent so as to be at idle forward thrust by 60 knots. Fast movement out of reverse will produce a sudden surge of forward thrust that will negate some of the airplane's stopping ability.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rollout Callouts",
+          "response": "80 / 60 knots, autobrakes off",
+          "accept": [
+            "off",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autobrake System",
+          "response": "terminate by retracting spoilers or depressing brake pedals",
+          "accept": [
+            "check"
+          ],
+          "note": "The pilot flying may smoothly deactivate ABS by stowing the ground spoilers at or below 60 knots, or disarm ABS by manually applying the brake pedals.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Exterior Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wing and Tail Anti-Ice",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Spoilers",
+          "response": "retract",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Autobrake Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "autobrake_pos",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps / Slats",
+          "response": "up / retract",
+          "accept": [
+            "up"
+          ],
+          "note": "If the approach was made through icing conditions or the runway was covered by slush or snow, do not retract the flaps to less than 28 degrees on the MD-11 until an inspection after parking shows whether de-icing is required.",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Stab Trim",
+          "response": "3 deg anu",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radar",
+          "response": "off / test",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder / TCAS",
+          "response": "stby",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified",
+          "note": "SET assigned code - STBY."
+        },
+        {
+          "challenge": "APU",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EAD",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Switches",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Engine / Windshield Anti-Ice",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Windshield Defog",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seat Belts",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU / External Power",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency Power Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Beacon",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Air Panel",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ACARS Info",
+          "response": "entered",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "IRS Selectors (3)",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Coded Circuit Breakers",
+          "response": "pulled",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Log Book",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Evac Command Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Press Valve",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery Switch",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
         }
       ]
     }

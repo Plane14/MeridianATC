@@ -222,7 +222,8 @@ class ChecklistsMixin:
                     return qnh
             return None
         if name == "$altitude":
-            return session.assigned_altitude_ft or None
+            return (session.assigned_altitude_ft
+                    or getattr(session, "cruise_altitude_ft", 0.0) or None)
         if name == "$heading":
             return session.assigned_heading
         if name == "$runway":

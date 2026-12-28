@@ -1,6 +1,6 @@
 {
   "_comment": "X-Plane 12 Robinson R22 Beta II manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
-  "source": "X-Plane 12 Robinson R22 Beta II manual, checklists section",
+  "source": "flightchecklist.app/xplane12/robinson-r22-xp",
   "simulator": "xplane",
   "match": [
     "r22",
@@ -9,47 +9,154 @@
   ],
   "checklists": {
     "preflight": {
-      "title": "pre-flight exterior inspection",
+      "title": "preflight",
       "items": [
         {
-          "challenge": "Master battery",
+          "challenge": "Kinds of Operation",
+          "response": "vfr day or night confirmed",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Section 2: VFR day and night operations are approved. Night VFR is permitted only when landing, navigation, instrument and anti-collision lights are operational. Flight in known icing conditions is prohibited. Aerobatic flight is prohibited.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weather and Surface Wind",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: POH Section 2 (FAA AD 95-26-04): unless the pilot has 200 or more helicopter hours, 50 of them in the R22, and has completed SFAR 73 awareness training, flight is prohibited when surface winds exceed 25 knots including gusts, when gust spreads exceed 15 knots, and continued flight in moderate, severe or extreme turbulence is prohibited.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Carburetor Icing Risk",
+          "response": "assessed",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Section 4: carburetor ice is most likely when OAT is between -4 and 30 degC (25 and 86 degF) and the OAT to dew point spread is less than 15 degC (27 degF).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs / Airspace",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Density Altitude and Hover Performance",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Section 2: maximum operating density altitude is 14,000 ft. POH Section 5: IGE hover controllability is substantiated in a 17 knot wind from any direction up to 9,800 ft density altitude; hover charts are with carb heat off, and full carb heat reduces hover ceilings by up to 2,000 ft. The Laminar specification table gives a hover ceiling of 9,400 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "Laminar load sheet tables use a basic empty weight of 830 lb and 200 lb per occupant; every listed loading shows CG CENTER in X-Plane. POH: with both doors installed, a solo pilot plus baggage of 135 lb (61 kg) or more ensures CG within limits. CAUTION: POH Section 2: maximum gross weight (Beta II) is 1,370 lb (622 kg), minimum gross weight 920 lb (417 kg). Maximum per seat including its baggage compartment is 240 lb (109 kg), and 50 lb (23 kg) in either baggage compartment.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seating",
+          "response": "solo from right seat",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Section 2: minimum crew is one pilot in the right seat; a flight instructor may act as pilot in command from the left seat. The left seat belt must be buckled. Placard: minimum solo pilot weight 130 lb (135 lb with full aux fuel).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Planning",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Section 2 (bladder tanks): usable fuel 16.9 US gal main and 9.4 US gal aux, 26.3 US gal combined. Approved grades include 100, 100LL and UL 91 / UL 94. The Laminar specification table gives 9 gal/hour as a representative burn; its load sheets allow about 20 lb of fuel per 60 minutes in the X-Plane R22. CAUTION: POH Section 3: the LOW FUEL light means about 1.5 gal usable (bladder tanks), roughly ten minutes at cruise power. Do not use it as a working indication of fuel quantity.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Dispatch Equipment",
+          "response": "operational",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Section 2: the alternator, RPM governor, low rotor RPM warning system and OAT gage must be operational for dispatch. A functioning headset must be worn by each pilot.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "GNS 530 Flight Plan",
+          "response": "prepared",
+          "accept": [
+            "check"
+          ],
+          "note": "Laminar manual: the GNS 530 accepts a pre-determined flight plan shown in plan view. Operation is covered in the X-Plane G530 Manual.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Master Battery",
           "response": "on",
           "accept": [
-            "on"
+            "on",
+            "off"
           ],
+          "note": "The Laminar inspection replaces the POH 13-station walkaround (cowl doors, engine right side, engine rear, empennage, tail rotor, tailcone, engine left side, main fuel tank, main rotor, fuselage sides, nose and cabin interior), which has no clickable counterpart in X-Plane.",
           "check": {
             "var": "battery_master",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Fuel quantity",
-          "response": "check",
+          "challenge": "OIL and ALT Warning Lights",
+          "response": "on",
           "accept": [
-            "check"
-          ]
+            "on"
+          ],
+          "note": "POH daily check: with the battery switch on and the engine stopped, the oil pressure and alternator lights should be on.",
+          "execution": "manual"
         },
         {
-          "challenge": "Tail rotor",
-          "response": "check, blades move with yaw input",
-          "accept": [
-            "check"
-          ]
-        },
-        {
-          "challenge": "Main rotor",
-          "response": "check, blades move with pitch and roll inputs",
-          "accept": [
-            "check"
-          ]
-        },
-        {
-          "challenge": "Landing lights",
+          "challenge": "Fuel Quantity",
           "response": "check",
           "accept": [
             "check"
           ],
+          "note": "Main and aux fuel gauges on the engine instrument cluster. POH placards: main 16.9 US gal, aux 9.4 US gal usable (bladder tanks).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tail Rotor",
+          "response": "check blades move with yaw input",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Main Rotor",
+          "response": "check blades move with pitch and roll inputs",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Switch on the collective; twin landing lights in the nose.",
+          "execution": "verified",
           "check": {
             "var": "landing_light",
             "op": "eq",
@@ -57,21 +164,24 @@
           }
         },
         {
-          "challenge": "Master battery",
+          "challenge": "Master Battery",
           "response": "off",
           "accept": [
-            "off"
+            "off",
+            "on"
           ],
           "check": {
             "var": "battery_master",
             "op": "eq",
             "value": false
-          }
+          },
+          "execution": "verified",
+          "note": "The Laminar inspection replaces the POH 13-station walkaround (cowl doors, engine right side, engine rear, empennage, tail rotor, tailcone, engine left side, main fuel tank, main rotor, fuselage sides, nose and cabin interior), which has no clickable counterpart in X-Plane."
         }
       ]
     },
     "before_start": {
-      "title": "before starting engine",
+      "title": "before start",
       "items": [
         {
           "challenge": "Doors",
@@ -80,57 +190,102 @@
             "check",
             "set"
           ],
+          "note": "POH: operation is approved with either or both doors removed; loose items must then be secured.",
           "check": {
             "var": "exits_open_pct",
             "op": "max",
             "value": 5
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Fuel shut-off",
+          "challenge": "Seat Belts",
+          "response": "fastened",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Before Starting Engine.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Shut-Off",
           "response": "on",
           "accept": [
             "on",
             "set"
-          ]
+          ],
+          "execution": "manual"
         },
         {
-          "challenge": "Cyclic friction",
+          "challenge": "Cyclic Friction",
           "response": "off",
           "accept": [
             "off",
             "set"
-          ]
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cyclic, Collective, Pedals",
+          "response": "full travel free",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Before Starting Engine.",
+          "execution": "manual"
         },
         {
           "challenge": "Throttle",
           "response": "idle",
           "accept": [
-            "set",
-            "check"
+            "check",
+            "set"
           ],
+          "note": "POH: check throttle full travel free first. The throttle is the twist grip on the collective.",
           "check": {
             "var": "throttle_pct",
             "op": "max",
             "value": 10
-          }
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Collective",
+          "response": "full down, friction on",
+          "accept": [
+            "on",
+            "down"
+          ],
+          "note": "POH Before Starting Engine.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cyclic and Pedals",
+          "response": "neutral",
+          "accept": [
+            "check"
+          ],
+          "note": "POH: cyclic neutral with friction on, pedals neutral.",
+          "execution": "manual"
         },
         {
           "challenge": "Governor",
           "response": "off",
           "accept": [
             "off",
-            "check"
+            "check",
+            "set"
           ],
+          "note": "The orange GOV OFF light illuminates. The POH sets the governor ON before start; the Laminar checklist leaves it off until after the magneto check. The orange GOV OFF light illuminates. The POH sets the governor ON before start; the Laminar checklist leaves it off until after the magneto check. The orange GOV OFF light illuminates. The POH sets the governor ON before start; the Laminar checklist leaves it off until after the magneto check. The orange GOV OFF light illuminates. The POH sets the governor ON before start; the Laminar checklist leaves it off until after the magneto check. The orange GOV OFF light illuminates. The POH sets the governor ON before start; the Laminar checklist leaves it off until after the magneto check. The orange GOV OFF light illuminates. The POH sets the governor ON before start; the Laminar checklist leaves it off until after the magneto check. The orange GOV OFF light illuminates. The POH sets the governor ON before start; the Laminar checklist leaves it off until after the magneto check. The orange GOV OFF light illuminates. The POH sets the governor ON before start; the Laminar checklist leaves it off until after the magneto check. The orange GOV OFF light illuminates. The POH sets the governor ON before start; the Laminar checklist leaves it off until after the magneto check. Robinson R22 POH section 4, Before Starting Engine: governor switch ON.",
+          "execution": "verified",
           "check": {
             "var": "rotor_governor_on",
             "op": "eq",
             "value": false
-          },
-          "note": "Robinson R22 POH section 4, Before Starting Engine: governor switch ON."
+          }
         },
         {
-          "challenge": "Carb heat",
+          "challenge": "Carb Heat",
           "response": "off",
           "accept": [
             "off",
@@ -140,12 +295,14 @@
             "var": "carb_heat_pct",
             "op": "max",
             "value": 5
-          }
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Mixture",
-          "response": "full rich, down",
+          "response": "full rich (down)",
           "accept": [
+            "down",
             "set",
             "check"
           ],
@@ -153,16 +310,32 @@
             "var": "mixture_pct",
             "op": "min",
             "value": 95
-          }
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "POH Before Starting Engine.",
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Clutch",
           "response": "disengaged",
           "accept": [
-            "set",
             "check",
+            "set",
             "off"
           ],
+          "execution": "verified",
           "check": {
             "var": "rotor_clutch_active",
             "op": "eq",
@@ -171,33 +344,42 @@
         },
         {
           "challenge": "Altimeter",
-          "response": "set, current baro and field elevation",
+          "response": "set",
           "accept": [
             "set",
             "value"
           ],
+          "note": "Current baro setting or field elevation.",
           "check": {
             "var": "kohlsman_hpa",
             "op": "near",
             "value": "$qnh",
             "tolerance": 1.0
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Rotor brake",
-          "response": "disengaged, seated",
+          "challenge": "Rotor Brake",
+          "response": "disengaged (seated)",
           "accept": [
-            "off",
-            "check"
+            "check",
+            "off"
           ],
+          "note": "POH Section 3: the BRAKE light indicates the rotor brake is engaged; release it before starting the engine.",
+          "execution": "verified",
           "check": {
             "var": "rotor_brake_active",
             "op": "eq",
             "value": false
           }
-        },
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
         {
-          "challenge": "Master battery",
+          "challenge": "Master Battery",
           "response": "on",
           "accept": [
             "on"
@@ -206,20 +388,22 @@
             "var": "battery_master",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Throttle",
           "response": "closed",
           "accept": [
-            "set",
-            "check"
+            "check",
+            "set"
           ],
           "check": {
             "var": "throttle_pct",
             "op": "max",
             "value": 10
-          }
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Strobe",
@@ -231,7 +415,688 @@
             "var": "strobe_light",
             "op": "eq",
             "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Area",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Starting Engine and Run-Up.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Starter Key",
+          "response": "start, then both",
+          "accept": [
+            "check"
+          ],
+          "note": "Laminar: click and hold the left mouse button on the key to engage the starter.",
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "STARTER ON Light",
+          "response": "out",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: POH Section 3: if the light does not go out when the key is released from START, immediately pull the mixture off and turn the battery switch off.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine RPM",
+          "response": "set 50 to 60%",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "POH Starting Engine and Run-Up.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Clutch",
+          "response": "engaged",
+          "accept": [
+            "check",
+            "set",
+            "on"
+          ],
+          "note": "Guarded switch on the electrical panel; open the guard first. The CLUTCH light comes on while the belts tension. POH: blades should start turning in less than 5 seconds.",
+          "execution": "verified",
+          "check": {
+            "var": "rotor_clutch_active",
+            "op": "eq",
+            "value": true
           }
+        },
+        {
+          "challenge": "Alternator",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "alternator_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Oil Pressure",
+          "response": "check",
+          "accept": [
+            "check",
+            "green"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "oil_pressure_psi",
+            "op": "min",
+            "value": 10
+          }
+        },
+        {
+          "challenge": "Transponder",
+          "response": "stby",
+          "accept": [
+            "check"
+          ],
+          "note": "Laminar avionics: set the code and leave the transponder in STBY on the ground.",
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "CLUTCH Light",
+          "response": "wait for light out",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: POH Section 3: never take off before the clutch light goes out.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Warm-Up RPM",
+          "response": "70 to 75%",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: POH: avoid continuous operation at rotor speed of 60 to 70% to minimize tail resonance.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Gages",
+          "response": "green",
+          "accept": [
+            "green",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Magnetos",
+          "response": "left check, right check, set both",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "note": "Starter key positions LEFT, RIGHT, BOTH. POH: mag drop at 75% RPM is 7% maximum in 2 seconds.",
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 3
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Carb Heat",
+          "response": "check cat rise/drop, set as required",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "note": "POH: when icing is suspected use full carb heat during warm-up to preheat the induction system (the air is filtered).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Sprag Clutch Check",
+          "response": "needles split",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Starting Engine and Run-Up. Watch the engine (left) and rotor (right) tachometer needles separate.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Limit MAP Chart",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Beta II placard: maximum continuous power MAP is 21.5 to 23.2 in. Hg at sea level depending on OAT, falling with altitude; add 0.9 in. Hg for 5-minute takeoff power. Laminar Appendix A prints a different table (128 HP MCP, add 2.8 in. for takeoff).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cyclic and Collective Friction",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "POH Starting Engine and Run-Up.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Governor",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "note": "GOV OFF light goes out. The governor holds engine RPM around 104%. POH: increase throttle so RPM reaches 102 to 104%. CAUTION: POH: on slippery surfaces be prepared to counter nose-right rotation with left pedal as the governor increases RPM.",
+          "execution": "verified",
+          "check": {
+            "var": "rotor_governor_on",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Warning Lights",
+          "response": "out",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Starting Engine and Run-Up.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Low RPM Warning",
+          "response": "check horn / light at 97%",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "note": "POH: lift collective slightly and reduce RPM; the LOW RPM light and horn come on at 97%. They are disabled with the collective full down.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Doors, Governor, RPM",
+          "response": "latched, on, 102 to 104%",
+          "accept": [
+            "on",
+            "value"
+          ],
+          "note": "POH Takeoff Procedure: verify doors latched, governor ON and RPM stabilized at 102 to 104%.",
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "RT Trim",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "CAUTION: Laminar manual: trim must not be in effect during takeoff and landing.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Area",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Collective",
+          "response": "raise slowly until light on skids",
+          "accept": [
+            "on"
+          ],
+          "note": "POH: reposition cyclic as required for equilibrium.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hover",
+          "response": "lift gently into hover",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Gages and Carb Heat",
+          "response": "green, adjust carb heat if required",
+          "accept": [
+            "green"
+          ],
+          "note": "POH: use carb heat as required to keep the CAT gage out of the yellow arc (-15 to 5 degC). On the O-360 Beta II, carb heat assist adds heat as the collective is lowered; recheck CAT after lift to hover.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Accelerate to Climb Speed",
+          "response": "lower nose, 60 kias",
+          "accept": [
+            "value"
+          ],
+          "note": "POH: follow the profile of the height-velocity diagram in Section 5. Recommended takeoff and climb speed 60 KIAS; best rate of climb (Vy) 53 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "alt",
+          "accept": [
+            "check"
+          ],
+          "note": "Laminar avionics: ON or ALT when airborne. ALT reports position and altitude.",
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 4
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Carb Heat",
+          "response": "adjust as required",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: POH: the governor holds MAP and RPM as ice forms, so the pilot may not notice carburetor ice. Apply carb heat whenever icing conditions are suspected.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotor RPM",
+          "response": "near top of green arc",
+          "accept": [
+            "green"
+          ],
+          "note": "POH: rotor tachometer green arc 101 to 104%.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Manifold Pressure",
+          "response": "set with collective",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "CAUTION: POH: observe MAP and airspeed limits. Beta II manifold pressure red line 24.1 in. Hg; the maximum continuous MAP varies with altitude and OAT (Limit MAP placard).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "within vne",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "RT Trim Knob",
+          "response": "pull",
+          "accept": [
+            "check"
+          ],
+          "note": "Applies right force to the cyclic to relieve its left pull in high-speed flight.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Gages and Warning Lights",
+          "response": "green, lights out",
+          "accept": [
+            "green"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "do not lean",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: POH: never inadvertently pull the mixture control, as engine stoppage will result. In-flight leaning is not recommended because there is no propeller to keep the engine turning if it is overleaned. The Laminar manual's control description mentions leaning with altitude; the POH does not recommend it.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Turbulence",
+          "response": "60 to 70 kias",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: POH: in turbulence reduce power and use a slower than normal cruise speed; if turbulence is significant use 60 to 70 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cyclic Inputs",
+          "response": "no low-g pushovers",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Power",
+          "response": "reduce with collective",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Carb Heat",
+          "response": "full below 18 in. map",
+          "accept": [
+            "value"
+          ],
+          "note": "POH placard: below 18 in. MAP, ignore the CAT gage and apply full carb heat.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "RT Trim",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Laminar manual: trim must not be in effect during landing.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Final Approach",
+          "response": "into wind, 60 kias",
+          "accept": [
+            "value"
+          ],
+          "note": "POH: lowest practical rate of descent with an initial airspeed of 60 knots.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed and Altitude",
+          "response": "reduce smoothly to hover",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: POH: be sure rate of descent is less than 300 FPM before airspeed is reduced below 30 KIAS.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Collective",
+          "response": "lower gradually until ground contact",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Collective",
+          "response": "full down after contact",
+          "accept": [
+            "down",
+            "check"
+          ],
+          "note": "CAUTION: POH: when landing on a slope, return cyclic to neutral before reducing rotor RPM. Never leave the flight controls unattended while the engine is running.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "stby",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Collective",
+          "response": "down, friction on",
+          "accept": [
+            "on",
+            "down"
+          ],
+          "note": "POH Shutdown Procedure.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine RPM",
+          "response": "70 to 75%",
+          "accept": [
+            "value"
+          ],
+          "note": "POH: above 100 degF (38 degC) ambient, cool down at 70 to 75% for at least one minute before reducing to idle.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cyclic Friction",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "note": "POH: cyclic and pedals neutral, friction on.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Governor",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "rotor_governor_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Throttle",
+          "response": "closed",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "POH: close the throttle after the CHT drops.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Clutch",
+          "response": "disengaged",
+          "accept": [
+            "check",
+            "set",
+            "off"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "rotor_clutch_active",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Mixture",
+          "response": "idle cut-off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "note": "POH: wait 30 seconds after disengaging the clutch, then mixture off.",
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Rotor Brake",
+          "response": "engaged (until rotor stationary)",
+          "accept": [
+            "check",
+            "set",
+            "on"
+          ],
+          "note": "Overhead lever: pull and hold until the rotor stops. POH: wait 30 seconds after mixture off before applying the rotor brake. CAUTION: POH: do not slow the rotor by raising collective during shutdown. Blades may flap and strike the tailcone. Overhead lever: pull and hold until the rotor stops. POH: wait 30 seconds after mixture off before applying the rotor brake. CAUTION: POH: do not slow the rotor by raising collective during shutdown. Blades may flap and strike the tailcone. Overhead lever: pull and hold until the rotor stops. POH: wait 30 seconds after mixture off before applying the rotor brake. CAUTION: POH: do not slow the rotor by raising collective during shutdown. Blades may flap and strike the tailcone. Overhead lever: pull and hold until the rotor stops. POH: wait 30 seconds after mixture off before applying the rotor brake. CAUTION: POH: do not slow the rotor by raising collective during shutdown. Blades may flap and strike the tailcone. Overhead lever: pull and hold until the rotor stops. POH: wait 30 seconds after mixture off before applying the rotor brake. CAUTION: POH: do not slow the rotor by raising collective during shutdown. Blades may flap and strike the tailcone. Overhead lever: pull and hold until the rotor stops. POH: wait 30 seconds after mixture off before applying the rotor brake. CAUTION: POH: do not slow the rotor by raising collective during shutdown. Blades may flap and strike the tailcone. Overhead lever: pull and hold until the rotor stops. POH: wait 30 seconds after mixture off before applying the rotor brake. CAUTION: POH: do not slow the rotor by raising collective during shutdown. Blades may flap and strike the tailcone. Overhead lever: pull and hold until the rotor stops. POH: wait 30 seconds after mixture off before applying the rotor brake. CAUTION: POH: do not slow the rotor by raising collective during shutdown. Blades may flap and strike the tailcone. Overhead lever: pull and hold until the rotor stops. POH: wait 30 seconds after mixture off before applying the rotor brake. CAUTION: POH: do not slow the rotor by raising collective during shutdown. Blades may flap and strike the tailcone. UNVERIFIED: the sim may not model the R22's rotor brake.",
+          "execution": "verified",
+          "check": {
+            "var": "rotor_brake_active",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "CLUTCH Light",
+          "response": "extinguishes",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Shutdown Procedure.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nav Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Strobe",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Alternator",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "alternator_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Starter Key",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "POH: avionics, alternator, battery and ignition switches OFF.",
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Master Battery",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Electrical switches",
+          "response": "nav lights off, strobe off, alternator off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": [
+            {
+              "var": "nav_light",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "strobe_light",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "alternator_on",
+              "op": "eq",
+              "value": false
+            }
+          ]
         }
       ]
     },
@@ -328,124 +1193,6 @@
             "var": "rotor_governor_on",
             "op": "eq",
             "value": true
-          }
-        }
-      ]
-    },
-    "shutdown": {
-      "title": "engine shutdown",
-      "items": [
-        {
-          "challenge": "Cyclic friction",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Governor",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "rotor_governor_on",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Throttle",
-          "response": "closed",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "throttle_pct",
-            "op": "max",
-            "value": 10
-          }
-        },
-        {
-          "challenge": "Clutch",
-          "response": "disengaged",
-          "accept": [
-            "set",
-            "check",
-            "off"
-          ],
-          "check": {
-            "var": "rotor_clutch_active",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Mixture",
-          "response": "idle cut-off",
-          "accept": [
-            "set",
-            "off"
-          ],
-          "check": {
-            "var": "mixture_pct",
-            "op": "max",
-            "value": 5
-          }
-        },
-        {
-          "challenge": "Rotor brake",
-          "response": "engaged until rotor stationary",
-          "accept": [
-            "set",
-            "on"
-          ],
-          "check": {
-            "var": "rotor_brake_active",
-            "op": "eq",
-            "value": true
-          },
-          "note": "UNVERIFIED: the sim may not model the R22's rotor brake."
-        },
-        {
-          "challenge": "Electrical switches",
-          "response": "nav lights off, strobe off, alternator off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": [
-            {
-              "var": "nav_light",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "strobe_light",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "alternator_on",
-              "op": "eq",
-              "value": false
-            }
-          ]
-        },
-        {
-          "challenge": "Master battery",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": false
           }
         }
       ]

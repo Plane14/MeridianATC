@@ -9,10 +9,551 @@
   ],
   "checklists": {
     "preflight": {
-      "title": {
-        "en": "preflight"
-      },
+      "title": "preflight",
       "items": [
+        {
+          "challenge": "Weather Briefing (METAR / TAF)",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Manual temperature limits: minimum -40 degC at start and takeoff; maximum ISA +37 degC (+67 degF) from 0 to 8000 ft pressure altitude. Manual temperature limits: minimum -40 degC at start and takeoff; maximum ISA +37 degC (+67 degF) from 0 to 8000 ft pressure altitude. Manual temperature limits: minimum -40 degC at start and takeoff; maximum ISA +37 degC (+67 degF) from 0 to 8000 ft pressure altitude. Manual temperature limits: minimum -40 degC at start and takeoff; maximum ISA +37 degC (+67 degF) from 0 to 8000 ft pressure altitude. Manual temperature limits: minimum -40 degC at start and takeoff; maximum ISA +37 degC (+67 degF) from 0 to 8000 ft pressure altitude. Manual temperature limits: minimum -40 degC at start and takeoff; maximum ISA +37 degC (+67 degF) from 0 to 8000 ft pressure altitude. Manual temperature limits: minimum -40 degC at start and takeoff; maximum ISA +37 degC (+67 degF) from 0 to 8000 ft pressure altitude. Manual temperature limits: minimum -40 degC at start and takeoff; maximum ISA +37 degC (+67 degF) from 0 to 8000 ft pressure altitude. Manual temperature limits: minimum -40 degC at start and takeoff; maximum ISA +37 degC (+67 degF) from 0 to 8000 ft pressure altitude. Check current conditions and forecast.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Check for runway closures and airspace restrictions."
+        },
+        {
+          "challenge": "Fuel Required",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Two tanks of 150.5 USG each. Total fuel 301 USG (1140 litres), usable 292 USG (1106 litres), unusable 9 USG. CAUTION: Maximum fuel imbalance is 15 USG (57 litres). Two tanks of 150.5 USG each. Total fuel 301 USG (1140 litres), usable 292 USG (1106 litres), unusable 9 USG. CAUTION: Maximum fuel imbalance is 15 USG (57 litres). Two tanks of 150.5 USG each. Total fuel 301 USG (1140 litres), usable 292 USG (1106 litres), unusable 9 USG. CAUTION: Maximum fuel imbalance is 15 USG (57 litres). Two tanks of 150.5 USG each. Total fuel 301 USG (1140 litres), usable 292 USG (1106 litres), unusable 9 USG. CAUTION: Maximum fuel imbalance is 15 USG (57 litres). Two tanks of 150.5 USG each. Total fuel 301 USG (1140 litres), usable 292 USG (1106 litres), unusable 9 USG. CAUTION: Maximum fuel imbalance is 15 USG (57 litres). Two tanks of 150.5 USG each. Total fuel 301 USG (1140 litres), usable 292 USG (1106 litres), unusable 9 USG. CAUTION: Maximum fuel imbalance is 15 USG (57 litres). Two tanks of 150.5 USG each. Total fuel 301 USG (1140 litres), usable 292 USG (1106 litres), unusable 9 USG. CAUTION: Maximum fuel imbalance is 15 USG (57 litres). Two tanks of 150.5 USG each. Total fuel 301 USG (1140 litres), usable 292 USG (1106 litres), unusable 9 USG. CAUTION: Maximum fuel imbalance is 15 USG (57 litres). Two tanks of 150.5 USG each. Total fuel 301 USG (1140 litres), usable 292 USG (1106 litres), unusable 9 USG. CAUTION: Maximum fuel imbalance is 15 USG (57 litres). Calculate fuel required for trip plus reserve.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: MRW 7430 lb (3370 kg), MTOW 7394 lb (3354 kg), MLW 7024 lb (3186 kg), MZFW 6032 lb (2736 kg). CAUTION: MRW 7430 lb (3370 kg), MTOW 7394 lb (3354 kg), MLW 7024 lb (3186 kg), MZFW 6032 lb (2736 kg). CAUTION: MRW 7430 lb (3370 kg), MTOW 7394 lb (3354 kg), MLW 7024 lb (3186 kg), MZFW 6032 lb (2736 kg). CAUTION: MRW 7430 lb (3370 kg), MTOW 7394 lb (3354 kg), MLW 7024 lb (3186 kg), MZFW 6032 lb (2736 kg). CAUTION: MRW 7430 lb (3370 kg), MTOW 7394 lb (3354 kg), MLW 7024 lb (3186 kg), MZFW 6032 lb (2736 kg). CAUTION: MRW 7430 lb (3370 kg), MTOW 7394 lb (3354 kg), MLW 7024 lb (3186 kg), MZFW 6032 lb (2736 kg). CAUTION: MRW 7430 lb (3370 kg), MTOW 7394 lb (3354 kg), MLW 7024 lb (3186 kg), MZFW 6032 lb (2736 kg). CAUTION: MRW 7430 lb (3370 kg), MTOW 7394 lb (3354 kg), MLW 7024 lb (3186 kg), MZFW 6032 lb (2736 kg). CAUTION: MRW 7430 lb (3370 kg), MTOW 7394 lb (3354 kg), MLW 7024 lb (3186 kg), MZFW 6032 lb (2736 kg). Verify within limits.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Performance",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Flight load factor limits flaps up: -1.5 to +3.8 g below 6579 lb (2984 kg), -1.5 to +3.5 g above. Flaps down: 0 to +2.0 g.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Route / Flight Plan",
+          "response": "prepared and loaded",
+          "accept": [
+            "check"
+          ],
+          "note": "Garmin G3000 integrated flight deck. Approved for IFR en-route, terminal and RNP APCH (LNAV, LNAV/VNAV and LPV minima).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ATIS",
+          "response": "obtained",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oxygen Cylinder",
+          "response": "open",
+          "accept": [
+            "check"
+          ],
+          "note": "The manual requires the oxygen cylinder open before the inside inspection is started.",
+          "check": {
+            "var": "oxygen_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Preflight Scan Method",
+          "response": "6 subparts",
+          "accept": [
+            "value"
+          ],
+          "note": "Manual 4.4: initial inside inspection, cabin, LH wing, fuselage forward section, RH wing, fuselage rear section / empennages.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Inspection Doors and General Condition",
+          "response": "checked visually",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Frost, Ice or Snow",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Covers and Locks",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "note": "Remove covers on pitots (2), static ports (2), static dischargers (2), engine air inlet (1), air inlets (2), exhaust cover and propeller locks (2).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tie-Downs",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Type and Quantity",
+          "response": "correct for refueling",
+          "accept": [
+            "check"
+          ],
+          "note": "Jet A / Jet A1 / JP-5 / JP-8 per manual figure 2.3.1. CAUTION: AVGAS use is restricted to emergency purposes only and to 150 cumulative hours between engine overhauls.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Navigation, Landing and Strobe Lights",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Night flight: check operation of all lights and confirm an emergency lamp is on board.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ice Protection Systems",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "If icing conditions are foreseen, check operation of all electrical and pneumatic ice protection systems.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls Lock",
+          "response": "removed / stowed",
+          "accept": [
+            "check"
+          ],
+          "note": "Normally stowed in the front cargo compartment with the towing bar and blanking covers.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Control Deflections",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PROP DE ICE",
+          "response": "do not test on ground",
+          "accept": [
+            "on"
+          ],
+          "note": "CAUTION: With the engine shut down, do not set PROP DE ICE to ON for more than 10 seconds; damage to the propeller blades could result.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "MAN OVRD Control",
+          "response": "backward",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "THROTTLE",
+          "response": "cut off",
+          "accept": [
+            "off"
+          ],
+          "note": "CAUTION: With the engine shut down the throttle must not be moved into the reverse area; lack of hydraulic pressure prevents movement into reverse and forcing the mechanism causes damage.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Gear Emergency Control",
+          "response": "lever pushed down / by-pass fully depressed",
+          "accept": [
+            "down"
+          ],
+          "note": "Door must be in place; the by-pass selector must be pushed to its maximum stop.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Breakers Panel",
+          "response": "all breakers checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ELT Switch",
+          "response": "arm / off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SOURCE Selector",
+          "response": "batt or gpu",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Before selecting source, check the position of the IGNITION and STARTER switches.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery Voltage",
+          "response": "check greater than 24.5 v",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "note": "GPU source should read approximately 28 V. A GPU is recommended in cold weather after more than 3 hours below -10 degC (+14 degF).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Standby Instrument Battery Symbol",
+          "response": "not displayed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Door and Pilot Door (if installed)",
+          "response": "closed / locked",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Baggage",
+          "response": "stowed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EMERGENCY EXIT Pin",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seat, Pedals, Harness",
+          "response": "adjust / lock",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PASSENGER OXYGEN",
+          "response": "stby",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "oxygen_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "OXYGEN",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "oxygen_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Crew Oxygen Masks",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EXT LIGHTS",
+          "response": "all off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INT LIGHTS",
+          "response": "all off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Crash Lever",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "STARTER",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "IGNITION",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AUX BP",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL SEL",
+          "response": "man",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AP / TRIMS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "A/C",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SEATS HTRS MASTER (if installed)",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Airplanes with the seat heater system, Post-MOD70-0588-25.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "CB LIGHTS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MICRO / MASK",
+          "response": "micro / guarded",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DE ICE SYSTEM",
+          "response": "all off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INERT SEP",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PARK BRAKE",
+          "response": "reset / on",
+          "accept": [
+            "on",
+            "value",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LANDING GEAR",
+          "response": "dn",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "DUMP",
+          "response": "norm / guarded",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BLEED",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "HOT AIR FLOW",
+          "response": "fully turned to the right",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MAN OVRD",
+          "response": "full backward (notched)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL TANK SELECTOR",
+          "response": "open / l or r",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ALTERNATE STATIC SOURCE",
+          "response": "pushed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EMERGENCY RAM AIR",
+          "response": "pushed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ESS BUS TIE",
+          "response": "norm / guarded",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Breakers",
+          "response": "all pushed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear Emergency Pump Handle",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
         {
           "challenge": "Weather Briefing (METAR / TAF)",
           "response": "check",
@@ -169,18 +710,14 @@
         {
           "challenge": "Brakes",
           "response": "set",
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          },
           "accept": [
             "set",
             "on",
             "off",
             "check"
           ],
-          "note": "TEST and SET."
+          "note": "TEST and SET.",
+          "execution": "manual"
         },
         {
           "challenge": "Circuit Breakers",
@@ -219,18 +756,112 @@
       "title": "before start",
       "items": [
         {
-          "challenge": "Parking Brake",
-          "response": "set",
+          "challenge": "Crash Lever",
+          "response": "up",
           "accept": [
-            "set",
-            "on",
+            "up"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ATIS",
+          "response": "copied",
+          "accept": [
             "check"
           ],
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          }
+          "execution": "manual"
+        },
+        {
+          "challenge": "Start Clearance",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SOURCE",
+          "response": "batt or gpu",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GENERATOR",
+          "response": "main",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TEST",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LANDING GEAR LIGHTS / CHECK DOWN",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MFD",
+          "response": "initialize",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel On Board",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Residual ITT",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: If residual ITT is above 150 degC, perform the Motoring procedure before starting.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Motoring (if residual ITT above 150 degC)",
+          "response": "ignition off / aux bp on / starter on 2 sec then off",
+          "accept": [
+            "off",
+            "on",
+            "value"
+          ],
+          "note": "Manual motoring procedure: IGNITION OFF, AUX BP ON, check AUX BOOST PMP ON, propeller area clear, STARTER ON (2 sec then OFF), abort after 30 seconds maximum then STARTER OFF and AUX BP OFF.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "VOLTS",
+          "response": "batt greater than 24.5 v / gpu approx 28 v",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CAS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
         },
         {
           "challenge": "Source / Battery Switch",
@@ -289,22 +920,1459 @@
         }
       ]
     },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "IGNITION",
+          "response": "auto",
+          "accept": [
+            "check",
+            "off"
+          ],
+          "note": "CAUTION: After an aborted engine start wait 1 min / 5 min / 30 min before the 2nd / 3rd / 4th new start attempt.",
+          "execution": "verified",
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "AUX BP",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AUX BOOST PMP ON",
+          "response": "check on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller Area",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "STARTER",
+          "response": "on - 2 sec then off",
+          "accept": [
+            "off",
+            "on",
+            "value"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "starter_active",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "THROTTLE (when Ng around 13%)",
+          "response": "lo-idle",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ITT, Ng, OIL degC and OIL PSI",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Ng must reach 30% before 30 seconds and 50% before 1 minute.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Starter (Ng above 50%, 1 minute max)",
+          "response": "check off automatically",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "SOURCE (if GPU used)",
+          "response": "batt",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GPU (if used)",
+          "response": "disconnect - check gpu door off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "THROTTLE",
+          "response": "lo-idle or flight idle",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ng",
+          "response": "check 70% plus or minus 2%",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "OIL degC and OIL PSI",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Normal oil pressure 105 to 135 psi. Minimum 60 psi; maximum 135 psi with a transient up to 170 psi acceptable for 20 seconds maximum. Maximum oil temperature 104 degC.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "AUX BP",
+          "response": "auto",
+          "accept": [
+            "check",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL SEL",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SHIFT",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AP / TRIMS",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GENERATOR (if BATT below 80 amps)",
+          "response": "st-by / test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GENERATOR",
+          "response": "main",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Generator load must be below 200 A when the airplane is on the ground.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "CAS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "A/C",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SEATS HTRS MASTER (if installed)",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BLEED",
+          "response": "auto or max diff",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "Stand-By Instruments",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DE ICE SYSTEM",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INERT SEP",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TRIMS",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLAPS",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "MFD - FPL",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MFD - LFE",
+          "response": "set / check",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MFD - WX RADAR",
+          "response": "stby",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "THROTTLE",
+          "response": "feather twice",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EIS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CAS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TAXI Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "LDG Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NAV",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "STROBE",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "IGNITION",
+          "response": "as required - auto or on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AUX BP",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL SEL",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DE ICE SYSTEM",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PITOT L HTR / PITOT R AND STALL HTR",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "INERT SEP",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TRIMS",
+          "response": "to",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLAPS",
+          "response": "to",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "A/C",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BLEED",
+          "response": "auto or max diff",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LFE",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL Gages",
+          "response": "check imbalance",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Maximum fuel imbalance 15 USG (57 litres).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "BATT",
+          "response": "check below 50 amps",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EIS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CAS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters Setting",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Instruments Departure Setting",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SID (PROC)",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ALT SEL",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "XPDR Squawk",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ADI, HSI, Headings",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PROP RPM",
+          "response": "green sector",
+          "accept": [
+            "green"
+          ],
+          "note": "Np limitation 2000 RPM plus or minus 40 RPM.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "release",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "execution": "manual",
+          "note": "TEST and SET."
+        },
+        {
+          "challenge": "TRQ",
+          "response": "100%",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotation Airspeed",
+          "response": "vr 90 kias - flaps to",
+          "accept": [
+            "value"
+          ],
+          "note": "VR at maximum takeoff weight 7394 lb (3354 kg), flaps TO.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Attitude",
+          "response": "10 deg up",
+          "accept": [
+            "up",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes (positive vertical speed)",
+          "response": "apply",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LANDING GEAR",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "Maximum landing gear retraction speed 150 KIAS.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FLAPS (above 115 KIAS)",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LANDING GEAR",
+          "response": "check up",
+          "accept": [
+            "up",
+            "check"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified",
+          "note": "Maximum landing gear retraction speed 150 KIAS."
+        },
+        {
+          "challenge": "FLAPS",
+          "response": "check up",
+          "accept": [
+            "up",
+            "check"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "TRQ",
+          "response": "check max 100%",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INERT SEP",
+          "response": "as required",
+          "accept": [
+            "check",
+            "on"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_takeoff": {
+      "title": "after takeoff",
+      "items": [
+        {
+          "challenge": "ALT SEL",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters Setting",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Do not engage the autopilot below 1000 ft (300 m) AGL in cruise or climb, and not below 85 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "TRQ Adjustment / ITT / Ng",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EIS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CAS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "WX RADAR",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pressurization",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL Gages",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AMPS / VOLTS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DE ICE SYSTEM",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INERT SEP",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Climb Speed Reference",
+          "response": "vy 124 kias / vx 100 kias",
+          "accept": [
+            "value"
+          ],
+          "note": "Best rate of climb 124 KIAS and best angle of climb 100 KIAS, landing gear and flaps UP.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Altimeters Setting",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TRQ Adjustment / ITT / Ng",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Maximum cruise ITT 840 degC. VMO 266 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "EIS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CAS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pressurization",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL Gages",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AMPS / VOLTS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DE ICE SYSTEM",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INERT SEP",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Top of Descent",
+          "response": "computed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "Briefing Before Approach",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters Setting",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pressurization",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LFE",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL Gages",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AMPS / VOLTS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DE ICE SYSTEM",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INERT SEP",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "approach": {
+      "title": "approach",
+      "items": [
+        {
+          "challenge": "Altimeters Setting (QNH)",
+          "response": "set / check",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Minimums",
+          "response": "set / check",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "COM / NAV / GPS",
+          "response": "set / check",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pressurization",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LFE",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL Gages",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AMPS / VOLTS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DE ICE SYSTEM",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INERT SEP",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG Lights (below FL100)",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "LDG Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LANDING GEAR",
+          "response": "dn - check 3 green",
+          "accept": [
+            "check",
+            "value",
+            "green"
+          ],
+          "note": "CAUTION: Maximum landing gear extension speed 178 KIAS.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FLAPS",
+          "response": "to",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Maximum flaps extended speed, takeoff configuration, 178 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "LANDING GEAR",
+          "response": "check dn and 3 green",
+          "accept": [
+            "check",
+            "value",
+            "green"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified",
+          "note": "CAUTION: Maximum landing gear extension speed 178 KIAS."
+        },
+        {
+          "challenge": "FLAPS",
+          "response": "ldg",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Maximum flaps extended speed, landing configuration, 122 KIAS. CAUTION: Maximum flaps extended speed, takeoff configuration, 178 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "AP / YD",
+          "response": "disconnect",
+          "accept": [
+            "check"
+          ],
+          "note": "Approach airspeed with flaps LDG is 85 KIAS at maximum landing weight 7024 lb (3186 kg).",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "TAXI Light",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "NAV",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "STROBE",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DE ICE SYSTEM",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TRIMS",
+          "response": "reset to to",
+          "accept": [
+            "value",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLAPS",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "A/C",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "XPDR",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "WX RADAR",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
     "shutdown": {
       "title": "shutdown",
       "items": [
         {
-          "challenge": "Parking Brake",
-          "response": "set",
+          "challenge": "PARK BRAKE",
+          "response": "set / on",
           "accept": [
-            "set",
             "on",
-            "check"
+            "set",
+            "value",
+            "check",
+            "off"
           ],
+          "execution": "verified",
           "check": {
             "var": "parking_brake",
             "op": "eq",
             "value": true
           }
+        },
+        {
+          "challenge": "EXT LIGHTS",
+          "response": "all off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "INT LIGHTS",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "OXYGEN",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "oxygen_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FUEL SEL",
+          "response": "man",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AP / TRIMS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "A/C",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SEATS HTRS MASTER (if installed)",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BLEED",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "THROTTLE",
+          "response": "flight idle for 2 min",
+          "accept": [
+            "value"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "THROTTLE",
+          "response": "lo-idle for 15 sec",
+          "accept": [
+            "value"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "THROTTLE",
+          "response": "cut off",
+          "accept": [
+            "off",
+            "value"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "INERT SEP",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AUX BOOST PMP ON",
+          "response": "check on",
+          "accept": [
+            "on",
+            "check",
+            "off"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "AUX BP",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GENERATOR",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "SOURCE",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "After the inertial separator is retracted, approximately 40 seconds.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Crash Lever",
+          "response": "pull down",
+          "accept": [
+            "down"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Stand-By Instruments",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oxygen Cylinder (right wing fairing)",
+          "response": "close",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Air Inlet, Static Port, Exhaust and Pitot Covers",
+          "response": "install",
+          "accept": [
+            "check"
+          ],
+          "note": "Check engine oil level 15 to 20 minutes after engine shutdown. CAUTION: Be careful of exhaust stub temperature before installing covers.",
+          "execution": "manual"
         },
         {
           "challenge": "Power Lever",
@@ -317,20 +2385,6 @@
             "var": "throttle_pct",
             "op": "max",
             "value": 10
-          }
-        },
-        {
-          "challenge": "Power Lever",
-          "response": "cut-off",
-          "accept": [
-            "off",
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "engines_running",
-            "op": "eq",
-            "value": false
           }
         },
         {
@@ -376,19 +2430,6 @@
           ],
           "check": {
             "var": "beacon_light",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Generator",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "generator_on",
             "op": "eq",
             "value": false
           }

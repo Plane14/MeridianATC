@@ -1,6 +1,6 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/a2a-comanche-250.json (Piper PA-24-250 Comanche (A2A)). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
-  "source": "StormATC Piper PA-24-250 Comanche (A2A) checklist set",
+  "source": "flightchecklist.app/msfs/a2a-comanche-250",
   "simulator": "msfs",
   "match": [
     "250",
@@ -11,10 +11,79 @@
   ],
   "checklists": {
     "preflight": {
-      "title": {
-        "en": "preflight"
-      },
+      "title": "preflight",
       "items": [
+        {
+          "challenge": "Weather Briefing (METAR / TAF)",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "The aircraft is approved for day and night VFR and IFR, non-icing only. The carburetted O-540 can pick up carburettor ice with outside air temperature between 20 degF (-5 degC) and 70 degF (21 degC). The aircraft is approved for day and night VFR and IFR, non-icing only. The carburetted O-540 can pick up carburettor ice with outside air temperature between 20 degF (-5 degC) and 70 degF (21 degC). The aircraft is approved for day and night VFR and IFR, non-icing only. The carburetted O-540 can pick up carburettor ice with outside air temperature between 20 degF (-5 degC) and 70 degF (21 degC). The aircraft is approved for day and night VFR and IFR, non-icing only. The carburetted O-540 can pick up carburettor ice with outside air temperature between 20 degF (-5 degC) and 70 degF (21 degC). The aircraft is approved for day and night VFR and IFR, non-icing only. The carburetted O-540 can pick up carburettor ice with outside air temperature between 20 degF (-5 degC) and 70 degF (21 degC). The aircraft is approved for day and night VFR and IFR, non-icing only. The carburetted O-540 can pick up carburettor ice with outside air temperature between 20 degF (-5 degC) and 70 degF (21 degC). The aircraft is approved for day and night VFR and IFR, non-icing only. The carburetted O-540 can pick up carburettor ice with outside air temperature between 20 degF (-5 degC) and 70 degF (21 degC). The aircraft is approved for day and night VFR and IFR, non-icing only. The carburetted O-540 can pick up carburettor ice with outside air temperature between 20 degF (-5 degC) and 70 degF (21 degC). The aircraft is approved for day and night VFR and IFR, non-icing only. The carburetted O-540 can pick up carburettor ice with outside air temperature between 20 degF (-5 degC) and 70 degF (21 degC). Check current conditions and forecast.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Check for runway closures and airspace restrictions."
+        },
+        {
+          "challenge": "Fuel Required",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Two 30 gal main cells, 60 gal standard of which 56 gal usable. With tip tanks fitted total capacity is 90 gal. Burn is about 14 GPH at 75 percent power, giving 4.3 hours or 740 miles on standard fuel and 6.4 hours or 1,100 miles with tip tanks. CAUTION: The manual quotes usable fuel with tip tanks as 84 gal in the Fuel System description and 86 gal in the General specification table. Plan on the lower figure. Two 30 gal main cells, 60 gal standard of which 56 gal usable. With tip tanks fitted total capacity is 90 gal. Burn is about 14 GPH at 75 percent power, giving 4.3 hours or 740 miles on standard fuel and 6.4 hours or 1,100 miles with tip tanks. CAUTION: The manual quotes usable fuel with tip tanks as 84 gal in the Fuel System description and 86 gal in the General specification table. Plan on the lower figure. Two 30 gal main cells, 60 gal standard of which 56 gal usable. With tip tanks fitted total capacity is 90 gal. Burn is about 14 GPH at 75 percent power, giving 4.3 hours or 740 miles on standard fuel and 6.4 hours or 1,100 miles with tip tanks. CAUTION: The manual quotes usable fuel with tip tanks as 84 gal in the Fuel System description and 86 gal in the General specification table. Plan on the lower figure. Two 30 gal main cells, 60 gal standard of which 56 gal usable. With tip tanks fitted total capacity is 90 gal. Burn is about 14 GPH at 75 percent power, giving 4.3 hours or 740 miles on standard fuel and 6.4 hours or 1,100 miles with tip tanks. CAUTION: The manual quotes usable fuel with tip tanks as 84 gal in the Fuel System description and 86 gal in the General specification table. Plan on the lower figure. Two 30 gal main cells, 60 gal standard of which 56 gal usable. With tip tanks fitted total capacity is 90 gal. Burn is about 14 GPH at 75 percent power, giving 4.3 hours or 740 miles on standard fuel and 6.4 hours or 1,100 miles with tip tanks. CAUTION: The manual quotes usable fuel with tip tanks as 84 gal in the Fuel System description and 86 gal in the General specification table. Plan on the lower figure. Two 30 gal main cells, 60 gal standard of which 56 gal usable. With tip tanks fitted total capacity is 90 gal. Burn is about 14 GPH at 75 percent power, giving 4.3 hours or 740 miles on standard fuel and 6.4 hours or 1,100 miles with tip tanks. CAUTION: The manual quotes usable fuel with tip tanks as 84 gal in the Fuel System description and 86 gal in the General specification table. Plan on the lower figure. Two 30 gal main cells, 60 gal standard of which 56 gal usable. With tip tanks fitted total capacity is 90 gal. Burn is about 14 GPH at 75 percent power, giving 4.3 hours or 740 miles on standard fuel and 6.4 hours or 1,100 miles with tip tanks. CAUTION: The manual quotes usable fuel with tip tanks as 84 gal in the Fuel System description and 86 gal in the General specification table. Plan on the lower figure. Two 30 gal main cells, 60 gal standard of which 56 gal usable. With tip tanks fitted total capacity is 90 gal. Burn is about 14 GPH at 75 percent power, giving 4.3 hours or 740 miles on standard fuel and 6.4 hours or 1,100 miles with tip tanks. CAUTION: The manual quotes usable fuel with tip tanks as 84 gal in the Fuel System description and 86 gal in the General specification table. Plan on the lower figure. Two 30 gal main cells, 60 gal standard of which 56 gal usable. With tip tanks fitted total capacity is 90 gal. Burn is about 14 GPH at 75 percent power, giving 4.3 hours or 740 miles on standard fuel and 6.4 hours or 1,100 miles with tip tanks. CAUTION: The manual quotes usable fuel with tip tanks as 84 gal in the Fuel System description and 86 gal in the General specification table. Plan on the lower figure. Calculate fuel required for trip plus reserve.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight & Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Maximum takeoff weight 3,000 lbs with tip tanks. Standard empty weight 1,690 lbs, maximum useful load 1,310 lbs, maximum 200 lbs in the baggage compartment. The airplane cannot be flown with maximum passengers, full fuel and maximum baggage together. CAUTION: Maximum takeoff weight 3,000 lbs with tip tanks. Standard empty weight 1,690 lbs, maximum useful load 1,310 lbs, maximum 200 lbs in the baggage compartment. The airplane cannot be flown with maximum passengers, full fuel and maximum baggage together. CAUTION: Maximum takeoff weight 3,000 lbs with tip tanks. Standard empty weight 1,690 lbs, maximum useful load 1,310 lbs, maximum 200 lbs in the baggage compartment. The airplane cannot be flown with maximum passengers, full fuel and maximum baggage together. CAUTION: Maximum takeoff weight 3,000 lbs with tip tanks. Standard empty weight 1,690 lbs, maximum useful load 1,310 lbs, maximum 200 lbs in the baggage compartment. The airplane cannot be flown with maximum passengers, full fuel and maximum baggage together. CAUTION: Maximum takeoff weight 3,000 lbs with tip tanks. Standard empty weight 1,690 lbs, maximum useful load 1,310 lbs, maximum 200 lbs in the baggage compartment. The airplane cannot be flown with maximum passengers, full fuel and maximum baggage together. CAUTION: Maximum takeoff weight 3,000 lbs with tip tanks. Standard empty weight 1,690 lbs, maximum useful load 1,310 lbs, maximum 200 lbs in the baggage compartment. The airplane cannot be flown with maximum passengers, full fuel and maximum baggage together. CAUTION: Maximum takeoff weight 3,000 lbs with tip tanks. Standard empty weight 1,690 lbs, maximum useful load 1,310 lbs, maximum 200 lbs in the baggage compartment. The airplane cannot be flown with maximum passengers, full fuel and maximum baggage together. CAUTION: Maximum takeoff weight 3,000 lbs with tip tanks. Standard empty weight 1,690 lbs, maximum useful load 1,310 lbs, maximum 200 lbs in the baggage compartment. The airplane cannot be flown with maximum passengers, full fuel and maximum baggage together. CAUTION: Maximum takeoff weight 3,000 lbs with tip tanks. Standard empty weight 1,690 lbs, maximum useful load 1,310 lbs, maximum 200 lbs in the baggage compartment. The airplane cannot be flown with maximum passengers, full fuel and maximum baggage together. Verify within limits.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff & Landing Distance",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Use the performance charts in the manual. Flaps 18 degrees (2/3) reduce the takeoff run by about 20 percent.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Plan / Charts",
+          "response": "prepared",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Accu-Sim Maintenance Hangar",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Review the engine inspection report, oil level and spark plug condition. 9 quarts is the recommended maximum oil level (sump capacity 12 quarts). Massive electrode plugs foul if idled too long or too low; fine wire plugs are far more resistant.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed Units",
+          "response": "noted - mph",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: The Comanche airspeed indicator is calibrated in MPH. All speeds below are the manual's MPH figures with knots in brackets.",
+          "execution": "manual"
+        },
         {
           "challenge": "Weather Briefing (METAR / TAF)",
           "response": "check",
@@ -59,21 +128,6 @@
           "note": "Remove - check for pitot blockage."
         },
         {
-          "challenge": "Parking Brake",
-          "response": "set",
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ]
-        },
-        {
           "challenge": "Control Wheel Lock",
           "response": "check",
           "accept": [
@@ -97,29 +151,6 @@
             "op": "eq",
             "value": 0
           }
-        },
-        {
-          "challenge": "MASTER Switch",
-          "response": "on",
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": true
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Fuel Quantity",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "CHECK VISUALLY."
         },
         {
           "challenge": "Control Surfaces",
@@ -186,18 +217,14 @@
         {
           "challenge": "Brakes",
           "response": "set",
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          },
           "accept": [
             "set",
             "on",
             "off",
             "check"
           ],
-          "note": "TEST and SET."
+          "note": "TEST and SET.",
+          "execution": "manual"
         },
         {
           "challenge": "Circuit Breakers",
@@ -229,6 +256,1250 @@
             "off",
             "check"
           ]
+        }
+      ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "Preflight",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passengers",
+          "response": "briefed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seat Belts",
+          "response": "secure",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Controls Lock",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "on",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Gear Switch",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "The mechanical flaps have three positions: 9, 18 and 27 degrees.",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Radios",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot Master",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Avionics Master",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "All Electrical Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Circuit Breakers",
+          "response": "in",
+          "accept": [
+            "check"
+          ],
+          "note": "Allow about two minutes for a popped breaker to cool before resetting it.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotating Beacon",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "Fuel Selectors",
+          "response": "desired tank",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "rich",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "cracked",
+          "accept": [
+            "check"
+          ],
+          "note": "About one quarter inch open gives the easiest start.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Prop",
+          "response": "full forward",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Carb Heat",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "carb_heat_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Master Switch",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Pump",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "The electric pump is not needed for starting. It is switched on only to prove it works, because the engine-driven pump is not turning yet.",
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Pressure",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Pump",
+          "response": "off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "note": "Switched off again so the engine-driven pump can be checked independently. It goes back on for the before takeoff check. The electric pump is not needed for starting. It is switched on only to prove it works, because the engine-driven pump is not turning yet.",
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Primer",
+          "response": "1-5 strokes",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: Engine warm (over 40 degF): do not prime. Engine cold (under 40 degF): prime three to five strokes, more if extremely cold. Pumping the throttle primes a little but can easily overload the engine.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mags",
+          "response": "both",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Prop Area",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Starter",
+          "response": "engage",
+          "accept": [
+            "check"
+          ],
+          "note": "If the engine fails to start, try again without additional priming. If that fails the engine may be over primed: mags OFF, throttle open slowly, crank about ten revolutions, then re-prime with half the original amount, mags BOTH and repeat.",
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Oil Pressure",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "lean as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Once firing evenly set about 800 RPM. Idling below that will foul the spark plugs unless fine wire plugs are fitted.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "taxi": {
+      "title": "taxi",
+      "items": [
+        {
+          "challenge": "Primer",
+          "response": "locked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Avionics Master",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ammeter",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radios",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Heading Indicator",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear Lamp",
+          "response": "green",
+          "accept": [
+            "green"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nav Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "release",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Brakes on Initial Roll",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Position",
+          "response": "into wind",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Do not run up over loose stones or cinders - they can be picked up and damage the propeller blades.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "hold",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Quantity",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "CHECK VISUALLY."
+        },
+        {
+          "challenge": "Fuel Selectors",
+          "response": "desired tank",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "2,000 rpm",
+          "accept": [
+            "value"
+          ],
+          "note": "Warm up at 800 to 1,200 RPM for no more than 2 minutes in warm weather or 4 minutes in cold weather. The engine is warm enough for takeoff when the throttle can be opened without the engine faltering.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Oil pressure, oil temperature, fuel pressure, ammeter, vacuum, CHT and EGT. Limits: oil temp max 245 degF, CHT max 500 degF, oil pressure 25 to 100 PSI, fuel pressure 0.5 to 5 PSI, vacuum 4.8 to 5.1 inHg.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Magnetos",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Maximum drop 125 RPM, maximum difference between magnetos 50 RPM. Checked at 2,000 RPM with about 15 inHg manifold pressure.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Prop",
+          "response": "cycle x 3",
+          "accept": [
+            "value"
+          ],
+          "note": "Then reduce to 1,500 RPM and check steady. In cold weather cycle at least three times so warm oil circulates through the system, then leave the control full forward.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Carb Heat",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Expect a drop of around 125 RPM. Carb heat air is unfiltered, so do not use it on the ground in dusty conditions except momentarily during the run-up.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Controls",
+          "response": "free & correct",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevator Trim",
+          "response": "neutral",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "elevator_trim_pct",
+            "op": "near",
+            "value": 0,
+            "tolerance": 3
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Rudder Trim",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Door",
+          "response": "latched",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set as desired",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "For a minimum takeoff run lower the flaps to 18 degrees (2/3), which shortens the run by about 20 percent. Flaps are normally not used for crosswind takeoffs.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Pump",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Provides redundancy should the engine-driven pump fail to hold fuel pressure during takeoff.",
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "full rich",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Prop",
+          "response": "full forward",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified",
+          "note": "Then reduce to 1,500 RPM and check steady. In cold weather cycle at least three times so warm oil circulates through the system, then leave the control full forward."
+        },
+        {
+          "challenge": "Carb Heat",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "carb_heat_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified",
+          "note": "CAUTION: Expect a drop of around 125 RPM. Carb heat air is unfiltered, so do not use it on the ground in dusty conditions except momentarily during the run-up."
+        },
+        {
+          "challenge": "Engine Gauges",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot Heat",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Strobes",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Throttle",
+          "response": "full open",
+          "accept": [
+            "check"
+          ],
+          "note": "Apply full power in a smooth, steady motion and let the aircraft accelerate in a three point attitude until the controls become effective.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Airspeed Indicator",
+          "response": "alive",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Gauges",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Maximum rotation speed 2,575 RPM at 250 hp.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotate",
+          "response": "85 mph (74 kts)",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: 85 MPH is at maximum takeoff weight without flaps. At lighter weights or with flaps the aircraft becomes light on the mains nearer 65 MPH, so keep enough back pressure to stop it wheelbarrowing on the nose wheel.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Positive Climb",
+          "response": "verify",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Gear",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "CAUTION: Retract once a landing on the remaining runway is no longer possible. Recommended maximum gear operating speed (VLO) 125 MPH (108 kts); maximum gear extended speed (VLE) 150 MPH (130 kts).",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "Maximum flap extension speed (VFE) 125 MPH (108 kts).",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "vy 105 mph (91 kts)",
+          "accept": [
+            "value"
+          ],
+          "note": "Vx is 84 MPH (73 kts). Normal climb out is 110 MPH (96 kts).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency Landing Area",
+          "response": "verify",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_takeoff": {
+      "title": "after takeoff",
+      "items": [
+        {
+          "challenge": "Fuel Pump",
+          "response": "off at 1,000 ft agl",
+          "accept": [
+            "off",
+            "value"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Power",
+          "response": "do not reduce until 1,000 ft agl",
+          "accept": [
+            "value"
+          ],
+          "note": "Then set throttle as the engine temperatures will tolerate, propeller 2,400 RPM maximum.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "CHT",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Maximum CHT 500 degF. Reducing climb speed below 95 MPH at low altitude cuts forward visibility and the cooling airflow to the engine; extended climbs below that speed are not recommended.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "lean as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Best rate of climb is 105 MPH at sea level, decreasing about 1 MPH per thousand feet, so 95 MPH at 10,000 ft. A good rate of climb is also obtained at 110 to 120 MPH at lower altitudes.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Throttle",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Maximum recommended cruise is 181 MPH (157 kts) at 75 percent power at 7,000 ft, 2,400 RPM and 22.6 inHg, burning about 14 GPH.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Prop",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Cruise RPM of 2,000 to 2,400 with the appropriate manifold pressure gives 65 to 75 percent power. For minimum fuel burn use the lowest RPM and the manifold pressure needed for the chosen power.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "lean as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Always lean above 5,000 ft, and at lower altitudes at the pilot's discretion. On the EDM engine analyser best power is generally 40 to 50 degF rich of peak.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Pump",
+          "response": "verify off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Pressure",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Gauges",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Do not cruise with carb heat on unless carburettor icing is severe - it costs power and performance. Apply heat slowly and only for a few seconds at intervals.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Management",
+          "response": "alternate tanks",
+          "accept": [
+            "check"
+          ],
+          "note": "Use fuel alternately from each tank to keep the aeroplane in lateral trim. If tip tanks are fitted, use the tip tank fuel first.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "approach": {
+      "title": "approach",
+      "items": [
+        {
+          "challenge": "Autopilot Master",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Pump",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Selectors",
+          "response": "desired tank",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Levels",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Pressure",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "rich",
+          "accept": [
+            "check"
+          ],
+          "note": "Lean as required if the airport elevation is above 4,000 ft.",
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Prop",
+          "response": "full forward",
+          "accept": [
+            "check"
+          ],
+          "note": "Set full forward for high RPM to make a go-around possible.",
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Carb Heat",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Carburettor heat is generally not applied during landing unless icing is suspected. If a landing is aborted move it to OFF immediately when full power is wanted.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "120 mph (104 kts)",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Gear",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "note": "Gear extension is permitted up to 150 MPH, but loads on the extension motor and gear doors are much lower slower, so normally extend below 125 MPH (108 kts).",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "note": "Flaps may be lowered at 125 MPH but below 100 MPH (87 kts) is recommended.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "G.U.M.P.",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Gear Indicator Lamp",
+          "response": "green",
+          "accept": [
+            "green"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "note": "If windy, flaps as required and add 5 MPH. In strong crosswinds it may be better to approach faster with partial or no flap.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "90 mph (78 kts)",
+          "accept": [
+            "value"
+          ],
+          "note": "Trim to approximately 90 MPH with full flaps or approximately 95 MPH (83 kts) with no flaps. Stall speed is 64 MPH in the landing configuration and 71 MPH clean. Maximum demonstrated crosswind 17 kts.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "Maximum braking on a short field is obtained with flaps up and full back pressure on the control wheel while braking.",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Strobes",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Pump",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "lean as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trim",
+          "response": "neutral",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "elevator_trim_pct",
+            "op": "near",
+            "value": 0,
+            "tolerance": 3
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Radios",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Avionics Master",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Master Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "idle cutoff",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Magnetos",
+          "response": "off",
+          "accept": [
+            "off",
+            "set",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Control Wheel",
+          "response": "secure",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Doors / Windows",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Tie-Downs",
+          "response": "secure",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
         }
       ]
     }

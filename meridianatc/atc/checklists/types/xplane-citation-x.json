@@ -1,16 +1,239 @@
 {
   "_comment": "X-Plane 12 Cessna Citation X manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
-  "source": "X-Plane 12 Cessna Citation X manual, checklists section",
+  "source": "flightchecklist.app/xplane12/citation-x-xp",
   "simulator": "xplane",
   "match": [
     "cessna citation x"
   ],
   "checklists": {
+    "preflight": {
+      "title": "preflight",
+      "items": [
+        {
+          "challenge": "Weather Briefing (METAR / TAF)",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Check current conditions and forecast at departure, destination and alternate. Laminar Operating-Speeds table: maximum demonstrated crosswind 10 knots.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Route and Flight Plan",
+          "response": "prepared",
+          "accept": [
+            "check"
+          ],
+          "note": "The FMS loads saved plans in .fms (airways and procedures) or .flp (airways) format from the Output/FMS Plans folder via FPL LIST.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Planning",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Laminar Load Sheet Tables: 1000 lb for takeoff and climb plus 1250 lb per 20 minutes of cruise. Add 250 lb for every 10 minutes of taxi. The specifications page quotes a representative cruise burn of 2900 lb/hr. Usable fuel 13,000 lb: 3,500 lb in each wing tank and 6,000 lb in the center tank (TCDS). The load sheets fill the wing tanks first and put the remainder in the center tank.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight & Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "The Laminar load sheets set the X-Plane CG to CENTER. CAUTION: Laminar: max takeoff weight 36,000 lb, basic empty weight 22,000 lb, useful payload 14,000 lb, max 14 persons, 165 lb per passenger. TCDS for AE 3007C aircraft: max ramp 36,000 lb, max takeoff 35,700 lb, max landing 31,800 lb, max zero fuel 24,400 lb, tail baggage 700 lb.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Data",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Laminar checklist: flaps 5, stabilizer trim -6.0 degrees. Operating-Speeds table: Vr 145 KIAS (representative value depending on conditions).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Data",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Laminar Operating-Speeds table: Vref 132 KIAS, Vso 115 KIAS, max flaps extended 180 KIAS, max gear extended 210 KIAS. Landing is flown with flaps FULL (35 degrees).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hydraulic A AUX PUMP",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "On the Hydraulics Control Panel.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ailerons",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the roll axis at full deflection and visually check the corresponding movement of the ailerons.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevators",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the pitch axis at full deflection and visually check the corresponding movement of the elevators.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rudder",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the yaw axis at full deflection and visually check the corresponding movement of the rudder.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hydraulic A AUX PUMP",
+          "response": "off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual",
+          "note": "On the Hydraulics Control Panel."
+        },
+        {
+          "challenge": "FPL Page",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "note": "To load a saved plan instead of building one: FPL LIST, select the file, then ACTIVATE, and continue at Flight Plan Review.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Origin Airport",
+          "response": "enter",
+          "accept": [
+            "check"
+          ],
+          "note": "Type the code into the scratch pad and press the line-select key next to ORIGIN.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Destination Airport",
+          "response": "enter",
+          "accept": [
+            "check"
+          ],
+          "note": "Scratch pad, then the line-select key next to DEST.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Departure Runway",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "note": "Line-select key next to DEPARTURE, then the departure runway.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "SID and Transition",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "note": "Choose the transition toward the en-route part of the plan, when the SID has one.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Departure Procedure",
+          "response": "activate",
+          "accept": [
+            "check"
+          ],
+          "note": "REVIEW lists the procedure waypoints without committing; ACTIVATE commits it, CLEAR backs out.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "En-Route Waypoints and Airways",
+          "response": "enter",
+          "accept": [
+            "check"
+          ],
+          "note": "Type a waypoint, or an airway in the format Airway.Waypoint, and press the line-select key next to VIA.TO.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Plan",
+          "response": "save (optional)",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Save before closing the plan: the Honeywell FMZ cannot save a plan once it has been closed. Scroll to SAVE ACTIVE FLT, type a file name and press PLAN TO.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Plan",
+          "response": "close",
+          "accept": [
+            "check"
+          ],
+          "note": "Press the line-select key next to DEST to copy the destination to the scratch pad, then VIA.TO to insert it as the final waypoint. Required before the arrival can be programmed. CAUTION: Save before closing the plan: the Honeywell FMZ cannot save a plan once it has been closed. Scroll to SAVE ACTIVE FLT, type a file name and press PLAN TO.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "PERF INIT",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "PERF, then PERF INIT. Page 2/5 sets climb, cruise and descent speed and Mach; page 3/5 sets the step climb increment. Entries only take effect once the plan is closed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Arrival",
+          "response": "select and activate",
+          "accept": [
+            "set"
+          ],
+          "note": "NAV, then ARRIVAL: runway, approach, transition and STAR, then ACTIVATE. Can also be done later in the flight.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Discontinuities",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "note": "Press DEL, then the line-select key next to the waypoint immediately above the DISCONTINUITY message.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Plan Review",
+          "response": "check cdu and mfd",
+          "accept": [
+            "check"
+          ],
+          "note": "Step through the ACTIVE FLT PLAN with NEXT, noting speed and altitude constraints and the missed approach waypoints, then check the route shape on the MFD.",
+          "execution": "manual"
+        }
+      ]
+    },
     "before_start": {
       "title": "before start",
       "items": [
         {
-          "challenge": "Cabin door",
+          "challenge": "Cabin Door",
           "response": "closed",
           "accept": [
             "check",
@@ -20,35 +243,35 @@
             "var": "exits_open_pct",
             "op": "max",
             "value": 5
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Parking brake",
+          "challenge": "Parking Brake",
           "response": "check on",
           "accept": [
             "on",
             "check"
           ],
+          "note": "PARK BRAKE lever on the Aileron and Rudder Trim Panel: pull up to set, push down to release.",
           "check": {
             "var": "parking_brake",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Battery one and two",
+          "challenge": "BATT1 & BATT2",
           "response": "on",
           "accept": [
             "on"
           ],
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": true
-          }
+          "note": "Electrical and Engine Start panel. Energizes the left and right battery buses.",
+          "execution": "manual"
         },
         {
-          "challenge": "APU master",
+          "challenge": "APU MASTER",
           "response": "on",
           "accept": [
             "on",
@@ -58,17 +281,122 @@
             "var": "apu_on",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "APU start",
+          "challenge": "APU START",
           "response": "lift, wait, release",
           "accept": [
+            "check",
             "set",
             "on"
           ],
+          "note": "Move the switch to UP and hold briefly to start the APU turbine.",
           "check": {
             "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU RPM",
+          "response": "wait for 100 %",
+          "accept": [
+            "value",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "apu_pct",
+            "op": "min",
+            "value": 80
+          }
+        },
+        {
+          "challenge": "APU GENERATOR",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "apu_gen_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU BLEED",
+          "response": "on (center position)",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "note": "Opens the load control valve to supply bleed air for engine start and air conditioning.",
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "AVIONICS",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Powers the PFD, MFD, FMS and radios.",
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EICAS",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EICAS MODE",
+          "response": "elec",
+          "accept": [
+            "check"
+          ],
+          "note": "The ELEC button adds battery temperature and voltage to the EICAS electrical page.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttles",
+          "response": "idle",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Battery one and two",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "battery_master",
             "op": "eq",
             "value": true
           }
@@ -84,88 +412,236 @@
             "op": "min",
             "value": 80
           }
-        },
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
         {
-          "challenge": "APU generator",
-          "response": "on",
+          "challenge": "Right Engine",
+          "response": "start",
           "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "apu_gen_on",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "APU bleed",
-          "response": "on, center position",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "apu_bleed_on",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Avionics",
-          "response": "on",
-          "accept": [
+            "check",
+            "set",
             "on"
           ],
-          "check": {
-            "var": "avionics_master",
-            "op": "eq",
-            "value": true
-          }
+          "note": "ENGINE START RH button. The start needs APU bleed air pressure. ENGINE START RH button. The start needs APU bleed air pressure. ENGINE START RH button. The start needs APU bleed air pressure. Disengage the starter if required.",
+          "execution": "manual"
         },
         {
-          "challenge": "EICAS",
-          "response": "on, mode electric",
+          "challenge": "ITT Temperature",
+          "response": "monitor",
           "accept": [
-            "on",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Throttles",
-          "response": "idle",
-          "accept": [
-            "set",
             "check"
           ],
-          "check": {
-            "var": "throttle_pct",
-            "op": "max",
-            "value": 10
-          }
+          "note": "CAUTION: Disengage the starter if required with the ENGINE START DISENGAGE button. TCDS starter-assisted start ITT limit 800 degC.",
+          "execution": "manual"
         },
         {
-          "challenge": "Right engine",
-          "response": "start, monitor ITT",
+          "challenge": "Left Engine",
+          "response": "start",
           "accept": [
+            "check",
             "set",
             "on"
           ],
-          "note": "Disengage the starter if required."
-        },
-        {
-          "challenge": "Left engine",
-          "response": "start, monitor ITT",
-          "accept": [
-            "set",
-            "on"
-          ]
+          "note": "ENGINE START LH button.",
+          "execution": "manual"
         }
       ]
     },
     "after_start": {
       "title": "after start",
       "items": [
+        {
+          "challenge": "LH Generator",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "RH Generator",
+          "response": "on",
+          "accept": [
+            "on",
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU BLEED",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU GENERATOR",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "apu_gen_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU STOP",
+          "response": "depress, wait, release",
+          "accept": [
+            "check",
+            "set",
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU MASTER",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "LH CENTER WING XFER",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "RH CENTER WING XFER",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "note": "In NORM, fuel transfers automatically from the center tank to the wing tanks that feed the engines.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seatbelt Sign",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Stabilizer Trim",
+          "response": "set for takeoff (-6.0 deg)",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "The X-Plane 'Pitch trim takeoff' command sets takeoff trim.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set (5 deg)",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "checked (pitch / roll / yaw)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Taxi Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "standby",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "note": "Mode select button on the Radio Management Unit toggles Standby and ALT.",
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
         {
           "challenge": "Left-hand generator",
           "response": "on",
@@ -184,54 +660,8 @@
           "check": {
             "var": "generator_on",
             "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "APU bleed",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "apu_bleed_on",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "APU generator",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "apu_gen_on",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "APU stop",
-          "response": "depress, wait, release",
-          "accept": [
-            "set",
-            "off"
-          ]
-        },
-        {
-          "challenge": "APU master",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "apu_pct",
-            "op": "max",
-            "value": 5
+            "value": true,
+            "engine": 2
           }
         },
         {
@@ -249,6 +679,520 @@
             "set",
             "check"
           ]
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "check (5 deg)",
+          "accept": [
+            "check",
+            "value",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "BARO SET rotary on the PFD.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Taxi Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "atc on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "note": "Laminar Operating-Speeds table: rotate at 145 KIAS (representative value depending on conditions). Laminar Operating-Speeds table: rotate at 145 KIAS (representative value depending on conditions). Laminar Operating-Speeds table: rotate at 145 KIAS (representative value depending on conditions). Laminar Operating-Speeds table: rotate at 145 KIAS (representative value depending on conditions). Laminar Operating-Speeds table: rotate at 145 KIAS (representative value depending on conditions). Laminar Operating-Speeds table: rotate at 145 KIAS (representative value depending on conditions). Laminar Operating-Speeds table: rotate at 145 KIAS (representative value depending on conditions). Laminar Operating-Speeds table: rotate at 145 KIAS (representative value depending on conditions). Laminar Operating-Speeds table: rotate at 145 KIAS (representative value depending on conditions). UNVERIFIED: TRANSPONDER STATE values are program-defined and unmeasured on a live sim.",
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 3
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "check, five degrees",
+          "accept": [
+            "check",
+            "set"
+          ]
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Landing Gear",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retracted",
+          "accept": [
+            "check",
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttles",
+          "response": "set as required",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "No autothrottle. Laminar FMS manual: advance to CLB for the climb, retard to CRZ for level flight, and further for any speed restriction.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Seatbelt Sign",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "The STD button on the PFD toggles between standard pressure and the current setting.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Seatbelt Sign",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set",
+            "down"
+          ],
+          "note": "Lever positions: SLAT (leading edge only), 5, 15 and FULL (35 degrees). Max flaps extended speed 180 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "down, 3 green",
+          "accept": [
+            "down",
+            "value",
+            "green"
+          ],
+          "note": "Not an item in the Laminar checklist; added from the manual's Landing Gear Lever and Indicators description. CAUTION: The orange unlocked light must go out once the gear is fully extended. Max gear operating speed 210 KIAS.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps for landing",
+          "response": "full",
+          "accept": [
+            "down",
+            "set"
+          ]
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Speedbrakes",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "full",
+          "accept": [
+            "check"
+          ],
+          "note": "Laminar Operating-Speeds table: Vref 132 KIAS.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "retracted",
+          "accept": [
+            "check",
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Speedbrakes",
+          "response": "retracted",
+          "accept": [
+            "check",
+            "set",
+            "up"
+          ],
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Taxi Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "standby",
+          "accept": [
+            "check",
+            "set",
+            "off"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttles",
+          "response": "cut-off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 5
+          }
+        },
+        {
+          "challenge": "Seatbelt Sign",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "LH CENTER WING XFER",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "RH CENTER WING XFER",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LH Generator",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "RH Generator",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Avionics",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EICAS",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BATT1 & BATT2",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Door",
+          "response": "open",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "exits_open_pct",
+            "op": "min",
+            "value": 50
+          }
+        },
+        {
+          "challenge": "Left and right center wing transfer",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ]
+        },
+        {
+          "challenge": "Left and right generators",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Battery one and two",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          }
         }
       ]
     },
@@ -329,74 +1273,6 @@
         }
       ]
     },
-    "before_takeoff": {
-      "title": "before takeoff",
-      "items": [
-        {
-          "challenge": "Flaps",
-          "response": "check, five degrees",
-          "accept": [
-            "check",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        },
-        {
-          "challenge": "Landing lights",
-          "response": "on",
-          "accept": [
-            "on"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Taxi lights",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "taxi_light",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Transponder",
-          "response": "ATC on",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "transponder_state",
-            "op": "in",
-            "value": [
-              3,
-              4
-            ]
-          },
-          "note": "UNVERIFIED: TRANSPONDER STATE values are program-defined and unmeasured on a live sim."
-        }
-      ]
-    },
     "after_takeoff": {
       "title": "after takeoff",
       "items": [
@@ -431,300 +1307,6 @@
             "set",
             "check"
           ]
-        }
-      ]
-    },
-    "cruise": {
-      "title": "cruise",
-      "items": [
-        {
-          "challenge": "Seatbelt sign",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "seatbelt_sign",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Landing lights",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        }
-      ]
-    },
-    "before_landing": {
-      "title": "before landing",
-      "items": [
-        {
-          "challenge": "Seatbelt sign",
-          "response": "on",
-          "accept": [
-            "on"
-          ],
-          "check": {
-            "var": "seatbelt_sign",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        },
-        {
-          "challenge": "Landing lights",
-          "response": "on",
-          "accept": [
-            "on"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Flaps",
-          "response": "as required",
-          "accept": [
-            "set",
-            "down"
-          ]
-        },
-        {
-          "challenge": "Speedbrakes",
-          "response": "as required",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Flaps for landing",
-          "response": "full",
-          "accept": [
-            "down",
-            "set"
-          ]
-        }
-      ]
-    },
-    "after_landing": {
-      "title": "after landing",
-      "items": [
-        {
-          "challenge": "Flaps",
-          "response": "retracted",
-          "accept": [
-            "up"
-          ],
-          "check": {
-            "var": "flaps_index",
-            "op": "eq",
-            "value": 0
-          }
-        },
-        {
-          "challenge": "Speedbrakes",
-          "response": "retracted",
-          "accept": [
-            "set",
-            "check",
-            "up"
-          ],
-          "check": [
-            {
-              "var": "spoilers_armed",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "speedbrake_pct",
-              "op": "max",
-              "value": 5
-            }
-          ]
-        },
-        {
-          "challenge": "Taxi lights",
-          "response": "on",
-          "accept": [
-            "on"
-          ],
-          "check": {
-            "var": "taxi_light",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Landing lights",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Transponder",
-          "response": "standby",
-          "accept": [
-            "set",
-            "off"
-          ],
-          "check": {
-            "var": "transponder_state",
-            "op": "eq",
-            "value": 1
-          }
-        }
-      ]
-    },
-    "shutdown": {
-      "title": "parking",
-      "items": [
-        {
-          "challenge": "Parking brake",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Throttles",
-          "response": "cut off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "throttle_pct",
-            "op": "max",
-            "value": 5
-          }
-        },
-        {
-          "challenge": "Seatbelt sign",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "seatbelt_sign",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Left and right center wing transfer",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Left and right generators",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "generator_on",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Avionics",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "avionics_master",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "EICAS",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Battery one and two",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Cabin door",
-          "response": "open",
-          "accept": [
-            "check",
-            "set"
-          ],
-          "check": {
-            "var": "exits_open_pct",
-            "op": "min",
-            "value": 50
-          }
         }
       ]
     }

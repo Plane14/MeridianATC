@@ -1,61 +1,186 @@
 {
   "_comment": "X-Plane 12 Cirrus SR22 manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
-  "source": "X-Plane 12 Cirrus SR22 manual, checklists section",
+  "source": "flightchecklist.app/xplane12/cirrus-sr22-xp",
   "simulator": "xplane",
   "match": [
     "cirrus sr22",
     "sr22"
   ],
   "checklists": {
+    "preflight": {
+      "title": "preflight",
+      "items": [
+        {
+          "challenge": "Weather Briefing (METAR / TAF)",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Check current conditions and forecast at departure, enroute, and destination airports. POH: pitot heat ON for flight into IMC or visible moisture, or whenever the ambient temperature is 41 degF (5 degC) or less.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Route and Flight Plan",
+          "response": "prepared",
+          "accept": [
+            "check"
+          ],
+          "note": "The X-Plane manual recommends generating the flight plan before using the GPS units. A plan saved in X-Plane .fms format can be loaded into the X1000 and edited from the FPL key.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Required",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual: 92 US gal capacity, representative cruise burn 18 US gal/hr. POH: 92.0 gal usable of 94.5 gal total (47.25 gal per tank); its range tables allow 1.5 gal for start, taxi and takeoff and 11 gal for a 45 minute IFR reserve at 65% power.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight & Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: X-Plane manual: max takeoff weight 3,600 lb, basic empty weight 2,354 lb, useful payload 1,260 lb, max 5 occupants. POH: max zero fuel weight 3,400 lb, baggage compartment 130 lb. The X-Plane manual's Weight & Balance chapter is left blank pending XP12 changes.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff & Landing Distances",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "POH at 3,600 lb, sea level, ISA, dry paved runway: takeoff (flaps 50%) ground roll 1,517 ft, 2,080 ft over a 50 ft obstacle; landing (flaps 100%) ground roll 1,178 ft, 2,535 ft over a 50 ft obstacle. POH maximum takeoff altitude 10,000 ft MSL.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passenger Briefing",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "POH: brief passengers on seat belts, doors, emergency exits, the egress hammer, the oxygen system and CAPS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ailerons",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the roll axis at full deflection and visually check the corresponding aileron movement.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevators",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the pitch axis at full deflection and visually check the corresponding elevator movement.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rudder",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the yaw axis at full deflection and visually check the corresponding rudder movement.",
+          "execution": "manual"
+        }
+      ]
+    },
     "before_start": {
       "title": "before start",
       "items": [
         {
-          "challenge": "Cabin door",
+          "challenge": "Weight and Balance",
+          "response": "verify within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Before Starting Engine item.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seats, Seat Belts and Harnesses",
+          "response": "adjust & secure",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Before Starting Engine item.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Door",
           "response": "closed",
           "accept": [
             "check",
             "set"
           ],
+          "note": "Use the click-spot on the interior door handle to open or close the cabin door.",
           "check": {
             "var": "exits_open_pct",
             "op": "max",
             "value": 5
-          }
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "POH Starting Engine item 2: Brakes - HOLD. The parking brake handle is pulled toward the pilot to set it.",
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Mixture",
           "response": "full rich",
           "accept": [
-            "set",
-            "check"
+            "check",
+            "set"
           ],
           "check": {
             "var": "mixture_pct",
             "op": "min",
             "value": 95
-          }
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Throttle",
           "response": "idle",
           "accept": [
-            "set",
-            "check"
+            "check",
+            "set"
           ],
           "check": {
             "var": "throttle_pct",
             "op": "max",
             "value": 10
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Fuel selector",
-          "response": "as required, left or right tank",
+          "challenge": "Fuel Selector",
+          "response": "left or right tank",
           "accept": [
-            "set",
-            "check"
+            "check",
+            "set"
           ],
+          "execution": "verified",
           "check": {
             "var": "fuel_selector",
             "op": "in",
@@ -64,6 +189,84 @@
               3
             ]
           }
+        },
+        {
+          "challenge": "Battery 1",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Battery 1 alone powers the non-essential buses and the starter motor.",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Battery 2",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "POH: Bat Master Switches - ON (Check Volts). POH essential bus green range 24.5 to 32 volts.",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Quantity",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "POH fuel quantity gauge: yellow 10 to 14 gal, green 14 to 46 gal per tank.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Strobes",
+          "response": "on",
+          "accept": [
+            "on",
+            "off",
+            "check"
+          ],
+          "note": "This aircraft has no beacon. The FAA allows strobe lights in place of a beacon to warn people nearby that engine start is imminent. This aircraft has no beacon. The FAA allows strobe lights in place of a beacon to warn people nearby that engine start is imminent. This aircraft has no beacon. The FAA allows strobe lights in place of a beacon to warn people nearby that engine start is imminent. This aircraft has no beacon. The FAA allows strobe lights in place of a beacon to warn people nearby that engine start is imminent. This aircraft has no beacon. The FAA allows strobe lights in place of a beacon to warn people nearby that engine start is imminent. This aircraft has no beacon. The FAA allows strobe lights in place of a beacon to warn people nearby that engine start is imminent. This aircraft has no beacon. The FAA allows strobe lights in place of a beacon to warn people nearby that engine start is imminent. This aircraft has no beacon. The FAA allows strobe lights in place of a beacon to warn people nearby that engine start is imminent. This aircraft has no beacon. The FAA allows strobe lights in place of a beacon to warn people nearby that engine start is imminent. The manual: no beacon on this aircraft; strobes warn of engine start.",
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Propeller Area",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "open 1/4 inch",
+          "accept": [
+            "value",
+            "check",
+            "set"
+          ],
+          "note": "POH Starting Engine item 9. POH: on the first start of the day in cool conditions, holding the fuel pump switch at HIGH BOOST/PRIME for 2 seconds improves starting; a warm engine needs no priming.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "near",
+            "value": 25,
+            "tolerance": 10
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Battery one and two",
@@ -76,26 +279,42 @@
             "op": "eq",
             "value": true
           }
-        },
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
         {
-          "challenge": "Fuel quantity",
-          "response": "check",
+          "challenge": "Starter Key",
+          "response": "start (release when the engine starts)",
           "accept": [
             "check"
-          ]
-        },
-        {
-          "challenge": "Strobes",
-          "response": "on",
-          "accept": [
-            "on"
           ],
+          "note": "CAUTION: POH: limit cranking to 10 second intervals with a 20 second cooling period between cranks. Leave the alternators OFF during start to avoid high electrical loads.",
           "check": {
-            "var": "strobe_light",
+            "var": "ignition_on",
             "op": "eq",
             "value": true
           },
-          "note": "The manual: no beacon on this aircraft; strobes warn of engine start."
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "retard to 1000 rpm",
+          "accept": [
+            "value"
+          ],
+          "note": "POH: lean the mixture until RPM rises to a maximum and leave it there during taxi until the run-up.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oil Pressure",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
         },
         {
           "challenge": "Engine",
@@ -111,17 +330,30 @@
       "title": "after start",
       "items": [
         {
-          "challenge": "Alternator one and two",
+          "challenge": "Alternator 1",
           "response": "on",
           "accept": [
-            "on",
-            "set"
+            "on"
           ],
           "check": {
             "var": "alternator_on",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Alternator 2",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "alternator_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Avionics",
@@ -133,6 +365,964 @@
             "var": "avionics_master",
             "op": "eq",
             "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Parameters",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Starting Engine item 16, shown on the MFD Engine Indication System.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Amp Meter / Indication",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Starting Engine item 18.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevator Trim",
+          "response": "takeoff",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "This aircraft has no trim wheel. Map a peripheral to the Trim Up and Trim Down commands and use the pitch trim indicator on the side stick to judge trim position.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "checked (pitch / roll / yaw)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "up (0%)",
+          "accept": [
+            "up",
+            "value"
+          ],
+          "note": "POH Before Taxiing item 1.",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Radios / Avionics",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "X1000: click the centre of the COM or NAV rotary to choose radio 1 or 2, set the standby frequency with the outer (integer) and inner (decimal) rotaries, then use the frequency toggle key to make it active. The G1000 control panel keypad can also enter frequencies.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nav Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "This aircraft has no separate taxi light, so the landing lights serve both purposes. This aircraft has no separate taxi light, so the landing lights serve both purposes. This aircraft has no separate taxi light, so the landing lights serve both purposes. This aircraft has no separate taxi light, so the landing lights serve both purposes. This aircraft has no separate taxi light, so the landing lights serve both purposes. This aircraft has no separate taxi light, so the landing lights serve both purposes. This aircraft has no separate taxi light, so the landing lights serve both purposes. No separate taxi light; landing lights serve both.",
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "note": "X1000 PFD: XPDR softkey, then STBY / ON / ALT.",
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 3
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Push the handle away from the pilot to release.",
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: POH: maximum continuous engine speed for taxiing is 1000 RPM on flat, smooth, hard surfaces. Taxi with rudder and intermittent toe brakes; the nose wheel casters.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "HSI Orientation and Attitude",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Taxiing items 3 and 4.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Alternator one and two",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "alternator_on",
+            "op": "eq",
+            "value": true
+          }
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Doors",
+          "response": "latched",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Before Takeoff item 1. The POH also calls for the CAPS handle safety pin to be verified removed.",
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Seat Belts and Shoulder Harness",
+          "response": "secure",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Quantity",
+          "response": "confirm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Selector",
+          "response": "fullest tank",
+          "accept": [
+            "check"
+          ],
+          "note": "POH: fuel pump BOOST for takeoff, climb, landing and when switching tanks. Maximum allowable fuel imbalance 10 gal.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "full rich",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: POH: the turbocharger holds 36.0 in.Hg for every takeoff, so the mixture stays full rich even at high elevation airports. Leaning for takeoff or a maximum performance climb may cause excessive cylinder head temperatures.",
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set (50%)",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "POH approved takeoff settings are UP (0%) or 50%; takeoff with 100% is not approved. POH approved takeoff settings are UP (0%) or 50%; takeoff with 100% is not approved. POH approved takeoff settings are UP (0%) or 50%; takeoff with 100% is not approved. POH approved takeoff settings are UP (0%) or 50%; takeoff with 100% is not approved. POH approved takeoff settings are UP (0%) or 50%; takeoff with 100% is not approved. POH approved takeoff settings are UP (0%) or 50%; takeoff with 100% is not approved. POH approved takeoff settings are UP (0%) or 50%; takeoff with 100% is not approved. POH approved takeoff settings are UP (0%) or 50%; takeoff with 100% is not approved. POH approved takeoff settings are UP (0%) or 50%; takeoff with 100% is not approved. Takeoff flap per the manual: 50%.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Before Takeoff item 11.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Navigation Radios / GPS",
+          "response": "set for takeoff",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "1700 rpm",
+          "accept": [
+            "value"
+          ],
+          "note": "POH run-up, with the brakes held.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Alternators",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "POH: with pitot heat, nav lights and landing light ON, verify the ALT 1 and ALT 2 cautions are out and each alternator shows positive amps. Then check voltage.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Magnetos",
+          "response": "check left and right",
+          "accept": [
+            "check"
+          ],
+          "note": "POH: RPM drop must not exceed 150 RPM on either magneto, and the differential between magnetos must not exceed 75 RPM. Starter key R, note RPM, BOTH; then L, note RPM, BOTH.",
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Parameters",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "POH: in most cold weather the engine is warm enough for takeoff once oil temperature reaches 100 degF. POH minimum oil temperature for takeoff 75 degF.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "1000 rpm",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual",
+          "note": "POH run-up, with the brakes held."
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "X1000 PFD: click the outer CRS/BARO rotary at the 3 or 9 o'clock position. The setting shows below the altitude tape.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pitot Heat",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trim",
+          "response": "set takeoff",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "disconnect",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified",
+          "note": "POH Before Takeoff item 11."
+        },
+        {
+          "challenge": "Transponder",
+          "response": "alt",
+          "accept": [
+            "check",
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 4
+          },
+          "execution": "verified",
+          "note": "UNVERIFIED: TRANSPONDER STATE values are program-defined and unmeasured on a live sim."
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set, fifty percent",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "note": "Takeoff flap per the manual: 50%."
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Brakes",
+          "response": "release (steer with rudder only)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "full forward",
+          "accept": [
+            "check"
+          ],
+          "note": "POH: the engine should turn approximately 2500 RPM at a normal full-throttle manifold pressure of 36.0 in.Hg; reduce power if it exceeds 37.0 in.Hg. The X-Plane manual says its governor holds 2,700 RPM at high power.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Parameters",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: POH: discontinue the takeoff at any sign of rough operation or sluggish acceleration.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevator Control",
+          "response": "rotate at 80-83 kias",
+          "accept": [
+            "value"
+          ],
+          "note": "POH figure. The X-Plane manual lists Vr 73 KIAS as a representative value. POH short field: rotate at 80 KIAS, 85 KIAS at the 50 ft obstacle.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retracted",
+          "accept": [
+            "check",
+            "set",
+            "up"
+          ],
+          "note": "POH: flaps UP at 90 KIAS. POH: flaps UP at 90 KIAS. POH: flaps UP at 90 KIAS. POH: flaps UP at 90 KIAS. POH: flaps UP at 90 KIAS. POH: flaps UP at 90 KIAS. POH: flaps UP at 90 KIAS. Takeoff flap per the manual: 50%.",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "set as required",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "POH full power climb: throttle full forward, fuel flow kept in the green arc with the mixture, 120 KIAS, fuel pump BOOST. Cruise climb: 30.5 in.Hg, mixture leaned to the cyan target, minimum 120 KIAS. POH: the engine should turn approximately 2500 RPM at a normal full-throttle manifold pressure of 36.0 in.Hg; reduce power if it exceeds 37.0 in.Hg. The X-Plane manual says its governor holds 2,700 RPM at high power.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "120 kias",
+          "accept": [
+            "value"
+          ],
+          "note": "POH normal full power, full rich climb speed. POH best rate 103 KIAS at sea level, best angle 88 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cylinder Head Temperatures",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: POH: if any CHT consistently exceeds 420 degF in the climb, lower the nose and increase airspeed. Maximum CHT 460 degF.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Landing Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Supplemental Oxygen",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "The oxygen panel LEDs illuminate when cabin altitude requires supplemental oxygen (12,000 ft) or when a system fault is detected.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "reduce to 30.5 in.hg or less",
+          "accept": [
+            "value"
+          ],
+          "note": "POH: cruise leaning is approved only at 30.5 in.Hg or less.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "lean as required",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "POH: recommended cruise is lean of peak, at or below the cyan target fuel flow on the fuel flow gauge. If any CHT exceeds 420 degF, lean a further 0.5 GPH and monitor.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Flow and Balance",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "POH maximum allowable fuel imbalance 10 gal. Use the fuel selector to switch tanks.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "Fuel System",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "POH Descent item 5.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "POH rapid descent: smoothly reduce manifold pressure to 18 to 20 in.Hg. Do not reduce manifold pressure below 15 in.Hg above 18,000 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: POH: avoid prolonged idle settings and keep CHT at or above 240 degF.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Seat Belt and Shoulder Harness",
+          "response": "secure",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "full rich",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "POH: fuel pump BOOST before landing.",
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set",
+            "down"
+          ],
+          "note": "CAUTION: POH flap limits: 50% below 150 KIAS, 100% below 110 KIAS. Do not use flaps above 17,500 ft. POH approach speeds: flaps UP 90-95 KIAS, 50% 85-90 KIAS, 100% 80-85 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual: on an autopilot ILS (AP plus APR) the pilot manages airspeed with the throttle, and disengages the autopilot at the threshold for a manual flare.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "set (100%)",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "POH: landings should be made with full flaps.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "80-85 kias",
+          "accept": [
+            "value"
+          ],
+          "note": "POH short field: 79 KIAS with full flaps, reduce to idle after clearing obstacles, maximum braking after touchdown.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "as required (after touchdown)",
+          "accept": [
+            "check"
+          ],
+          "note": "POH: touch down power-off on the main wheels first, then lower the nose wheel gently. Max demonstrated crosswind 21 knots.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Throttle",
+          "response": "1000 rpm",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "lean for maximum idle rpm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retracted",
+          "accept": [
+            "check",
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "note": "X-Plane manual wording. The POH sets the transponder to STBY after landing.",
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 3
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pitot Heat",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Throttle",
+          "response": "idle",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ignition Switch",
+          "response": "cycle",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: POH: the engine should hesitate as the switch passes OFF. If it does not, a magneto is not grounded; treat the propeller as live.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "cut off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          }
+        },
+        {
+          "challenge": "Ignition Switch",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "note": "POH Shutdown item 6 (Magnetos - OFF). CAUTION: POH: the engine should hesitate as the switch passes OFF. If it does not, a magneto is not grounded; treat the propeller as live.",
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Selector",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "fuel_selector",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "stby",
+          "accept": [
+            "check",
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Alternator 2",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "alternator_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Alternator 1",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "alternator_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Avionics",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Battery 2",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Battery 1",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Magnetos",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 0
+          }
+        },
+        {
+          "challenge": "Transponder",
+          "response": "standby",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          }
+        },
+        {
+          "challenge": "Alternator two, then alternator one",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "alternator_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Strobes",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Battery two, then battery one",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
           }
         }
       ]
@@ -211,51 +1401,6 @@
         }
       ]
     },
-    "before_takeoff": {
-      "title": "before takeoff",
-      "items": [
-        {
-          "challenge": "Flaps",
-          "response": "set, fifty percent",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "note": "Takeoff flap per the manual: 50%."
-        },
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        },
-        {
-          "challenge": "Transponder",
-          "response": "alt",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "transponder_state",
-            "op": "in",
-            "value": [
-              3,
-              4
-            ]
-          },
-          "note": "UNVERIFIED: TRANSPONDER STATE values are program-defined and unmeasured on a live sim."
-        }
-      ]
-    },
     "after_takeoff": {
       "title": "after takeoff",
       "items": [
@@ -278,269 +1423,6 @@
             "set",
             "check"
           ]
-        }
-      ]
-    },
-    "cruise": {
-      "title": "cruise",
-      "items": [
-        {
-          "challenge": "Landing lights",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Mixture",
-          "response": "lean as required",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "mixture_pct",
-            "op": "max",
-            "value": 95
-          }
-        },
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        }
-      ]
-    },
-    "before_landing": {
-      "title": "before landing",
-      "items": [
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        },
-        {
-          "challenge": "Landing lights",
-          "response": "on",
-          "accept": [
-            "on"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Mixture",
-          "response": "full rich",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "mixture_pct",
-            "op": "min",
-            "value": 95
-          }
-        },
-        {
-          "challenge": "Flaps",
-          "response": "as required, one hundred percent for landing",
-          "accept": [
-            "set",
-            "down"
-          ]
-        }
-      ]
-    },
-    "after_landing": {
-      "title": "after landing",
-      "items": [
-        {
-          "challenge": "Flaps",
-          "response": "retracted",
-          "accept": [
-            "up"
-          ],
-          "check": {
-            "var": "flaps_index",
-            "op": "eq",
-            "value": 0
-          }
-        },
-        {
-          "challenge": "Transponder",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "transponder_state",
-            "op": "in",
-            "value": [
-              3,
-              4,
-              5
-            ]
-          }
-        }
-      ]
-    },
-    "shutdown": {
-      "title": "parking",
-      "items": [
-        {
-          "challenge": "Throttle",
-          "response": "idle",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "throttle_pct",
-            "op": "max",
-            "value": 10
-          }
-        },
-        {
-          "challenge": "Parking brake",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Mixture",
-          "response": "cut off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "mixture_pct",
-            "op": "max",
-            "value": 5
-          }
-        },
-        {
-          "challenge": "Fuel selector",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "fuel_selector",
-            "op": "eq",
-            "value": 0
-          }
-        },
-        {
-          "challenge": "Magnetos",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "magneto_pos",
-            "op": "eq",
-            "value": 0
-          }
-        },
-        {
-          "challenge": "Transponder",
-          "response": "standby",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "transponder_state",
-            "op": "eq",
-            "value": 1
-          }
-        },
-        {
-          "challenge": "Alternator two, then alternator one",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "alternator_on",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Avionics",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "avionics_master",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Strobes",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "strobe_light",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Battery two, then battery one",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": false
-          }
         }
       ]
     }

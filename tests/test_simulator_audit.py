@@ -47,6 +47,12 @@ def test_checklist_derived_reads_and_unknown_values(link):
     runner._state = source.read()
     runner._note = Mock()
     unknown = Item({"en": "Rotor"}, {"en": "set"}, checks=(Check("rotor_rpm_pct", value=0),))
+    # Strict verification is the default: an unanswered variable is
+    # unverified, not agreement. The legacy lenient mode remains available
+    # for an add-on whose unpublished variables have not been declared.
+    assert runner._verify(unknown, SimpleNamespace(value=None))[0] is False
+    runner.strict_verification = False
+    runner._note.reset_mock()
     assert runner._verify(unknown, SimpleNamespace(value=None))[0] is None
     assert not runner._agrees_now(unknown)
     runner._note.assert_called_once()

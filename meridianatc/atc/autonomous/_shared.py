@@ -47,7 +47,7 @@ from .. import approach_flight, auto_nav, procedure_legs, vspeeds
 from .. import flying as fly
 from .. import interphone as ip
 from ..ap import FlightDirector
-from ..checklist import _engine_check, holds
+from ..checklist import _engine_check, _reported_slots, holds
 from ..controller import ControllerBrain
 from ..crew import CrewDirector
 from ..session import FlightSession, Phase, station_key
@@ -608,6 +608,7 @@ __all__ = [
     "FlightDirector",
     "holds",
     "_engine_check",
+    "_reported_slots",
     "ControllerBrain",
     "CrewDirector",
     "FlightSession",

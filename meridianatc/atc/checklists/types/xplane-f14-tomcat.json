@@ -1,22 +1,109 @@
 {
   "_comment": "X-Plane 12 Grumman F-14 Tomcat manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
-  "source": "X-Plane 12 Grumman F-14 manual, checklists section",
+  "source": "flightchecklist.app/xplane12/f-14-xp",
   "simulator": "xplane",
   "match": [
     "f-14",
     "tomcat"
   ],
   "checklists": {
+    "preflight": {
+      "title": "preflight",
+      "items": [
+        {
+          "challenge": "Mission Brief / Flight Plan",
+          "response": "prepared",
+          "accept": [
+            "check"
+          ],
+          "note": "The F-14D's mission computer is not modelled. The Laminar manual's substitute is a pseudo flight plan built from TACAN stations: note each station's channel identifier (for example 12X) on the X-Plane map before the flight, then select the next one on the TACAN panel as the flight progresses. TACAN range is up to about 300 NM depending on altitude.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weather Briefing",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Check departure, mission area and recovery weather. The ANTI-ICE (pitot-static probe) and WSHILD AIR switches on the External Environmental Panel are the aircraft's only ice protection controls.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weapons Load",
+          "response": "selected",
+          "accept": [
+            "set"
+          ],
+          "note": "Choose a full or partial load with the Weapons button before flight. Each station takes only its own store type (for example, a Sparrow only on Hard Point 1 or 2). Each external drop tank adds 1,440 lb of fuel. Bombs are not supported.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Planning (BINGO)",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Laminar specification: 16,000 lb fuel capacity, Jet A, average burn 4,000 lb per hour. Work out the BINGO figure (minimum fuel to return safely); it is set on the fuel panel after start.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "Laminar specification: max takeoff weight 74,000 lb, max landing weight 54,000 lb, empty operating weight 43,735 lb, max payload 14,265 lb. Fuel dump covers internal tanks only; external tanks must be dropped.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff & Landing Distances",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Laminar specification: takeoff distance 2,500 ft (760 m), landing distance 2,400 ft (730 m).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ARA-63 Channels (ara63.txt)",
+          "response": "preloaded",
+          "accept": [
+            "check"
+          ],
+          "note": "To emulate the ground-loaded nav aid list, edit Aircraft / Laminar Research / Grumman F-14 Tomcat / data / ara63.txt. One line per channel (1 to 20), frequency as five digits: 10810 = 108.10 MHz.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Carrier / Divert TACAN",
+          "response": "noted",
+          "accept": [
+            "check"
+          ],
+          "note": "In X-Plane the carrier broadcasts on TACAN channel 88X and the frigate on 90X. For an ACL carrier approach the ARA-63 uses channel 1X.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Key Binds",
+          "response": "assigned",
+          "accept": [
+            "check"
+          ],
+          "note": "Some actions have no usable cockpit control and need key binds: GPU toggle, Bleed air toggle GPU, Fuel pumps toggle, Nosewheel steer toggle and the wing sweep functions. The manual also recommends binding Drop all drop tanks, Fire armed missiles or bombs, and Weapon Select Switch 1 to 4 to a hat.",
+          "execution": "manual"
+        }
+      ]
+    },
     "before_start": {
       "title": "before start",
       "items": [
         {
-          "challenge": "Ground service",
-          "response": "requested",
+          "challenge": "Ground Service",
+          "response": "request",
           "accept": [
             "check",
             "set"
-          ]
+          ],
+          "execution": "manual"
         },
         {
           "challenge": "GPU",
@@ -24,7 +111,164 @@
           "accept": [
             "on",
             "set"
-          ]
+          ],
+          "note": "Use the GPU toggle key bind.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Bleed Air (GPU)",
+          "response": "toggle on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "note": "Use the Bleed air toggle GPU key bind. This supplies the external air the crank switch routes to the engines.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "MFD1",
+          "response": "power on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MFD1",
+          "response": "menu, vdi",
+          "accept": [
+            "check",
+            "on",
+            "set"
+          ],
+          "note": "Press MENU, then VDI to show the vertical display (attitude, altitude, airspeed).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "MFD2",
+          "response": "power on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "toggle on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "note": "Use the Fuel pumps toggle key bind.",
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left Generator",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Generators Control Panel, lower right panel.",
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": true,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Right Generator",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "eng2_generator_on",
+            "op": "eq",
+            "value": true,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "External Lights",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "Anti-collision (red beacons on the tail) and position light switches are on the lighting panel next to the ARA-63 panel.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttles",
+          "response": "advance to idle",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "Move both throttles up out of the OFF position to IDLE.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left Engine",
+          "response": "crank",
+          "accept": [
+            "check",
+            "set",
+            "on"
+          ],
+          "note": "ENG Crank Switch, left lower panel. It routes pressurised air from the outside source to the selected engine.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exhaust Gas Temperature",
+          "response": "monitor left engine",
+          "accept": [
+            "check"
+          ],
+          "note": "EGT tapes read degrees C x 100.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Crank Switch",
+          "response": "wait for auto return to neutral",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Engine",
+          "response": "crank",
+          "accept": [
+            "check",
+            "set",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exhaust Gas Temperature",
+          "response": "monitor right engine",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "EGT tapes read degrees C x 100."
         },
         {
           "challenge": "Bleed air",
@@ -33,30 +277,228 @@
             "on",
             "set"
           ]
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
         {
-          "challenge": "MFD one",
-          "response": "power on, menu, VDI",
+          "challenge": "Engine Instruments",
+          "response": "check",
           "accept": [
-            "on",
-            "set"
-          ]
+            "check"
+          ],
+          "note": "Laminar normal ranges: oil pressure 25 to 65 PSI; combined and flight hydraulic pressure about 3,000 PSI (0 to 4,000 PSI scale). Engine RPM, EGT and fuel flow tapes are on the Engine Indicators Panel.",
+          "execution": "manual"
         },
         {
-          "challenge": "MFD two",
-          "response": "power on",
+          "challenge": "Fuel Feed Switch",
+          "response": "norm",
           "accept": [
-            "on",
-            "set"
-          ]
+            "check"
+          ],
+          "note": "Guarded. NORM feeds from both the forward and aft tanks; FWD or AFT feeds from one only.",
+          "execution": "manual"
         },
         {
-          "challenge": "Fuel pumps",
+          "challenge": "Refueling Probe",
+          "response": "ret",
+          "accept": [
+            "check"
+          ],
+          "note": "FUS EXTD or ALL EXTD extends the probe for air-to-air refueling.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "BINGO Fuel",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Set with the rotary beside the fuel indicator panel. The BINGO annunciator lights when total fuel falls below it.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "CABIN PRESS",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "note": "NORM holds a cabin altitude of 8,000 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "AIR SOURCE",
+          "response": "both eng",
+          "accept": [
+            "check"
+          ],
+          "note": "The Laminar manual's default selection.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ANTI-ICE / WSHILD AIR",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "ANTI-ICE AUTO heats the pitot-static probe only with no weight on wheels; ON heats it regardless. WSHILD AIR ON blows bleed air over the windshield.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "HUD Power",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Display Control Panel.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "HUD / MFD Mode",
+          "response": "tln",
+          "accept": [
+            "check"
+          ],
+          "note": "TLN is the takeoff, landing and navigation presentation; A/A and A/G are the combat modes.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "HUD Format / Declutter",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "note": "Format ANLG, DGTL or BOTH for airspeed and altitude; declutter NORM, LVL1 or LVL2.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Set the local barometric pressure (inches of mercury) on the standby altimeter.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Radar Altimeter Bug",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Minimum altitude bug, rotary at lower right of the radar altimeter. Radar altitude reads only up to 5,000 ft AGL.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "VHF Radio",
+          "response": "t/r, frequency set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Mode rotary supports only OFF and T/R. Frequency select switches step each digit group up or down.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "TACAN",
+          "response": "rec, channel set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Mode rotary OFF or REC. Set the left digit, right digit and X/Y rotaries to the first station of the pseudo flight plan.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Taxi Light",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Nosewheel taxi light switch on the lighting panel next to the ARA-63 panel.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wing Sweep Guard",
+          "response": "up",
+          "accept": [
+            "up",
+            "set",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wing Sweep Lever",
+          "response": "ov",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "Full rearward position (oversweep).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Anti-Skid",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "note": "ANTI-SKID / SPOILER switch on the left vertical panel.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nosewheel Steering",
           "response": "toggle on",
           "accept": [
             "on",
             "set"
-          ]
+          ],
+          "note": "Use the Nosewheel steer toggle key bind, or the nosewheel steering button on the stick.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "50 percent",
+          "accept": [
+            "value",
+            "set",
+            "check"
+          ],
+          "note": "Flap position is proportional to lever position with no detents; maximum flap angle is 35 degrees. Lever rearward to extend.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Lever full forward releases the parking brake.",
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Left and right generators",
@@ -70,10 +512,94 @@
             "op": "eq",
             "value": true
           }
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off"
+          ],
+          "note": "Lever full rearward for maximum parking brake.",
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "External lights",
-          "response": "as required",
+          "challenge": "Wing Sweep Guard",
+          "response": "up",
+          "accept": [
+            "up",
+            "set",
+            "check",
+            "down"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wing Sweep Lever",
+          "response": "20°",
+          "accept": [
+            "value",
+            "set",
+            "check"
+          ],
+          "note": "Full forward position.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wing Sweep Guard",
+          "response": "down",
+          "accept": [
+            "down",
+            "up",
+            "set",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Anti-Skid",
+          "response": "both",
+          "accept": [
+            "check",
+            "on",
+            "set"
+          ],
+          "note": "BOTH activates anti-skid braking and arms the spoilers to deploy on touchdown.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitch Trim",
+          "response": "2° positive",
+          "accept": [
+            "value",
+            "set",
+            "check"
+          ],
+          "note": "Stick trim hat: DOWN trims nose up. Check the setting on the spoiler, flap and pitch trim indicator.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wing sweep lever",
+          "response": "twenty degrees, full forward",
+          "accept": [
+            "set",
+            "check"
+          ]
+        },
+        {
+          "challenge": "Pitch trim",
+          "response": "two degrees positive",
           "accept": [
             "set",
             "check"
@@ -81,51 +607,567 @@
         },
         {
           "challenge": "Throttles",
-          "response": "advance to idle, away from off",
+          "response": "advance until RPM reaches ninety-five percent",
           "accept": [
             "set",
             "check"
-          ],
-          "check": {
-            "var": "throttle_pct",
-            "op": "max",
-            "value": 10
-          }
+          ]
         },
         {
-          "challenge": "Left engine",
-          "response": "crank",
+          "challenge": "At one hundred knots",
+          "response": "nosewheel steering toggle off",
           "accept": [
             "set",
-            "on"
+            "check"
+          ]
+        },
+        {
+          "challenge": "At one fifty knots",
+          "response": "rotate",
+          "accept": [
+            "check"
           ]
         }
       ]
     },
-    "after_start": {
-      "title": "after start",
+    "takeoff": {
+      "title": "takeoff",
       "items": [
         {
-          "challenge": "Exhaust gas temperature",
-          "response": "monitor left engine; crank switch auto-returns to neutral",
+          "challenge": "Throttles",
+          "response": "advance until rpm reaches 95%",
           "accept": [
-            "check"
-          ]
+            "value",
+            "set",
+            "check",
+            "off"
+          ],
+          "execution": "manual"
         },
         {
-          "challenge": "Right engine",
-          "response": "crank",
+          "challenge": "Parking Brake",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Nosewheel Steering (at 100 KIAS)",
+          "response": "toggle off",
+          "accept": [
+            "off"
+          ],
+          "note": "Use the Nosewheel steer toggle key bind.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "At 150 KIAS",
+          "response": "rotate",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Wing Sweep",
+          "response": "auto on",
+          "accept": [
+            "on",
+            "set",
+            "check"
+          ],
+          "note": "Use the wing sweep auto key bind. AUTO schedules the sweep between 20° (forward, low speed) and 68° (aft, high speed).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retract",
+          "accept": [
+            "check",
+            "up"
+          ],
+          "note": "Move the flap lever fully forward.",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Stability Augmentation (Pitch, Roll, Yaw)",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Digital Flight Control System panel, left lower panel. All three axes must be ON for the autopilot to function.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "engage",
+          "accept": [
+            "check"
+          ],
+          "note": "A/P switch to ENGAGE. Attitude must be within 30° of pitch and 60° of roll.",
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Heading Hold",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "HDG-OFF-GT switch to HDG. Roll onto the desired heading with the stick and release it with less than 5° of bank. To change heading, roll past 5° of bank and release again.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altitude Hold",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "ALT-OFF switch to ALT and fly to the desired altitude. When A/P REF appears at the upper left of the MFD, press the nosewheel steering button (or key bind); A/P REF clears and altitude hold engages.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "TACAN Navigation",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "MFD MENU / MENU2 / VDI / TCN shows the TACAN course indicator; MENU / MENU2 / HSD shows the plan view with heading bug and course (HDG and CRS rotaries). Retune to the next station as each is reached.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel",
+          "response": "monitor against bingo",
+          "accept": [
+            "check"
+          ],
+          "note": "Laminar specification average burn 4,000 lb per hour. The BINGO annunciator lights below the set figure.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Master Arm",
+          "response": "safe unless engaging",
+          "accept": [
+            "check"
+          ],
+          "note": "Guarded switch beside the AOA indicator. MFD MENU / SMS shows SAFE or ARMED and the stores remaining.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Reset to the destination barometric pressure.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "All Weather Landing Mode",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "note": "MENU / VDI, then toggle the lower AWL / ACL / ILS button for the MFD or the upper one for the HUD. ILS for a land runway, ACL for the carrier, AWL for both.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "TACAN",
+          "response": "destination channel",
+          "accept": [
+            "check"
+          ],
+          "note": "Carrier 88X, frigate 90X in X-Plane.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ARA-63",
+          "response": "on, channel set",
+          "accept": [
+            "on",
+            "set",
+            "value"
+          ],
+          "note": "For a carrier approach select channel 1X. Localizer and glideslope deviation appear on the MFD in All Weather Landing mode.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Arresting Hook",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Down for a carrier landing. Tow hook lever on the Display Control Panel.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Carrier Switch",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Set to CARRIER for arrested landings. With the hook not down, the nosewheel approach lights and the AOA indicator flash as a warning.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Automatic Carrier Landing",
+          "response": "optional",
+          "accept": [
+            "check"
+          ],
+          "note": "On final to the carrier: A/P ENGAGE, select ACL, then press the nosewheel steering button when A/P REF appears. Correct power as instructed.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "MFD1",
+          "response": "menu, vdi",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speedbrakes",
+          "response": "arm",
           "accept": [
             "set",
             "on"
+          ],
+          "note": "Set on the ANTI-SKID / SPOILER switch: BOTH arms the spoilers and anti-skid, SPOILER arms the spoilers only.",
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Wing Sweep",
+          "response": "auto",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "Use the wing sweep auto key bind.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear (at 250 KIAS)",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps (at 220 KIAS)",
+          "response": "extend full",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "At two fifty knots, landing gear",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "At two twenty knots, flaps",
+          "response": "extend full",
+          "accept": [
+            "down",
+            "set"
+          ]
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Final Approach Speed",
+          "response": "120-130 kias",
+          "accept": [
+            "value"
+          ],
+          "note": "Laminar specification, full flap and gear down.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Angle of Attack",
+          "response": "on speed (15 units)",
+          "accept": [
+            "on",
+            "value"
+          ],
+          "note": "The AOA indexer works only with the gear down: one symbol for AOA too high (push), one for too low (pull), one for on speed.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Nosewheel Steering (at 100 KIAS)",
+          "response": "toggle on",
+          "accept": [
+            "on"
+          ],
+          "note": "Use the Nosewheel steer toggle key bind.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wing Sweep",
+          "response": "auto off",
+          "accept": [
+            "off",
+            "set",
+            "check"
+          ],
+          "note": "Use the wing sweep auto key bind.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wing Sweep Guard",
+          "response": "up",
+          "accept": [
+            "up",
+            "set",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wing Sweep Lever",
+          "response": "ov",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "Full rearward position.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speedbrakes",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "execution": "verified",
+          "check": [
+            {
+              "var": "spoilers_armed",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "speedbrake_pct",
+              "op": "max",
+              "value": 5
+            }
           ]
         },
         {
-          "challenge": "Exhaust gas temperature",
-          "response": "monitor right engine; crank switch auto-returns to neutral",
+          "challenge": "Flaps",
+          "response": "retract",
           "accept": [
+            "check",
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "At one hundred knots, nosewheel steering",
+          "response": "toggle on",
+          "accept": [
+            "set",
             "check"
           ]
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Fuel Pumps",
+          "response": "toggle off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "note": "Use the Fuel pumps toggle key bind.",
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "MFD1",
+          "response": "power off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MFD2",
+          "response": "power off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttles",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "note": "Lift both throttles together and move them rearward to OFF with the mouse, and hold until both RPMs drop to zero.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Generator",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": false,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Right Generator",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "eng2_generator_on",
+            "op": "eq",
+            "value": false,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "External Lights",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MFD one and two",
+          "response": "power off",
+          "accept": [
+            "off",
+            "set"
+          ]
+        },
+        {
+          "challenge": "Left and right generators",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": false
+          }
         }
       ]
     },
@@ -187,101 +1229,6 @@
         }
       ]
     },
-    "before_takeoff": {
-      "title": "before takeoff",
-      "items": [
-        {
-          "challenge": "Parking brake",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Wing sweep guard",
-          "response": "up",
-          "accept": [
-            "set",
-            "check",
-            "up"
-          ]
-        },
-        {
-          "challenge": "Wing sweep lever",
-          "response": "twenty degrees, full forward",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Wing sweep guard",
-          "response": "down",
-          "accept": [
-            "set",
-            "check",
-            "down"
-          ]
-        },
-        {
-          "challenge": "Anti-skid",
-          "response": "both",
-          "accept": [
-            "on",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Pitch trim",
-          "response": "two degrees positive",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Throttles",
-          "response": "advance until RPM reaches ninety-five percent",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Parking brake",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "At one hundred knots",
-          "response": "nosewheel steering toggle off",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "At one fifty knots",
-          "response": "rotate",
-          "accept": [
-            "check"
-          ]
-        }
-      ]
-    },
     "after_takeoff": {
       "title": "after takeoff",
       "items": [
@@ -316,188 +1263,6 @@
             "op": "eq",
             "value": 0
           }
-        }
-      ]
-    },
-    "before_landing": {
-      "title": "before landing",
-      "items": [
-        {
-          "challenge": "MFD one",
-          "response": "menu, VDI",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Speedbrakes",
-          "response": "arm",
-          "accept": [
-            "set",
-            "on"
-          ],
-          "check": {
-            "var": "spoilers_armed",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Wing sweep",
-          "response": "auto",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "At two fifty knots, landing gear",
-          "response": "down",
-          "accept": [
-            "down"
-          ],
-          "check": {
-            "var": "gear_down",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "At two twenty knots, flaps",
-          "response": "extend full",
-          "accept": [
-            "down",
-            "set"
-          ]
-        }
-      ]
-    },
-    "after_landing": {
-      "title": "after landing",
-      "items": [
-        {
-          "challenge": "At one hundred knots, nosewheel steering",
-          "response": "toggle on",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Brakes",
-          "response": "as required",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Wing sweep",
-          "response": "auto off",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Wing sweep guard",
-          "response": "up",
-          "accept": [
-            "set",
-            "check",
-            "up"
-          ]
-        },
-        {
-          "challenge": "Wing sweep lever",
-          "response": "oversweep, full rearward",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Speedbrakes",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": [
-            {
-              "var": "spoilers_armed",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "speedbrake_pct",
-              "op": "max",
-              "value": 5
-            }
-          ]
-        },
-        {
-          "challenge": "Flaps",
-          "response": "retract",
-          "accept": [
-            "up"
-          ],
-          "check": {
-            "var": "flaps_index",
-            "op": "eq",
-            "value": 0
-          }
-        }
-      ]
-    },
-    "shutdown": {
-      "title": "shut down",
-      "items": [
-        {
-          "challenge": "Fuel pumps",
-          "response": "toggle off",
-          "accept": [
-            "off",
-            "set"
-          ]
-        },
-        {
-          "challenge": "MFD one and two",
-          "response": "power off",
-          "accept": [
-            "off",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Throttles",
-          "response": "lift together and move rearward to off, hold until RPMs drop to zero",
-          "accept": [
-            "off",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Left and right generators",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "generator_on",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "External lights",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ]
         }
       ]
     }

@@ -1,6 +1,6 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/dhc-2-beaver.json (DHC-2 Beaver). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
-  "source": "StormATC DHC-2 Beaver checklist set",
+  "source": "flightchecklist.app/msfs/dhc-2-beaver",
   "match": [
     "beaver",
     "dhc",
@@ -8,10 +8,288 @@
   ],
   "checklists": {
     "preflight": {
-      "title": {
-        "en": "preflight"
-      },
+      "title": "preflight",
       "items": [
+        {
+          "challenge": "Weather Briefing (METAR / TAF)",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Check departure, enroute and destination weather. The Beaver is a low-level VFR bush aircraft; service ceiling is 18,000 ft for the landplane and 15,750 ft for the seaplane. Check departure, enroute and destination weather. The Beaver is a low-level VFR bush aircraft; service ceiling is 18,000 ft for the landplane and 15,750 ft for the seaplane. Check departure, enroute and destination weather. The Beaver is a low-level VFR bush aircraft; service ceiling is 18,000 ft for the landplane and 15,750 ft for the seaplane. Check departure, enroute and destination weather. The Beaver is a low-level VFR bush aircraft; service ceiling is 18,000 ft for the landplane and 15,750 ft for the seaplane. Check departure, enroute and destination weather. The Beaver is a low-level VFR bush aircraft; service ceiling is 18,000 ft for the landplane and 15,750 ft for the seaplane. Check departure, enroute and destination weather. The Beaver is a low-level VFR bush aircraft; service ceiling is 18,000 ft for the landplane and 15,750 ft for the seaplane. Check departure, enroute and destination weather. The Beaver is a low-level VFR bush aircraft; service ceiling is 18,000 ft for the landplane and 15,750 ft for the seaplane. Check departure, enroute and destination weather. The Beaver is a low-level VFR bush aircraft; service ceiling is 18,000 ft for the landplane and 15,750 ft for the seaplane. Check departure, enroute and destination weather. The Beaver is a low-level VFR bush aircraft; service ceiling is 18,000 ft for the landplane and 15,750 ft for the seaplane. Check current conditions and forecast.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Check airspace restrictions, runway or water-lane closures and TFRs along the route. Check airspace restrictions, runway or water-lane closures and TFRs along the route. Check airspace restrictions, runway or water-lane closures and TFRs along the route. Check airspace restrictions, runway or water-lane closures and TFRs along the route. Check airspace restrictions, runway or water-lane closures and TFRs along the route. Check airspace restrictions, runway or water-lane closures and TFRs along the route. Check airspace restrictions, runway or water-lane closures and TFRs along the route. Check airspace restrictions, runway or water-lane closures and TFRs along the route. Check airspace restrictions, runway or water-lane closures and TFRs along the route. Check for runway closures and airspace restrictions.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Required",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Section I fuel capacities: front tank 29 Imp (35 US) gal, centre tank 29 Imp (35 US) gal, rear tank 21 Imp (25 US) gal - 79 Imp (95 US) gal total. Optional wing tip tanks add 36 Imp (43 US) gal for 115 Imp (138 US) gal. Appendix Cruise Power Chart (Auto Lean): 240 BHP burns 16.5 Imp (19.8 US) gal/hr, 280 BHP burns 20.8 Imp (25 US) gal/hr, 300 BHP burns 23.1 Imp (28.5 US) gal/hr. Section I fuel capacities: front tank 29 Imp (35 US) gal, centre tank 29 Imp (35 US) gal, rear tank 21 Imp (25 US) gal - 79 Imp (95 US) gal total. Optional wing tip tanks add 36 Imp (43 US) gal for 115 Imp (138 US) gal. Appendix Cruise Power Chart (Auto Lean): 240 BHP burns 16.5 Imp (19.8 US) gal/hr, 280 BHP burns 20.8 Imp (25 US) gal/hr, 300 BHP burns 23.1 Imp (28.5 US) gal/hr. Section I fuel capacities: front tank 29 Imp (35 US) gal, centre tank 29 Imp (35 US) gal, rear tank 21 Imp (25 US) gal - 79 Imp (95 US) gal total. Optional wing tip tanks add 36 Imp (43 US) gal for 115 Imp (138 US) gal. Appendix Cruise Power Chart (Auto Lean): 240 BHP burns 16.5 Imp (19.8 US) gal/hr, 280 BHP burns 20.8 Imp (25 US) gal/hr, 300 BHP burns 23.1 Imp (28.5 US) gal/hr. Section I fuel capacities: front tank 29 Imp (35 US) gal, centre tank 29 Imp (35 US) gal, rear tank 21 Imp (25 US) gal - 79 Imp (95 US) gal total. Optional wing tip tanks add 36 Imp (43 US) gal for 115 Imp (138 US) gal. Appendix Cruise Power Chart (Auto Lean): 240 BHP burns 16.5 Imp (19.8 US) gal/hr, 280 BHP burns 20.8 Imp (25 US) gal/hr, 300 BHP burns 23.1 Imp (28.5 US) gal/hr. Section I fuel capacities: front tank 29 Imp (35 US) gal, centre tank 29 Imp (35 US) gal, rear tank 21 Imp (25 US) gal - 79 Imp (95 US) gal total. Optional wing tip tanks add 36 Imp (43 US) gal for 115 Imp (138 US) gal. Appendix Cruise Power Chart (Auto Lean): 240 BHP burns 16.5 Imp (19.8 US) gal/hr, 280 BHP burns 20.8 Imp (25 US) gal/hr, 300 BHP burns 23.1 Imp (28.5 US) gal/hr. Section I fuel capacities: front tank 29 Imp (35 US) gal, centre tank 29 Imp (35 US) gal, rear tank 21 Imp (25 US) gal - 79 Imp (95 US) gal total. Optional wing tip tanks add 36 Imp (43 US) gal for 115 Imp (138 US) gal. Appendix Cruise Power Chart (Auto Lean): 240 BHP burns 16.5 Imp (19.8 US) gal/hr, 280 BHP burns 20.8 Imp (25 US) gal/hr, 300 BHP burns 23.1 Imp (28.5 US) gal/hr. Section I fuel capacities: front tank 29 Imp (35 US) gal, centre tank 29 Imp (35 US) gal, rear tank 21 Imp (25 US) gal - 79 Imp (95 US) gal total. Optional wing tip tanks add 36 Imp (43 US) gal for 115 Imp (138 US) gal. Appendix Cruise Power Chart (Auto Lean): 240 BHP burns 16.5 Imp (19.8 US) gal/hr, 280 BHP burns 20.8 Imp (25 US) gal/hr, 300 BHP burns 23.1 Imp (28.5 US) gal/hr. Section I fuel capacities: front tank 29 Imp (35 US) gal, centre tank 29 Imp (35 US) gal, rear tank 21 Imp (25 US) gal - 79 Imp (95 US) gal total. Optional wing tip tanks add 36 Imp (43 US) gal for 115 Imp (138 US) gal. Appendix Cruise Power Chart (Auto Lean): 240 BHP burns 16.5 Imp (19.8 US) gal/hr, 280 BHP burns 20.8 Imp (25 US) gal/hr, 300 BHP burns 23.1 Imp (28.5 US) gal/hr. Section I fuel capacities: front tank 29 Imp (35 US) gal, centre tank 29 Imp (35 US) gal, rear tank 21 Imp (25 US) gal - 79 Imp (95 US) gal total. Optional wing tip tanks add 36 Imp (43 US) gal for 115 Imp (138 US) gal. Appendix Cruise Power Chart (Auto Lean): 240 BHP burns 16.5 Imp (19.8 US) gal/hr, 280 BHP burns 20.8 Imp (25 US) gal/hr, 300 BHP burns 23.1 Imp (28.5 US) gal/hr. Calculate fuel required for trip plus reserve.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Section IV: all-up weight must not exceed 5,100 lb for the landplane and skiplane, 5,090 lb for the seaplane. CG datum lies 17.45 in behind the wing leading edge. Landplane extreme forward CG is station +6.6 at 3,800 lb and station -1.25 at 5,100 lb; extreme aft is station -7.7 at 5,100 lb. CAUTION: Section IV: all-up weight must not exceed 5,100 lb for the landplane and skiplane, 5,090 lb for the seaplane. CG datum lies 17.45 in behind the wing leading edge. Landplane extreme forward CG is station +6.6 at 3,800 lb and station -1.25 at 5,100 lb; extreme aft is station -7.7 at 5,100 lb. CAUTION: Section IV: all-up weight must not exceed 5,100 lb for the landplane and skiplane, 5,090 lb for the seaplane. CG datum lies 17.45 in behind the wing leading edge. Landplane extreme forward CG is station +6.6 at 3,800 lb and station -1.25 at 5,100 lb; extreme aft is station -7.7 at 5,100 lb. CAUTION: Section IV: all-up weight must not exceed 5,100 lb for the landplane and skiplane, 5,090 lb for the seaplane. CG datum lies 17.45 in behind the wing leading edge. Landplane extreme forward CG is station +6.6 at 3,800 lb and station -1.25 at 5,100 lb; extreme aft is station -7.7 at 5,100 lb. CAUTION: Section IV: all-up weight must not exceed 5,100 lb for the landplane and skiplane, 5,090 lb for the seaplane. CG datum lies 17.45 in behind the wing leading edge. Landplane extreme forward CG is station +6.6 at 3,800 lb and station -1.25 at 5,100 lb; extreme aft is station -7.7 at 5,100 lb. CAUTION: Section IV: all-up weight must not exceed 5,100 lb for the landplane and skiplane, 5,090 lb for the seaplane. CG datum lies 17.45 in behind the wing leading edge. Landplane extreme forward CG is station +6.6 at 3,800 lb and station -1.25 at 5,100 lb; extreme aft is station -7.7 at 5,100 lb. CAUTION: Section IV: all-up weight must not exceed 5,100 lb for the landplane and skiplane, 5,090 lb for the seaplane. CG datum lies 17.45 in behind the wing leading edge. Landplane extreme forward CG is station +6.6 at 3,800 lb and station -1.25 at 5,100 lb; extreme aft is station -7.7 at 5,100 lb. CAUTION: Section IV: all-up weight must not exceed 5,100 lb for the landplane and skiplane, 5,090 lb for the seaplane. CG datum lies 17.45 in behind the wing leading edge. Landplane extreme forward CG is station +6.6 at 3,800 lb and station -1.25 at 5,100 lb; extreme aft is station -7.7 at 5,100 lb. CAUTION: Section IV: all-up weight must not exceed 5,100 lb for the landplane and skiplane, 5,090 lb for the seaplane. CG datum lies 17.45 in behind the wing leading edge. Landplane extreme forward CG is station +6.6 at 3,800 lb and station -1.25 at 5,100 lb; extreme aft is station -7.7 at 5,100 lb. Verify within limits.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff and Landing Distances",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Section IV performance at maximum gross weight, standard conditions: take-off distance to clear a 50 ft obstacle (flaps TAKE-OFF, still air, ICAO technique) 1,250 ft landplane / 1,610 ft seaplane. Landing distance over a 50 ft obstacle (flaps LANDING) 1,250 ft landplane / 1,510 ft seaplane. Initial rate of climb at take-off power, flaps up: 1,020 fpm landplane / 920 fpm seaplane.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Charts and Route",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Review departure, enroute and destination charts. For bush operations identify alternate landing sites along the route.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Plan",
+          "response": "filed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Crosswind Component",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Section IV: the lateral component of wind velocity at and below which it is safe to take off and land is not more than 10 mph at 90 degrees, for landplane, skiplane and seaplane.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior Inspection",
+          "response": "carry out",
+          "accept": [
+            "check"
+          ],
+          "note": "Start at the pilot's cockpit and work around the aircraft as detailed in Figure 2-1. Check all surfaces for cracks, distortion, loose rivets and indication of damage; check all access doors for security; check surfaces and hinges of all flight control surfaces.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Filler Caps and Access Panel",
+          "response": "check security",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Servicing",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Check that the aircraft has been serviced with the required quantities of fuel, oil and hydraulic fluid.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wheels, Landing Gear and Brakes",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Check wheels are chocked. Check security of landing gear and fairings, tires for cuts, bruises and slippage, tire pressures, and wheel brake hoses and pipes for oil leaks.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Carburettor and Oil Cooler Intakes",
+          "response": "check clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller, Cowl and Panels",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Check propeller for nicks and oil leaks. Check cowl and panels for dents, scratches and security.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tailwheel Tire",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Check for cuts, bruises and slippage, and check tire pressure.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot Head Cover",
+          "response": "check removed",
+          "accept": [
+            "check",
+            "complete",
+            "on",
+            "off"
+          ],
+          "execution": "manual",
+          "note": "Remove - check for pitot blockage."
+        },
+        {
+          "challenge": "Cargo and Baggage",
+          "response": "check stowage",
+          "accept": [
+            "check"
+          ],
+          "note": "Check storage of cargo and baggage and determine load distribution and CG position.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ignition",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "on",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Controls",
+          "response": "unlocked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Controls",
+          "response": "free, correct and full movement",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pilot's Seat",
+          "response": "adjust",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trims",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "All Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Except the generator field switch, which should be ON.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery Master Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Quantities",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "CHECK VISUALLY."
+        },
+        {
+          "challenge": "Altimeter and Clock",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Communication Equipment",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "note": "If external power is not available, make the test during the final period of engine warm-up.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Night Flying Checks (if anticipated)",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "With the help of an outside observer if possible: landing light; navigation and identification lights if fitted; panel and interior lights; flashlight on board.",
+          "execution": "manual"
+        },
         {
           "challenge": "Weather Briefing (METAR / TAF)",
           "response": "check",
@@ -54,21 +332,6 @@
             "off"
           ],
           "note": "Remove - check for pitot blockage."
-        },
-        {
-          "challenge": "Parking Brake",
-          "response": "set",
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ]
         },
         {
           "challenge": "Control Wheel Lock",
@@ -183,18 +446,14 @@
         {
           "challenge": "Brakes",
           "response": "set",
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          },
           "accept": [
             "set",
             "on",
             "off",
             "check"
           ],
-          "note": "TEST and SET."
+          "note": "TEST and SET.",
+          "execution": "manual"
         },
         {
           "challenge": "Circuit Breakers",
@@ -226,6 +485,1369 @@
             "off",
             "check"
           ]
+        }
+      ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "Fire Guard",
+          "response": "in position",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller Area",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "All Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Except the generator field switch.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle Lever",
+          "response": "1/4 to 1/2 in. open",
+          "accept": [
+            "value"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "near",
+            "value": 25,
+            "tolerance": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Propeller Lever",
+          "response": "fully decrease rpm",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Mixture Lever",
+          "response": "idle cut-off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Carburettor Hot Air Lever",
+          "response": "cold",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller",
+          "response": "turn to check for hydraulic lock",
+          "accept": [
+            "check"
+          ],
+          "note": "Ask the ground crew, or use the starter, to turn the propeller to make sure an excessive amount of oil is not trapped in the lower cylinders forming a hydraulic lock. If a hydraulic lock is indicated, drain the excess oil from the lower cylinders by removing their spark plugs. CAUTION: Turn the propeller in a clockwise direction only. Turning it counter-clockwise returns excess fuel to the induction system, hampers starting, creates a fire hazard and increases the risk of hydraulicing.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "Propeller Area",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery Master Switch",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel and Oil Emergency Cut-Off Lever",
+          "response": "open",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Selector",
+          "response": "fullest tank",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture Lever",
+          "response": "auto rich",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttle Lever",
+          "response": "1/4 to 1/2 in. open",
+          "accept": [
+            "value"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "near",
+            "value": 25,
+            "tolerance": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Pressure",
+          "response": "build up with wobble pump to maximum 5 psi",
+          "accept": [
+            "up",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Primer",
+          "response": "prime 4 strokes",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Both Ignition Switches",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 3
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Starter Switch (Direct Cranking Starter)",
+          "response": "hold to starter position",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Starter Switch (Electrical Inertia Starter)",
+          "response": "hold to starter until whine ceases to rise in pitch",
+          "accept": [
+            "check"
+          ],
+          "note": "Then release the starter switch and simultaneously hold the clutch engagement switch to the STARTER CLUTCH position. A hot engine may be cranked directly for starting by energizing the starter and clutch together.",
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Booster Coil Switch",
+          "response": "hold to booster coil position",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Starter Switch(es)",
+          "response": "release to off as soon as engine fires",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Boost Coil Switch",
+          "response": "release",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Priming Pump",
+          "response": "locked off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "back to about 500 to 800 rpm as soon as engine fires",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: Do not pump the throttle to catch a dying engine.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oil Pressure",
+          "response": "check registers within 30 seconds",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller Lever",
+          "response": "full increase rpm when oil pressure reaches a steady 50 psi",
+          "accept": [
+            "value"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "Throttle",
+          "response": "1000 rpm",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller Lever",
+          "response": "fully forward to increase rpm",
+          "accept": [
+            "check"
+          ],
+          "note": "As soon as oil pressure reaches 50 psi.",
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Oil Temperature",
+          "response": "check reached 100 degf (40 degc)",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Speed",
+          "response": "adjust to smoothest between 1000 and 1400 rpm",
+          "accept": [
+            "value"
+          ],
+          "note": "After oil temperature has reached 100 degF (40 degC).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture Lever",
+          "response": "full rich",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Propeller Lever",
+          "response": "coarser pitch at 1000 rpm, then return to increase rpm",
+          "accept": [
+            "value",
+            "check"
+          ],
+          "note": "Circulates the oil in the constant speed unit and propeller cylinder. CAUTION: Never rush engine warm-up. As soon as oil pressure reaches 50 psi.",
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Oil Pressure, Fuel Pressure and Temperature",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tank Feeds",
+          "response": "check by rotating fuel selector to each tank",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Aircraft",
+          "response": "head into wind",
+          "accept": [
+            "check"
+          ],
+          "note": "Section II: oil inlet temperature should be above 100 degF (40 degC) and never rise above 200 degF (90 degC). Cylinder head temperatures must not exceed 450 degF (230 degC).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "on, control column fully back",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Selector",
+          "response": "fullest tank",
+          "accept": [
+            "check"
+          ],
+          "note": "If wing tip tanks are installed select FRONT TANK; if a belly tank is installed select CENTRE TANK.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller Lever",
+          "response": "full increase rpm",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified",
+          "note": "As soon as oil pressure reaches 50 psi."
+        },
+        {
+          "challenge": "Throttle Lever",
+          "response": "1750 rpm",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Magneto Check",
+          "response": "l - both - r - both",
+          "accept": [
+            "check"
+          ],
+          "note": "Return to BOTH between selections to allow engine speed to stabilize. In cold weather keep the carburettor mixture temperature at 40 degF (4 degC) for this check. CAUTION: The drop in RPM should not exceed 100 RPM; it is normally in the region of 50 to 75 RPM. If the magneto drop is more than 100 RPM, recheck at aerodrome pressure.",
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 3
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttle Lever",
+          "response": "600 rpm",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ignition Switch",
+          "response": "momentarily off - engine must stop firing completely",
+          "accept": [
+            "off",
+            "check",
+            "complete"
+          ],
+          "note": "Carry out this check with minimum delay in the OFF position to prevent backfiring when the switch is returned to BOTH.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "open until manifold pressure equals aerodrome pressure",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Generator",
+          "response": "check cuts in at approximately 1400 rpm",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Static RPM",
+          "response": "check 2100 plus or minus 20 approximately",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oil, Fuel and Vacuum Pressures, Cylinder Head and Oil Temperatures",
+          "response": "within ranges",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "retard to 1600 rpm",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller Lever",
+          "response": "coarse pitch, then return to full increase rpm",
+          "accept": [
+            "check"
+          ],
+          "note": "Note the recovery of RPM to 1600 RPM. As soon as oil pressure reaches 50 psi.",
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "taxi": {
+      "title": "taxi",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "cruise position",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller Lever",
+          "response": "full increase rpm",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Oil and Cylinder Temperatures",
+          "response": "watch",
+          "accept": [
+            "check"
+          ],
+          "note": "If necessary, run the engine at higher RPM to provide additional cooling during taxiing.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "test as soon as aircraft starts moving",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Steering",
+          "response": "rudder pedals / steerable tailwheel",
+          "accept": [
+            "check"
+          ],
+          "note": "The steerable tailwheel gives 25 degrees to each side. Use brakes for larger tailwheel angles.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Speed When Stopped During Taxi",
+          "response": "1200 to 1400 rpm",
+          "accept": [
+            "value"
+          ],
+          "note": "Prevents spark plug fouling and creates a propeller blast for engine cooling.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "All Doors and Windows",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Elevator Trim",
+          "response": "set to meet cg requirements",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture Lever",
+          "response": "auto rich",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Propeller Lever",
+          "response": "increase rpm",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Selector",
+          "response": "desired tank position",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "take-off position",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Directional Gyro and Artificial Horizon",
+          "response": "uncaged and set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot Heat",
+          "response": "on if necessary",
+          "accept": [
+            "on"
+          ],
+          "note": "In cold weather or when icing conditions are anticipated.",
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Carburettor Heat",
+          "response": "cold",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cylinder Head Temperature",
+          "response": "check below 450 degf (230 degc)",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle Lever Friction Knob",
+          "response": "adjust",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Line Up",
+          "response": "on take-off runway",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "open smoothly to maximum permissible take-off power",
+          "accept": [
+            "off"
+          ],
+          "note": "Figure 4-1: take-off power is 36.5 in.Hg and 2300 RPM, time limited to 1 minute. Power limits are based on fuel grade 80/87. CAUTION: At ambient temperatures below standard altitude temperature (15 degC / 59 degF at sea level) with carburettor air at COLD, over-boosting and detonation are possible at manifold pressure settings below the normal maximum permissible. Take-off manifold pressure must therefore be reduced by 2 percent per 11 degC (20 degF) below standard if engine life is to be preserved.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Swing",
+          "response": "anticipate tendency of aircraft to swing to the left",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lift-Off",
+          "response": "allow aircraft to fly itself off at 55 to 65 mph ias",
+          "accept": [
+            "off",
+            "value"
+          ],
+          "note": "Tail down attitude. Section IV notes the aircraft will fly itself off at 50 to 60 mph IAS in a tail low attitude.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Initial Climb",
+          "response": "65 mph ias",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Power",
+          "response": "reduce as soon as safe height is attained",
+          "accept": [
+            "check"
+          ],
+          "note": "33.5 in.Hg and 2200 RPM if the aircraft is fully loaded (R-985 SB3), or 30 in.Hg and 2000 RPM for normal weight. CAUTION: Supplement 2: if an R-985-AN-1, AN-3, -39 or -39A engine is installed, use 34.5 in.Hg and 2200 RPM when fully loaded.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "slowly increase to 80 mph ias and re-trim",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "climb at 500 ft, then re-trim",
+          "accept": [
+            "value",
+            "off"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_takeoff": {
+      "title": "after takeoff",
+      "items": [
+        {
+          "challenge": "Power",
+          "response": "maximum continuous - 2200 rpm, 33.5 in.hg",
+          "accept": [
+            "value"
+          ],
+          "note": "Figure 4-1 maximum continuous power is 2200 RPM / 33.5 in.Hg, FULL RICH. CAUTION: Supplement 2: 34.5 in.Hg and 2200 RPM if an R-985-AN-1, AN-3, -39 or -39A engine is installed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Best Rate of Climb Speed",
+          "response": "95 mph ias",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Best Angle of Climb Speed",
+          "response": "80 mph ias",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Reduced-Wear Climb Setting (Recommended by Engine Manufacturer)",
+          "response": "2000 rpm, 30 in.hg, auto rich",
+          "accept": [
+            "value"
+          ],
+          "note": "Rates of climb are then 540 fpm for the landplane and 460 fpm for the seaplane.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cylinder Head Temperature",
+          "response": "keep consistent with figure 4-1 limits",
+          "accept": [
+            "value"
+          ],
+          "note": "Low RPM at high manifold pressure helps maintain climbing mixture strength and materially assists engine and oil cooling.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "cruise",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "back to 29.7 in.hg or less manifold pressure",
+          "accept": [
+            "value"
+          ],
+          "note": "For continuous cruise, use Maximum Weak Mixture Power or less.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller Lever",
+          "response": "2000 rpm or less",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture Lever",
+          "response": "auto lean",
+          "accept": [
+            "check"
+          ],
+          "note": "Carburettor mixture temperature 40 degF (4 degC). The Appendix Cruise Power Chart notes that the stated fuel consumption is only attained with carburettor mixture temperature between 40 and 45 degF (+4 to +7 degC); if that cannot be obtained, operate below 28 degF (-2 degC).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cylinder Head and Oil Inlet Temperatures",
+          "response": "consistent with figure 4-1 limits",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Management",
+          "response": "empty rear tank first if fully loaded",
+          "accept": [
+            "check"
+          ],
+          "note": "Gives favourable CG travel by moving the CG progressively forward. With wing tip tanks, take off, climb and cruise on the FRONT tank until almost empty before transferring.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed Correction",
+          "response": "subtract 5 mph from indicated cruising speed",
+          "accept": [
+            "value"
+          ],
+          "note": "Section 2.11.2: subtract 5 mph from all indicated cruising speeds, and 5 mph from the indicated airspeed when flaps are in the DOWN position, to obtain calibrated airspeed.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "Airspeed and Power",
+          "response": "reduce as required",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Section IV: normal operating limit speed is 145 mph IAS and maximum permissible diving speed is 180 mph IAS. Manoeuvring speed is 125 mph IAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Selector",
+          "response": "fullest tank",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Instruments",
+          "response": "in correct ranges",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "approach": {
+      "title": "approach",
+      "items": [
+        {
+          "challenge": "Airspeed",
+          "response": "reduce to 90 mph ias",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller Lever",
+          "response": "increase rpm",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Mixture Lever",
+          "response": "auto rich",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "landing or as desired",
+          "accept": [
+            "check"
+          ],
+          "note": "Maximum speed for lowering flaps is 105 mph IAS. FULL FLAP is only required for emergency landing in very restricted areas.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Final Approach Airspeed",
+          "response": "80 mph ias",
+          "accept": [
+            "value"
+          ],
+          "note": "Rate of descent will be approximately 1000 ft per minute.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "open several times during approach",
+          "accept": [
+            "check"
+          ],
+          "note": "Clears the engine and prevents too rapid engine cooling.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Carburettor Heat",
+          "response": "cold late on final approach",
+          "accept": [
+            "on"
+          ],
+          "note": "CAUTION: If carburettor heat has been used during the approach, select COLD late on final to insure that full power will be available in case of a baulked landing.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Trim",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Power",
+          "response": "increase to decrease rate of descent",
+          "accept": [
+            "check"
+          ],
+          "note": "With flaps at LANDING, the power-off approach produces a marked nose down attitude.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Control Column",
+          "response": "pull back gently for three-point touch-down",
+          "accept": [
+            "down"
+          ],
+          "note": "In a normal stalled landing the tailwheel will touch first when landing without flap.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Touch-Down",
+          "response": "no tendency to swing except in crosswinds",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Control Column",
+          "response": "hold fully back after touch-down",
+          "accept": [
+            "down"
+          ],
+          "execution": "manual",
+          "note": "In a normal stalled landing the tailwheel will touch first when landing without flap."
+        },
+        {
+          "challenge": "Rudder and Steerable Tailwheel",
+          "response": "maintain straight path",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wheel Brakes",
+          "response": "apply as necessary to control landing run",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Minimum Run Landing (if required)",
+          "response": "full flap, 65 to 68 mph on final",
+          "accept": [
+            "on",
+            "value"
+          ],
+          "note": "Reduce the airspeed on final approach to 65-68 mph and maintain that speed to the point of flare-out. CAUTION: Minimum run landings may be necessary under extraordinary circumstances and should only be performed by pilots familiar with the aircraft and experienced in short landing technique.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "go_around": {
+      "title": "go around",
+      "items": [
+        {
+          "challenge": "Decision",
+          "response": "decide early in approach to go around",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle Lever",
+          "response": "open slowly to full take-off power",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Attitude",
+          "response": "keep nose down, re-trim if necessary",
+          "accept": [
+            "down"
+          ],
+          "note": "Maintain normal flap-down airspeeds: 65 mph for TAKE-OFF flap, 75 to 90 mph for CLIMB or CRUISE flap settings.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retract slowly when safe altitude is reached",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trim",
+          "response": "re-trim as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "cruise when landing run is completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevator Trim",
+          "response": "neutral",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "elevator_trim_pct",
+            "op": "near",
+            "value": 0,
+            "tolerance": 3
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Parking Brakes",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Section 2.17: these checks are for the last flight of the day only.",
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Carburettor Heat",
+          "response": "cold",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ignition Safety Check - Engine",
+          "response": "idling speed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ignition Safety Check - Ignition Switch",
+          "response": "momentarily off - engine must stop firing completely",
+          "accept": [
+            "off",
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ignition Safety Check - Ignition",
+          "response": "on as soon as possible to prevent backfiring",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Control Column",
+          "response": "fully back",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle Lever",
+          "response": "advance to aerodrome barometric pressure",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "RPM",
+          "response": "check 2100 plus or minus 20",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Magneto Check",
+          "response": "l momentarily, both, then r momentarily",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: When running on one magneto, the drop in RPM should not exceed 100 RPM.",
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 3
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Idle Speed Check - Throttle Lever",
+          "response": "retard to idling position",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Idle Speed Check - Engine RPM",
+          "response": "450 to 550 rpm",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Idle Speed Check - Oil and Fuel Pressure",
+          "response": "remain within operating limits",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine",
+          "response": "idle for a short period",
+          "accept": [
+            "check"
+          ],
+          "note": "Assists the engine in gradually cooling down.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "open to give 1000 to 1200 rpm",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller Lever",
+          "response": "full decrease rpm",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "RPM",
+          "response": "maintain at 800 rpm with the throttle",
+          "accept": [
+            "value",
+            "check"
+          ],
+          "note": "RPM will drop off as the propeller changes pitch.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oil Dilution",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "When a cold weather start is anticipated, the engine oil may be diluted before stopping the engine. For dilution percentages and times see Section V.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture Lever",
+          "response": "idle cut-off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ignition",
+          "response": "off after propeller has stopped turning",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Wing Tip Tank Selector",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "If tanks are fitted.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Main Fuel Tank Selector",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "fuel_selector",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "All Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Except the generator field switch.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "If Engine Fails to Stop",
+          "response": "starve of fuel",
+          "accept": [
+            "check"
+          ],
+          "note": "Check magnetos again, close throttle to idling, turn the fuel selector OFF, maintain 800 RPM, wait until the engine has stopped through fuel starvation, switch ignition OFF, then close the throttle lever fully.",
+          "execution": "manual"
         }
       ]
     }

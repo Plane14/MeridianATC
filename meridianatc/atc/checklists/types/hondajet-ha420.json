@@ -14,6 +14,371 @@
       "title": "preflight",
       "items": [
         {
+          "challenge": "Weather Briefing (METAR / TAF / SIGMET)",
+          "response": "reviewed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "The manual flies its climb profile to a service ceiling of 43,000 ft. Check winds aloft, icing and destination alternates.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs",
+          "response": "reviewed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Plan",
+          "response": "prepared",
+          "accept": [
+            "check"
+          ],
+          "note": "The manual builds the route either from the MSFS world map or from SimBrief, then enters it in the G3000.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Planning",
+          "response": "block fuel calculated",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Balance",
+          "response": "planned",
+          "accept": [
+            "check"
+          ],
+          "note": "Entered on the Load Manager and Initialization pages once power is on. Load Manager values overwrite the sim weight and balance.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Performance",
+          "response": "v1, vr, v2 and vfto planned",
+          "accept": [
+            "value"
+          ],
+          "note": "V1 is the speed beyond which takeoff should no longer be aborted. V2 is the speed at which the aircraft may safely climb with one engine inoperative. Vfto is the final takeoff speed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "SID / STAR / Approach Review",
+          "response": "briefed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Single-Pilot Considerations",
+          "response": "briefed",
+          "accept": [
+            "check"
+          ],
+          "note": "The manual notes single-pilot IFR can be task saturating and recommends leaning on the G3000 checklist system.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Aircraft Documents",
+          "response": "on board",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Chocks and Ground Locks",
+          "response": "check - remove before taxi",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Static Elements and Covers",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "note": "Engine covers, pitot covers and static covers are toggled from Sim Options in the GTC.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Natural Laminar Flow Nose",
+          "response": "check clean and undamaged",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose Gear and Tyres",
+          "response": "check strut, tyre, doors",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Main Gear, Tyres and Brakes",
+          "response": "check condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Over-Wing Engine Pylons",
+          "response": "check condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Inlets and Fan Blades",
+          "response": "clear and undamaged",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Exhaust",
+          "response": "check condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wings and Control Surfaces",
+          "response": "check - no ice or contamination",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Caps and Vents",
+          "response": "secure",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Static Ports and Probes",
+          "response": "clear - covers removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tail and Control Surfaces",
+          "response": "check condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin and Cargo Doors",
+          "response": "check condition",
+          "accept": [
+            "check"
+          ],
+          "note": "Main door, forward cargo door and aft cargo door are all operated from Sim Options in the GTC.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery",
+          "response": "press to connect power",
+          "accept": [
+            "check",
+            "on"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "G3000 Boot Sequence",
+          "response": "allow to complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MFD Splash Screen",
+          "response": "dismiss",
+          "accept": [
+            "check"
+          ],
+          "note": "Press the 12th button of the MFD.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "GPU",
+          "response": "enable in sim options",
+          "accept": [
+            "check"
+          ],
+          "note": "GPU is automatically available when it is connected in the Sim Options menu and the engine generators are offline.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "EXTERNAL POWER Button",
+          "response": "press when avail - check on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "note": "CAUTION: The large displays consume a lot of energy and will quickly drain the batteries if they are the only power source.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Sim Options",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Doors, static elements, cabin shades, GPU, 3D passengers and E2 Mode. All settings persist to the next flight.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Load Manager",
+          "response": "passengers and cargo set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "HOME > Aircraft Systems. Press a passenger icon to toggle it, press a cargo compartment to adjust its weight, and use the +/- 100 and +/- 500 buttons for fuel.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Load",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "CAUTION: Load Manager values overwrite the sim weight and balance, but the sim's own weights menu will not update to reflect them.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Initialization Page",
+          "response": "open",
+          "accept": [
+            "check"
+          ],
+          "note": "HOME > Utilities > Initialization.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "System Tests",
+          "response": "preflight",
+          "accept": [
+            "check"
+          ],
+          "note": "Fire detection, stall protection and switch illumination. The Preflight button sequences all three.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Fuel",
+          "response": "entered",
+          "accept": [
+            "check"
+          ],
+          "note": "Operating weight, payload, fuel and estimated taxi fuel. SYNC ALL FROM SIM populates every tab from the Load Manager.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "V-Speeds (V1, VR, V2, VFTO)",
+          "response": "entered and all on",
+          "accept": [
+            "on"
+          ],
+          "note": "Get From Sim populates them from internal look-up tables. Turn each on individually or press All On to display them on the PFD.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Initialization",
+          "response": "accept",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Plan",
+          "response": "origin and destination entered",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "The manual builds the route either from the MSFS world map or from SimBrief, then enters it in the G3000."
+        },
+        {
+          "challenge": "Departure Procedure",
+          "response": "selected and loaded",
+          "accept": [
+            "set"
+          ],
+          "note": "PROC > Departure. Preview it on the MFD before loading.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Enroute Waypoints and Airways",
+          "response": "entered",
+          "accept": [
+            "check"
+          ],
+          "note": "Add Enroute Waypoint, or select the entry waypoint and press Load Airway to pick the airway and exit point.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Heading Bug",
+          "response": "set with the hdg sel knob",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altitude Preselector",
+          "response": "set with the alt sel knob",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speed Bug",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Set the SPD mode to FMS and confirm the speed bug is magenta.",
+          "execution": "manual"
+        },
+        {
           "challenge": "Weather Briefing (METAR / TAF)",
           "response": "check",
           "accept": [
@@ -36,47 +401,955 @@
             "check",
             "complete"
           ]
+        }
+      ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "Doors",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "note": "Controlled from HOME > Aircraft Systems > Sim Options.",
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Parking Brake",
+          "challenge": "CAS Messages",
+          "response": "review",
+          "accept": [
+            "check"
+          ],
+          "note": "Only engine-related warnings should remain on the PFD. If an ECS TEMP CONTROL MANUAL message is shown, set both Cockpit and Cabin thermostats to Auto under Aircraft Systems > System Controls > Thermostat.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Electrical Volts",
+          "response": "check above 23.5 volts",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "note": "HOME > Aircraft Systems > Electrical, then read the synoptic on the PFD or MFD pane.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "Right Engine START Button",
+          "response": "press - check green",
+          "accept": [
+            "check",
+            "green"
+          ],
+          "note": "Start with the right engine (number 2).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Throttle Lever",
+          "response": "cut off to idle detent",
+          "accept": [
+            "off"
+          ],
+          "note": "CAUTION: Click below the throttle lever to move it out of CUT OFF. While the throttle is in CUT OFF, external hardware, keyboard and joystick cannot move the throttles.",
+          "check": {
+            "var": "eng2_throttle_pct",
+            "op": "max",
+            "value": 10,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EIS",
+          "response": "monitor during start",
+          "accept": [
+            "check"
+          ],
+          "note": "The FADEC does the work and will keep the start parameters within limits. Expect STARTER then IGN, with throttle mode START in cyan.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Engine",
+          "response": "stabilised",
+          "accept": [
+            "check"
+          ],
+          "note": "An engine takes about 20 seconds to start, then idles at around 23 percent N1 and 52 percent N2.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Engine",
+          "response": "repeat the sequence",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Generators",
+          "response": "confirm online",
+          "accept": [
+            "check"
+          ],
+          "note": "Once the engines are running the generators come on automatically, which disconnects the simulated GPU.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "check visually",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "Transponder Code",
+          "response": "enter and confirm auto mode",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "transponder_code",
+            "op": "eq",
+            "value": "$squawk"
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flight ID",
+          "response": "check on the pfd",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "note": "Shown above the altitude tape.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Navigation Source",
+          "response": "fms",
+          "accept": [
+            "check"
+          ],
+          "note": "Set with the softkey below the display.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters",
           "response": "set",
           "accept": [
             "set",
+            "value"
+          ],
+          "note": "Set the standby and both PFDs. Both PFD altimeters are linked, including on the separate-PFD liveries.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set for takeoff - verify on the eis",
+          "accept": [
             "on",
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speedbrake",
+          "response": "ext - verify on the eis",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speedbrake",
+          "response": "ret - verify on the eis",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Signs",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "HOME > Aircraft Systems > System Controls > Interior Lights.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "release",
+          "accept": [
             "check"
           ],
           "check": {
             "var": "parking_brake",
             "op": "eq",
-            "value": true
-          }
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "taxi": {
+      "title": "taxi",
+      "items": [
+        {
+          "challenge": "Throttles",
+          "response": "advance, then apply brakes",
+          "accept": [
+            "check"
+          ],
+          "note": "Brake-out is around 30 to 35 percent N1 on the real jet depending on weight. The simulated version needs about 40 percent.",
+          "execution": "manual"
         },
         {
-          "challenge": "Battery",
-          "response": "on",
+          "challenge": "Nose Wheel Steering",
+          "response": "check on and working",
           "accept": [
             "on",
             "check"
           ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Instruments",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Confirm the HSI heading moves and the slip indicator responds in turns.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "note": "Any light left in NORM is managed automatically by the HJet and shows magenta on the synoptic status page. Lights set to ON or OFF are manual and show cyan.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "set to / appr",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trims",
+          "response": "set - triangles green",
+          "accept": [
+            "set",
+            "value",
+            "green"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speedbrake",
+          "response": "ret",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CAS Messages",
+          "response": "review",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Navigation",
+          "response": "fms set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Guidance",
+          "response": "to / ga",
+          "accept": [
+            "check"
+          ],
+          "note": "Press TO/GA to fix the flight director at 11 degrees pitch up and straight ahead. Green TO shows on both the vertical and horizontal annunciators.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "TOLD Data",
+          "response": "confirmed",
+          "accept": [
+            "check"
+          ],
+          "note": "Verify the altitude preselector, heading bug and speed bug against the clearance.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Briefing",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ice Protection",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Engine anti-ice is one of the few HJet systems with no NORM mode. Turn it on manually in icing conditions. The CAS system will prompt if ice is detected.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weather Radar",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "HOME > Weather > Weather Selection > WX RADAR > WX RADAR Settings > Radar On.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Toe Brakes",
+          "response": "push in",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttles",
+          "response": "t/o detent",
+          "accept": [
+            "check"
+          ],
+          "note": "The FADEC calculates and applies maximum takeoff thrust.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "release",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Parameters",
+          "response": "watch during the acceleration run",
+          "accept": [
+            "check"
+          ],
+          "note": "Remove your hand from the throttles once past V1.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotate",
+          "response": "at vr",
+          "accept": [
+            "check"
+          ],
+          "note": "Rotate slowly to meet the flight director at 11 degrees pitch over 3 to 4 seconds. Tutorial-flight value from the manual's KGSO to KILM demonstration, not a published limit. Compute your own from the Speed Bugs page. The tutorial rotates at 113 kts and this holds around 150 kts.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "Tap the brakes, then retract after a positive rate of climb.",
           "check": {
-            "var": "battery_master",
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Yaw Damper",
+          "response": "verify engaged",
+          "accept": [
+            "check"
+          ],
+          "note": "Press YD on the GFC.",
+          "check": {
+            "var": "yaw_damper_on",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "up when clear of obstacles",
+          "accept": [
+            "up"
+          ],
+          "note": "The tutorial retracts at no less than 130 KIAS. Confirm gear and flaps retracted on the EIS.",
+          "execution": "manual"
         },
         {
           "challenge": "Thrust Levers",
-          "response": "cut-off",
+          "response": "mct detent",
           "accept": [
-            "off",
-            "set",
+            "check"
+          ],
+          "note": "Retard past 2,500 ft MSL (1,500 ft AGL), then lower the pitch to accelerate toward the climb speed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autothrottle",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "note": "E2 Mode only. Arming the AT on the GFC after setting takeoff thrust activates it and the magenta FMS speeds are then respected, including the MCT reduction.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "confirmed up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified",
+          "note": "Tap the brakes, then retract after a positive rate of climb."
+        },
+        {
+          "challenge": "Yaw Damper",
+          "response": "engaged",
+          "accept": [
             "check"
           ],
           "check": {
-            "var": "throttle_pct",
+            "var": "yaw_damper_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified",
+          "note": "Press YD on the GFC."
+        },
+        {
+          "challenge": "Thrust Levers",
+          "response": "mct",
+          "accept": [
+            "check"
+          ],
+          "note": "With E2 Mode, verify the A/T mode annunciates in cyan. Retard past 2,500 ft MSL (1,500 ft AGL), then lower the pitch to accelerate toward the climb speed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Guidance",
+          "response": "fms / flc modes, ap green",
+          "accept": [
+            "green"
+          ],
+          "note": "Engage FLC with the speed bug at the climb speed, then engage the autopilot and select NAV to track the flight plan.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ice Protection",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Signs",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pressurization and Cabin Altitude",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "Watch for any CAS warnings.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "std baro at the transition altitude",
+          "accept": [
+            "check"
+          ],
+          "note": "Passing 18,000 ft press the pilot BARO knob to set STD BARO and manually set the standby to 29.92 inHg.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Climb Speed",
+          "response": "210 kias until m0.57",
+          "accept": [
+            "value"
+          ],
+          "note": "Monitor TAS at the bottom of the speed tape. The display flips to Mach automatically as Mach increases. The HJet can hold this profile to its 43,000 ft service ceiling.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mach Mode",
+          "response": "verify at m0.57",
+          "accept": [
+            "value"
+          ],
+          "note": "The changeover should be automatic. Manually, push the SPD knob once so the bug changes to Mach. The IAS/Mach transition usually happens around 31,000 ft.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Cruise Altitude",
+          "response": "level off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cruise Speed",
+          "response": "per the fms schedule",
+          "accept": [
+            "check"
+          ],
+          "note": "With E2 Mode and the SPD mode in FMS, the speed sets automatically to 270 kts / M0.720 and holds it until the next phase of flight.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "True Airspeed",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "At 31,000 ft, MCT achieves 420 kts TAS, which is where the HA420 gets its name. Ground speed depends on winds aloft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments and CAS",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Approach",
+          "response": "load in the fms before tod",
+          "accept": [
+            "check"
+          ],
+          "note": "HOME > Flight Plan > Proc > Approach. Select the approach and transition and enter the minimums, then load.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Vertical Situation Display",
+          "response": "enable as desired",
+          "accept": [
+            "check"
+          ],
+          "note": "GTC > HOME > MAP > MAP Settings > Inset Window > VERT Situation Display. The TOD donut also shows on the map.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "Altitude Preselector",
+          "response": "set on the gfc",
+          "accept": [
+            "on",
+            "set",
+            "value"
+          ],
+          "note": "Set to the next constraint or the platform altitude.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "VNAV",
+          "response": "press on the gfc",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "VNAV Mode",
+          "response": "verify armed",
+          "accept": [
+            "set"
+          ],
+          "note": "VALT in green at the cruise altitude and PATH in white on the PFD.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Speeds",
+          "response": "load and display",
+          "accept": [
+            "check"
+          ],
+          "note": "GTC > HOME > Speed Bugs, press Get From Sim to sync the weights, select All On and verify on the PFD.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Field Elevation",
+          "response": "verify",
+          "accept": [
+            "check"
+          ],
+          "note": "Set automatically when the approach is loaded. Verify the LFE on the EIS display.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Anti-Ice",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "The CAS messages will notify the pilot if ice is detected.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "set at the transition altitude",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Set the PFD and standby to the local setting passing 18,000 ft.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": 1013.25,
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "approach": {
+      "title": "approach",
+      "items": [
+        {
+          "challenge": "Seats and Signs",
+          "response": "adjust seats and belts",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passenger Briefing",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Signs",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Avionics",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "With the approach loaded, the altitude preselector set to the FAF and the approach clearance received, arm APR mode on the GFC.",
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Data",
+          "response": "set and confirmed",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Check the V-speeds on the PFD.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "CAS Messages",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Approach Briefing",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set to / appr",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "With E2 Mode the HJet slows automatically to 250 kts before 10,000 ft, then to 200 kts below 300 AGL within 10 nm.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Approach Mode",
+          "response": "armed - loc and gs in white",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Navaid",
+          "response": "tuned and identified in nav 1",
+          "accept": [
+            "value"
+          ],
+          "note": "The G3000 auto-switches the frequency and the NAV source at the intermediate fix.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Landing Gear",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "note": "The manual lowers the gear when the glideslope is one dot above.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Speedbrake",
+          "response": "verify retracted",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "speedbrake_pct",
             "op": "max",
-            "value": 10
-          }
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set for landing",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Target Speed",
+          "response": "vref",
+          "accept": [
+            "check"
+          ],
+          "note": "With E2 Mode the HJet reduces the FMS speed to Vap once the gear and final flaps are deployed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot / Yaw Damper / Autothrottle",
+          "response": "disengage",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Autopilot and Yaw Damper",
+          "response": "disconnected at minimums",
+          "accept": [
+            "check"
+          ],
+          "note": "Press the red button on the left-hand side of the yoke.",
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Thrust",
+          "response": "idle at 50 ft agl",
+          "accept": [
+            "value"
+          ],
+          "note": "Smoothly reduce thrust and touch down with minimal flare.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose Wheel",
+          "response": "lower gently to the runway",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "smoothly apply maximum",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speedbrake",
+          "response": "deploy",
+          "accept": [
+            "check"
+          ],
+          "note": "Maintain braking until 40 kts. With E2 Mode the spoilers deploy automatically when the brakes are applied and stow automatically at 30 kts.",
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "min",
+            "value": 90
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Cabin Signs",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Anti-Ice",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speedbrake",
+          "response": "verify ret",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "Leave at TO/APPR if iced.",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Trims",
+          "response": "set - triangles in the green",
+          "accept": [
+            "set",
+            "value",
+            "green"
+          ],
+          "execution": "manual"
         }
       ]
     },
@@ -88,6 +1361,7 @@
           "response": "set",
           "accept": [
             "set",
+            "value",
             "on",
             "check"
           ],
@@ -95,7 +1369,8 @@
             "var": "parking_brake",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Engine Anti-Ice",
@@ -103,21 +1378,98 @@
           "accept": [
             "off",
             "check"
-          ]
+          ],
+          "check": {
+            "var": "engine_anti_ice_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "External Power",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
         },
         {
           "challenge": "Thrust Levers",
-          "response": "cut-off",
+          "response": "cut off",
           "accept": [
             "off",
             "set",
             "check"
           ],
           "check": {
-            "var": "engines_running",
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Cabin Signs",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oxygen Supply",
+          "response": "pull off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "oxygen_on",
             "op": "eq",
             "value": false
-          }
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Doors",
+          "response": "open",
+          "accept": [
+            "check"
+          ],
+          "note": "Open the doors before the battery goes off. How you leave the aircraft, including passengers, cargo and every switch, persists to your next flight.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "release",
+          "accept": [
+            "check",
+            "set",
+            "value",
+            "on"
+          ],
+          "note": "CAUTION: Releasing the parking brake makes ground power unavailable and disconnects the GPU. On a turnaround, leave the parking brake set so ground power stays available.",
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Battery",
+          "response": "off",
+          "accept": [
+            "off",
+            "check",
+            "on"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Cabin Signs and Oxygen Supply",
@@ -126,19 +1478,6 @@
             "off",
             "check"
           ]
-        },
-        {
-          "challenge": "Battery",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": false
-          }
         }
       ]
     }

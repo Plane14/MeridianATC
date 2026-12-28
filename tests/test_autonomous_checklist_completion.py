@@ -278,8 +278,8 @@ def test_lancair_cannot_command_cutoff_after_start(tmp_path):
 
     for rules in ("vfr", "ifr"):
         assert ("max", 10) in condition_settings("before_start", rules)
+        assert ("near", 50) in condition_settings("engine_start", rules)
         after_start = condition_settings("after_start", rules)
-        assert ("near", 50) in after_start
         assert ("max", 10) not in after_start
 
 
@@ -358,7 +358,7 @@ def test_a_cool_down_step_without_a_started_clock_is_not_held():
     fo, runner, state = _shutdown_fo(
         "idle 2 minutes, cutoff", shutdown_at=0.0)
     fo._drive_checklist(state, 1.0)
-    fo._drive_checklist(state, 4.0)
+    fo._drive_checklist(state, 5.0)
     runner.tick(state)
     assert runner.snapshot(state)["active"]["index"] == 1
 
@@ -370,7 +370,7 @@ def test_a_fixed_wing_cool_down_step_is_not_held_by_the_rotorcraft_gate():
         "idle 2 minutes, cutoff", shutdown_at=time.monotonic(), rotor=False,
         state=state)
     fo._drive_checklist(state, 1.0)
-    fo._drive_checklist(state, 4.0)
+    fo._drive_checklist(state, 5.0)
     runner.tick(state)
     assert runner.snapshot(state)["active"]["index"] == 1
 
@@ -420,3 +420,211 @@ def test_a_negative_monotonic_shutdown_clock_can_be_cooled():
     fo._drive_checklist(state, 3.0)
     runner.tick(state)
     assert runner.snapshot(state)["active"]["index"] == 1
+
+
+def _single_check_runner(check, state, response="on"):
+    runner = ChecklistRunner(Mock())
+    item = Item({"en": "Battery"}, {"en": response}, accept=(response,),
+                checks=(check,), execution="verified")
+    runner.begin(Book("piston_single", "C172", {
+        "before_start": Checklist("before_start", {"en": "before start"}, (item,))
+    }))
+    runner.start("before_start")
+    runner.tick(state)
+    return runner
+
+
+def test_strict_verification_missing_data_is_open_not_agreement():
+    state = SimpleNamespace(battery_master=None, unavailable=(), engine_count=1)
+    runner = _single_check_runner(Check("battery_master", "eq", True), state)
+
+    assert runner.confirm()
+    runner.tick(state)
+    assert runner._run.objected
+    assert "before_start" not in runner.done
+
+    # Repeating the answer does not manufacture evidence. The card can end,
+    # but the line remains explicitly open and is not a clean completion.
+    assert runner.confirm()
+    runner.tick(state)
+    runner.tick(state)
+    assert "before_start" in runner.done
+    assert runner.open_items["before_start"] == ["Battery"]
+
+    fo = _Harness()
+    fo.state = AutonomousState()
+    fo.crew = SimpleNamespace(checklists=runner)
+    assert not fo._checklist_ready("before_start")
+    assert "before_start" not in fo.state.checklists_finished
+
+
+def test_strict_verification_accepts_a_verified_multiengine_state():
+    state = SimpleNamespace(fuel_pump_on=True, eng2_fuel_pump_on=True,
+                            unavailable=(), engine_count=2)
+    runner = _single_check_runner(Check("fuel_pump_on", "eq", True), state)
+
+    assert runner.confirm()
+    runner.tick(state)
+    assert "before_start" in runner.done
+    assert not runner.open_items
+
+    fo = _Harness()
+    fo.state = AutonomousState()
+    fo.crew = SimpleNamespace(checklists=runner)
+    assert fo._checklist_ready("before_start")
+
+
+def test_strict_verification_requires_every_declared_engine_slot():
+    state = SimpleNamespace(fuel_pump_on=True, eng2_fuel_pump_on=None,
+                            unavailable=(), engine_count=2)
+    runner = _single_check_runner(Check("fuel_pump_on", "eq", True), state)
+
+    assert runner.confirm()
+    runner.tick(state)
+    assert runner._run.objected
+    assert "before_start" not in runner.done
+
+
+def test_jet_start_profiles_match_reference_fuel_and_starter_cutoff():
+    from meridianatc.atc.autonomous.pushback_helpers import PushbackHelpersMixin
+
+    assert PushbackHelpersMixin._jet_start_profile(
+        SimpleNamespace(type_code="B738", title="Boeing 737-800")) == (25.0, 56.0)
+    assert PushbackHelpersMixin._jet_start_profile(
+        SimpleNamespace(type_code="A320", title="Airbus A320")) == (0.0, 50.0)
+    assert PushbackHelpersMixin._jet_start_profile(
+        SimpleNamespace(type_code="B461", title="BAe 146")) == (10.0, 45.0)
+
+
+def test_engine_start_card_does_not_move_procedure_owned_levers_early():
+    fo = _Harness()
+    fo.state = AutonomousState()
+    fo.director = Mock()
+    fo._checklist_sent = set()
+    runner = SimpleNamespace(running="engine_start",
+                             _expected=lambda check: check.value)
+    fo.crew = SimpleNamespace(checklists=runner)
+    state = SimpleNamespace(condition_pct=0.0, unavailable=(), on_ground=True,
+                            ground_speed_kt=0.0, engines_running=False)
+
+    check = Check("condition_pct", "near", 50, 15)
+    assert not fo._move_for_check(state, check)
+    fo.director.condition.assert_not_called()
+
+
+def test_engine_named_checklist_lines_move_only_that_engine():
+    fo = _Harness()
+    fo.state = AutonomousState()
+    fo.director = Mock()
+    fo._checklist_sent = set()
+    runner = SimpleNamespace(running="shutdown",
+                             _expected=lambda check: check.value)
+    fo.crew = SimpleNamespace(checklists=runner)
+    state = SimpleNamespace(condition_pct=0.0, eng2_condition_pct=50.0,
+                            engine_count=2, unavailable=(), on_ground=True,
+                            ground_speed_kt=0.0)
+    item = SimpleNamespace(
+        checks=(Check("condition_pct", "near", 50, 15),),
+        challenge_in=lambda lang: "Left condition lever",
+        response_in=lambda lang: "low idle")
+
+    assert fo._perform_check_item(state, item)
+    assert any(call.args[0] == "GENERAL ENG MIXTURE LEVER POSITION:1"
+               for call in fo.director.write.call_args_list) \
+        or any(call.args[0] == "TURB ENG CONDITION LEVER POSITION:1"
+               for call in fo.director.write.call_args_list)
+    assert not any(str(call.args[0]).endswith(":2")
+                   for call in fo.director.write.call_args_list)
+
+
+def test_checklist_line_engine_detection():
+    item = SimpleNamespace(
+        challenge_in=lambda lang: "Right ignition and engine start switch",
+        response_in=lambda lang: "on")
+    assert ChecklistsMixin._item_engine(item) == 2
+    item = SimpleNamespace(
+        challenge_in=lambda lang: "Both ignition switches",
+        response_in=lambda lang: "on")
+    assert ChecklistsMixin._item_engine(item) is None
+
+
+def test_shutdown_cutoff_gate_distinguishes_cooldown_from_cutoff_steps():
+    def fo_at(challenge, response):
+        item = Item({"en": challenge}, {"en": response})
+        cards = {"shutdown": object()}
+        runner = SimpleNamespace(
+            done=set(), open_items={}, running="shutdown", rules="vfr",
+            book=SimpleNamespace(for_rules=lambda rules: cards),
+            pending=lambda: (item, "waiting"))
+        fo = _Harness()
+        fo.state = AutonomousState()
+        fo.crew = SimpleNamespace(checklists=runner)
+        return fo
+
+    assert not fo_at("Engine Cooldown", "1 minute at idle")._shutdown_checklist_allows_cutoff()
+    assert fo_at("Start Levers", "cutoff")._shutdown_checklist_allows_cutoff()
+    assert fo_at("ENGINE 2", "shutdown")._shutdown_checklist_allows_cutoff()
+    assert fo_at("Condition Levers", "fuel cutoff")._shutdown_checklist_allows_cutoff()
+    assert fo_at("Mixture", "idle cutoff")._shutdown_checklist_allows_cutoff()
+
+
+def test_no_check_strips_verification_but_keeps_physical_action():
+    item = Item({"en": "Fuel pump"}, {"en": "on"},
+                checks=(Check("fuel_pump_on", "eq", True),))
+    book = Book("piston_single", "C172", {
+        "shutdown": Checklist("shutdown", {"en": "shutdown"}, (item,))})
+    checklist_files._uncheck(book, {"fuel_pump_on"})
+    stripped = book.checklists["shutdown"].items[0]
+    assert not stripped.checks
+    assert [a.var for a in stripped.actions] == ["fuel_pump_on"]
+
+    fo = _Harness()
+    fo.state = AutonomousState()
+    fo.crew = SimpleNamespace(checklists=SimpleNamespace(
+        running="", strict_verification=True))
+    fo.director = Mock()
+    fo._checklist_sent = set()
+    state = SimpleNamespace(
+        unavailable=(), on_ground=True, ground_speed_kt=0.0,
+        engine_count=1, source="simconnect")
+    assert fo._perform_check_item(state, stripped)
+    fo.director.write.assert_called_with(
+        "GENERAL ENG FUEL PUMP SWITCH:1", 1.0)
+
+
+def test_checklist_line_engine_detection_accepts_r_l_prefixes():
+    item = SimpleNamespace(
+        challenge_in=lambda lang: "R Boost Pump",
+        response_in=lambda lang: "on")
+    assert ChecklistsMixin._item_engine(item) == 2
+    item = SimpleNamespace(
+        challenge_in=lambda lang: "L Boost Pump",
+        response_in=lambda lang: "on")
+    assert ChecklistsMixin._item_engine(item) == 1
+
+
+def test_checklist_gates_can_be_relaxed_without_hiding_open_items_from_the_runner():
+    fo = _fo({"before_takeoff": object()})
+    fo.config = SimpleNamespace(
+        immersion=SimpleNamespace(
+            first_officer=SimpleNamespace(checklist_gates=False)))
+    assert fo._checklist_ready("before_takeoff")
+
+
+def test_takeoff_flap_retraction_waits_until_safely_airborne():
+    item = SimpleNamespace(checks=(Check("flaps_index", "eq", 0),))
+    runner = SimpleNamespace(running="takeoff",
+                             _expected=lambda check: check.value)
+    ground = SimpleNamespace(on_ground=True, altitude_agl_ft=0.0)
+    airborne = SimpleNamespace(on_ground=False, altitude_agl_ft=500.0)
+    assert ChecklistsMixin._phase_condition_pending(runner, item, ground)
+    assert not ChecklistsMixin._phase_condition_pending(runner, item, airborne)
+
+
+def test_shutdown_cooldown_line_is_a_timed_hold_not_an_instant_answer():
+    fo = _Harness()
+    fo._checklist_item_since = 100.0
+    runner = SimpleNamespace(running="shutdown")
+    item = Item({"en": "Engine Cooldown"}, {"en": "1 minute at idle"})
+    assert fo._shutdown_cooldown_pending(runner, item, 130.0)
+    assert not fo._shutdown_cooldown_pending(runner, item, 161.0)

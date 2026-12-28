@@ -10,10 +10,645 @@
   ],
   "checklists": {
     "preflight": {
-      "title": {
-        "en": "preflight"
-      },
+      "title": "preflight",
       "items": [
+        {
+          "challenge": "Weather Briefing (METAR / TAF)",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "The AE300 is a Jet A-1 diesel. Fuel temperature below -25 degC is a red-range limit, so a cold-soaked night stop matters more here than it would in an avgas single. The AE300 is a Jet A-1 diesel. Fuel temperature below -25 degC is a red-range limit, so a cold-soaked night stop matters more here than it would in an avgas single. The AE300 is a Jet A-1 diesel. Fuel temperature below -25 degC is a red-range limit, so a cold-soaked night stop matters more here than it would in an avgas single. The AE300 is a Jet A-1 diesel. Fuel temperature below -25 degC is a red-range limit, so a cold-soaked night stop matters more here than it would in an avgas single. The AE300 is a Jet A-1 diesel. Fuel temperature below -25 degC is a red-range limit, so a cold-soaked night stop matters more here than it would in an avgas single. The AE300 is a Jet A-1 diesel. Fuel temperature below -25 degC is a red-range limit, so a cold-soaked night stop matters more here than it would in an avgas single. The AE300 is a Jet A-1 diesel. Fuel temperature below -25 degC is a red-range limit, so a cold-soaked night stop matters more here than it would in an avgas single. The AE300 is a Jet A-1 diesel. Fuel temperature below -25 degC is a red-range limit, so a cold-soaked night stop matters more here than it would in an avgas single. The AE300 is a Jet A-1 diesel. Fuel temperature below -25 degC is a red-range limit, so a cold-soaked night stop matters more here than it would in an avgas single. Check current conditions and forecast.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Check for runway closures and airspace restrictions."
+        },
+        {
+          "challenge": "Fuel Grade",
+          "response": "jet a-1 confirmed",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: AFM 2.14: JET A, JET A-1, TS-1, RT, No. 3 Jet Fuel or JP-8 only. The AE300 does not run on avgas.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Required",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Standard tanks 2 x 14.0 US gal usable. Long range tanks 2 x 19.5 US gal usable, indicating a maximum of 14 US gal per tank. Fuel flow is 5.6 US gal/h at 65% and 6.6 US gal/h at 75%. Standard tanks 2 x 14.0 US gal usable. Long range tanks 2 x 19.5 US gal usable, indicating a maximum of 14 US gal per tank. Fuel flow is 5.6 US gal/h at 65% and 6.6 US gal/h at 75%. Standard tanks 2 x 14.0 US gal usable. Long range tanks 2 x 19.5 US gal usable, indicating a maximum of 14 US gal per tank. Fuel flow is 5.6 US gal/h at 65% and 6.6 US gal/h at 75%. Standard tanks 2 x 14.0 US gal usable. Long range tanks 2 x 19.5 US gal usable, indicating a maximum of 14 US gal per tank. Fuel flow is 5.6 US gal/h at 65% and 6.6 US gal/h at 75%. Standard tanks 2 x 14.0 US gal usable. Long range tanks 2 x 19.5 US gal usable, indicating a maximum of 14 US gal per tank. Fuel flow is 5.6 US gal/h at 65% and 6.6 US gal/h at 75%. Standard tanks 2 x 14.0 US gal usable. Long range tanks 2 x 19.5 US gal usable, indicating a maximum of 14 US gal per tank. Fuel flow is 5.6 US gal/h at 65% and 6.6 US gal/h at 75%. Standard tanks 2 x 14.0 US gal usable. Long range tanks 2 x 19.5 US gal usable, indicating a maximum of 14 US gal per tank. Fuel flow is 5.6 US gal/h at 65% and 6.6 US gal/h at 75%. Standard tanks 2 x 14.0 US gal usable. Long range tanks 2 x 19.5 US gal usable, indicating a maximum of 14 US gal per tank. Fuel flow is 5.6 US gal/h at 65% and 6.6 US gal/h at 75%. Standard tanks 2 x 14.0 US gal usable. Long range tanks 2 x 19.5 US gal usable, indicating a maximum of 14 US gal per tank. Fuel flow is 5.6 US gal/h at 65% and 6.6 US gal/h at 75%. Calculate fuel required for trip plus reserve.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: AFM 2.7: max take-off mass 1,280 kg (1,310 kg with MAEM 40-662), max landing mass 1,216 kg (1,280 kg with MAEM 40-574), max zero fuel mass 1,200 kg, minimum flight mass 940 kg. CAUTION: AFM 2.7: max take-off mass 1,280 kg (1,310 kg with MAEM 40-662), max landing mass 1,216 kg (1,280 kg with MAEM 40-574), max zero fuel mass 1,200 kg, minimum flight mass 940 kg. CAUTION: AFM 2.7: max take-off mass 1,280 kg (1,310 kg with MAEM 40-662), max landing mass 1,216 kg (1,280 kg with MAEM 40-574), max zero fuel mass 1,200 kg, minimum flight mass 940 kg. CAUTION: AFM 2.7: max take-off mass 1,280 kg (1,310 kg with MAEM 40-662), max landing mass 1,216 kg (1,280 kg with MAEM 40-574), max zero fuel mass 1,200 kg, minimum flight mass 940 kg. CAUTION: AFM 2.7: max take-off mass 1,280 kg (1,310 kg with MAEM 40-662), max landing mass 1,216 kg (1,280 kg with MAEM 40-574), max zero fuel mass 1,200 kg, minimum flight mass 940 kg. CAUTION: AFM 2.7: max take-off mass 1,280 kg (1,310 kg with MAEM 40-662), max landing mass 1,216 kg (1,280 kg with MAEM 40-574), max zero fuel mass 1,200 kg, minimum flight mass 940 kg. CAUTION: AFM 2.7: max take-off mass 1,280 kg (1,310 kg with MAEM 40-662), max landing mass 1,216 kg (1,280 kg with MAEM 40-574), max zero fuel mass 1,200 kg, minimum flight mass 940 kg. CAUTION: AFM 2.7: max take-off mass 1,280 kg (1,310 kg with MAEM 40-662), max landing mass 1,216 kg (1,280 kg with MAEM 40-574), max zero fuel mass 1,200 kg, minimum flight mass 940 kg. CAUTION: AFM 2.7: max take-off mass 1,280 kg (1,310 kg with MAEM 40-662), max landing mass 1,216 kg (1,280 kg with MAEM 40-574), max zero fuel mass 1,200 kg, minimum flight mass 940 kg. Verify within limits.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Baggage Loading",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "Standard compartment 30 kg. With the extended compartment: 45 kg behind the rear seats, 18 kg in the extension, 45 kg total across both.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Take-Off and Landing Performance",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "AFM 5.3.7 / 5.3.12 at sea level ISA: take-off ground roll 391 m (1,283 ft), landing ground roll 318 m (1,043 ft) flaps LDG. Max demonstrated crosswind 25 kt.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Plan / G1000 NXi Route",
+          "response": "prepared",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ATIS",
+          "response": "obtained",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Aircraft Papers",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot Cover",
+          "response": "removed",
+          "accept": [
+            "check",
+            "complete",
+            "on",
+            "off"
+          ],
+          "execution": "manual",
+          "note": "Remove - check for pitot blockage."
+        },
+        {
+          "challenge": "Interior",
+          "response": "checked for foreign or loose objects",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "checked free",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Circuit Breakers",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "CHECK IN."
+        },
+        {
+          "challenge": "Fuel Valve",
+          "response": "normal",
+          "accept": [
+            "check",
+            "on",
+            "set"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "fuel_selector",
+            "op": "ne",
+            "value": 0
+          }
+        },
+        {
+          "challenge": "Engine Master",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "VOTER Switch",
+          "response": "auto",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Essential Bus",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Avionic Master + Electrics",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Electric Master",
+          "response": "on - voltage checked",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "note": "Normal range is 25 to 30 V. Below 24.1 V is a red-range limit.",
+          "execution": "verified",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Fuel Quantity + Temperature",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "External Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot Heat",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "on",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Stall Warning",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot Tube",
+          "response": "checked",
+          "accept": [
+            "check",
+            "complete",
+            "on",
+            "off"
+          ],
+          "note": "CAUTION: The pitot probe heats quickly. Check it by feel with care. CAUTION: The pitot probe heats quickly. Check it by feel with care. CAUTION: The pitot probe heats quickly. Check it by feel with care. CAUTION: The pitot probe heats quickly. Check it by feel with care. CAUTION: The pitot probe heats quickly. Check it by feel with care. CAUTION: The pitot probe heats quickly. Check it by feel with care. CAUTION: The pitot probe heats quickly. Check it by feel with care. CAUTION: The pitot probe heats quickly. Check it by feel with care. CAUTION: The pitot probe heats quickly. Check it by feel with care. Remove - check for pitot blockage.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "External Lights",
+          "response": "checked",
+          "accept": [
+            "check",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot Heat / External Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Electric Master",
+          "response": "off - key removed",
+          "accept": [
+            "off",
+            "on",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "note": "Normal range is 25 to 30 V. Below 24.1 V is a red-range limit."
+        },
+        {
+          "challenge": "Left Main Gear",
+          "response": "wheel fairing, tire, slip mark checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Also check the brake and hydraulic line.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Wing Surfaces",
+          "response": "leading edge, top and bottom checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Fuel Tank",
+          "response": "drained and sample checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Air Intake",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Confirm the winter baffle is fitted or removed to suit the outside air temperature.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Fuel Vent and Filler Cap",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot Probe",
+          "response": "checked - cover removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing / Taxi Light",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Wing Tip, Position Light, Static Dischargers",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Aileron and Flap",
+          "response": "freedom of movement, hinges, linkage checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Fuselage, Canopy and Rear Door",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Antennas",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevator and Rudder",
+          "response": "freedom of movement, hinges checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trim Tab",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tail Skid, Lower Fin, Static Dischargers",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Fuselage, Rear Window and Canopy",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Flap and Aileron",
+          "response": "freedom of movement, hinges, linkage checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Wing Tip, Position Light, Static Dischargers",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Wing Surfaces",
+          "response": "leading edge, top and bottom checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Fuel Filler Cap and Vent",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Cooler Air Inlet and Outlet",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Check the winter baffle here as well.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Fuel Tank",
+          "response": "drained",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Main Gear",
+          "response": "wheel fairing, tire, slip mark checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Also check the brake and hydraulic line.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose Section",
+          "response": "oat sensor, propeller, spinner, cowling checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose Gear",
+          "response": "wheel fairing, tire, slip mark checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Oil Level",
+          "response": "5.0 - 7.0 litres",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: AFM 2.4: minimum 5.0 l, maximum 7.0 l, maximum consumption 0.1 l/h.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Gearbox Oil Level",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Gascolator",
+          "response": "drained and sample checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Chocks and Towbar",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Initialize Profile",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "AUX page 4, MAP setup.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Plan",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radios",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "COM, NAV, ADF, DME, CDI, BRG 1/2, AUX page 3, RAIM.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Performance",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Speed bugs and flight ID if applicable.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMS Setup",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DISCONN",
+          "response": "press - electric trim not working",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AP",
+          "response": "on - annunciations and fd checked",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DISCONN",
+          "response": "press - ap off checked",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GA Button",
+          "response": "press - fd commands climb, fd off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot Test",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
         {
           "challenge": "Weather Briefing (METAR / TAF)",
           "response": "check",
@@ -58,21 +693,6 @@
           "note": "Remove - check for pitot blockage."
         },
         {
-          "challenge": "Parking Brake",
-          "response": "set",
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ]
-        },
-        {
           "challenge": "Control Wheel Lock",
           "response": "check",
           "accept": [
@@ -111,14 +731,6 @@
             "off",
             "check"
           ]
-        },
-        {
-          "challenge": "Fuel Quantity",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "CHECK VISUALLY."
         },
         {
           "challenge": "Control Surfaces",
@@ -185,26 +797,14 @@
         {
           "challenge": "Brakes",
           "response": "set",
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          },
           "accept": [
             "set",
             "on",
             "off",
             "check"
           ],
-          "note": "TEST and SET."
-        },
-        {
-          "challenge": "Circuit Breakers",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "CHECK IN."
+          "note": "TEST and SET.",
+          "execution": "manual"
         },
         {
           "challenge": "Electrical Equipment",
@@ -235,10 +835,57 @@
       "title": "before start",
       "items": [
         {
+          "challenge": "Preflight Check",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Baggage and Tow Bar",
+          "response": "secured",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Valve",
+          "response": "normal / secured",
+          "accept": [
+            "check",
+            "on",
+            "set"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "fuel_selector",
+            "op": "ne",
+            "value": 0
+          }
+        },
+        {
+          "challenge": "Power Lever",
+          "response": "idle",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
           "challenge": "Parking Brake",
           "response": "set",
           "accept": [
             "set",
+            "value",
             "on",
             "check"
           ],
@@ -246,7 +893,290 @@
             "var": "parking_brake",
             "op": "eq",
             "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Alternate Air",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Electric Master",
+          "response": "off",
+          "accept": [
+            "off",
+            "on",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
           }
+        },
+        {
+          "challenge": "Avionic Master",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Essential Bus",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Alternate Static",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Master",
+          "response": "off",
+          "accept": [
+            "off",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "VOTER Switch",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "All Light Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency Switch",
+          "response": "off / guarded",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ELT",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Circuit Breakers",
+          "response": "checked in",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flap Selector",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pitot Heat",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Transfer",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "External Power",
+          "response": "connect if used",
+          "accept": [
+            "check"
+          ],
+          "note": "Only when starting on external power. Check the propeller clear before connecting.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Electric Master",
+          "response": "on - avionic fan noise checked",
+          "accept": [
+            "on",
+            "check",
+            "off"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Rudder Pedals",
+          "response": "adjusted",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passengers",
+          "response": "instructed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seat Belts",
+          "response": "fastened",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rear Door",
+          "response": "closed and latched",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Front Canopy",
+          "response": "pos 1 or 2",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "G1000 NXi",
+          "response": "powered, acknowledged",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MFD - EIS",
+          "response": "engine",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Quantity",
+          "response": "checked, reset / set if required",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "note": "CAUTION: With long range tanks an indication of 14 US gal means 19.5 US gal must be confirmed by other means. The indicator saturates at 14 US gal per tank. CAUTION: With long range tanks an indication of 14 US gal means 19.5 US gal must be confirmed by other means. The indicator saturates at 14 US gal per tank. CAUTION: With long range tanks an indication of 14 US gal means 19.5 US gal must be confirmed by other means. The indicator saturates at 14 US gal per tank. CAUTION: With long range tanks an indication of 14 US gal means 19.5 US gal must be confirmed by other means. The indicator saturates at 14 US gal per tank. CAUTION: With long range tanks an indication of 14 US gal means 19.5 US gal must be confirmed by other means. The indicator saturates at 14 US gal per tank. CAUTION: With long range tanks an indication of 14 US gal means 19.5 US gal must be confirmed by other means. The indicator saturates at 14 US gal per tank. CAUTION: With long range tanks an indication of 14 US gal means 19.5 US gal must be confirmed by other means. The indicator saturates at 14 US gal per tank. CHECK VISUALLY.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Temperature",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Green range is -20 to 55 degC. Below -25 degC or above 60 degC is a red-range limit.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Total Time in Service",
+          "response": "noted",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ACL (Strobe)",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Fuel Valve",
@@ -263,40 +1193,6 @@
           }
         },
         {
-          "challenge": "Power Lever",
-          "response": "idle",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "throttle_pct",
-            "op": "max",
-            "value": 10
-          }
-        },
-        {
-          "challenge": "Electric Master",
-          "response": "on",
-          "accept": [
-            "on",
-            "check"
-          ],
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Engine Master",
-          "response": "on",
-          "accept": [
-            "on",
-            "check"
-          ]
-        },
-        {
           "challenge": "Beacon / Strobe",
           "response": "on",
           "accept": [
@@ -311,6 +1207,963 @@
         }
       ]
     },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "Propeller Area",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Master",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Annunciations / Engine Instruments",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Glow Indication",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "The AE300 pre-heats before it will start. Wait for the glow annunciation to extinguish before turning the start key.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Start Key",
+          "response": "start",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oil Pressure",
+          "response": "outside red within 3 sec",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Voltage, Electrical Load",
+          "response": "check indication",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Annunciations / Engine Instruments",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "External Power",
+          "response": "disconnect if used",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oil Pressure",
+          "response": "checked",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "note": "Normal range 2.5 to 6.0 bar. Yellow 0.9 to 2.5 bar at low temperature during warm-up.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "RPM 710 +/- 30",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Circuit Breakers",
+          "response": "checked in",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot Heat",
+          "response": "on - annunciation + amps checked",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pitot Heat",
+          "response": "off",
+          "accept": [
+            "off",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Avionics Master",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "Flood Light",
+          "response": "checked, on as required",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Position Lights",
+          "response": "on as required",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "full travel checked, then t/o",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters (2)",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Standby Horizon",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "code / mode checked",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "transponder_code",
+            "op": "eq",
+            "value": "$squawk"
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Temperatures",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "released",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Max power 50% until engine temperatures are in the green range.",
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "taxi": {
+      "title": "taxi",
+      "items": [
+        {
+          "challenge": "Brakes",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Instruments",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Seat Belts",
+          "response": "fastened",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Adjustable Backrests",
+          "response": "upright",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rear Door",
+          "response": "closed + latched",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Front Canopy",
+          "response": "closed + latched",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Door Warning Light",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Circuit Breakers",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Electric Elevator Trim",
+          "response": "checked, t/o set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "checked t/o",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Power Lever",
+          "response": "idle",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "MFD - EIS",
+          "response": "engine",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Engine temperatures must be in the green range before the ECU test. A gearbox temperature of at least 38 degC is recommended. Warm up at max 50% power.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "VOTER Switch",
+          "response": "a, auto, b, auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECU Test Button",
+          "response": "press and hold",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECU A/B FAIL",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller",
+          "response": "cycling 2 times > 1800 rpm",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECU A/B FAIL",
+          "response": "off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECU Test Button",
+          "response": "release",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECU Test",
+          "response": "performed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot Heat",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "code / mode checked",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "transponder_code",
+            "op": "eq",
+            "value": "$squawk"
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "MFD - EIS",
+          "response": "default",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "released",
+          "accept": [
+            "check",
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Landing Light",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Approach Sector",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Runway",
+          "response": "identified",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Available Power Check",
+          "response": "performed",
+          "accept": [
+            "check"
+          ],
+          "note": "10 seconds at MAX power: RPM 2200 to 2300, minimum 2100 below -10 degC, and load at or above the table figure.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Power Lever",
+          "response": "max",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "checked in green",
+          "accept": [
+            "check",
+            "green"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotation (Vr)",
+          "response": "67 kias",
+          "accept": [
+            "value"
+          ],
+          "note": "At 1,280 kg. Vr is 56 KIAS at 940 kg, 58 at 1,000 kg, 61 at 1,100 kg and 65 at 1,200 kg.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Initial Climb (V50)",
+          "response": "72 kias",
+          "accept": [
+            "value"
+          ],
+          "note": "Speed to 50 ft at 1,280 kg. 62 KIAS at 940 kg.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Climb (Flaps T/O)",
+          "response": "72 kias",
+          "accept": [
+            "value"
+          ],
+          "note": "Vy up to a safe altitude.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Safe Altitude",
+          "response": "passed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Climb Power",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_takeoff": {
+      "title": "after takeoff",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "checked up",
+          "accept": [
+            "up",
+            "check"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Climb Power",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cruise Climb Speed (Flaps UP)",
+          "response": "88 kias",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Light",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Cruise Power",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Max continuous 92% / 2100 RPM, 8.3 US gal/h. 75% gives 6.6 US gal/h, 60% gives 5.1 US gal/h.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "monitored",
+          "accept": [
+            "check"
+          ],
+          "note": "Coolant 60 to 95 degC green, oil 50 to 135 degC green, gearbox 35 to 115 degC green, load up to 92% green.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Transfer",
+          "response": "repeat as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Maximum Fuel Unbalance",
+          "response": "9 us gal",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: Long range tanks: the maximum permissible difference between the left and right tank is 9 US gal (approx. 34 litres).",
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "Landing Data",
+          "response": "received",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters (2)",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "COM / NAV / FMS",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seat Belts",
+          "response": "fastened",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Adjustable Backrests",
+          "response": "upright",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Transfer",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "checked released",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Light",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Flaps (Downwind, Latest Base Leg)",
+          "response": "t/o",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Vfe with flaps T/O is 110 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps (On Final)",
+          "response": "ldg",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Vfe with flaps LDG is 98 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Approach Speed (Vref, Flaps LDG)",
+          "response": "76 kias",
+          "accept": [
+            "value"
+          ],
+          "note": "At 1,216 kg. 66 KIAS at 940 kg, 68 at 1,000 kg, 72 at 1,100 kg, 77 at 1,280 kg and above.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "go_around": {
+      "title": "go around",
+      "items": [
+        {
+          "challenge": "Power",
+          "response": "max",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "t/o",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Minimum Go-Around Speed (Flaps T/O)",
+          "response": "72 kias",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Take-Off Profile",
+          "response": "continue",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pitot Heat",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Alternate Air",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing / Taxi Light",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
     "shutdown": {
       "title": "shutdown",
       "items": [
@@ -319,6 +2172,7 @@
           "response": "set",
           "accept": [
             "set",
+            "value",
             "on",
             "check"
           ],
@@ -326,20 +2180,47 @@
             "var": "parking_brake",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Power Lever",
-          "response": "idle (max 10 percent) for 1 minute cool-down",
+          "response": "max 10% for 1 min",
           "accept": [
+            "value",
             "set",
             "check"
           ],
+          "execution": "verified",
           "check": {
             "var": "throttle_pct",
             "op": "max",
             "value": 10
           }
+        },
+        {
+          "challenge": "ELT",
+          "response": "check not activated",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MFD - EIS",
+          "response": "engine page - checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MFD - EIS",
+          "response": "ttl time in svc noted",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
         },
         {
           "challenge": "Avionic Master",
@@ -348,11 +2229,109 @@
             "off",
             "check"
           ],
+          "execution": "verified",
           "check": {
             "var": "avionics_master",
             "op": "eq",
             "value": false
           }
+        },
+        {
+          "challenge": "Electrical Consumers Except ACL (Strobe)",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Master",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ACL (Strobe)",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Indications",
+          "response": "wait for x-out",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Electric Master",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Start Key",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "released - chocks in place",
+          "accept": [
+            "check",
+            "set",
+            "value",
+            "on"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pitot Probe",
+          "response": "covered",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tie Down Ropes",
+          "response": "attached to mooring points",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
         },
         {
           "challenge": "Electrical Consumers and Lights",
@@ -363,32 +2342,6 @@
           ],
           "check": {
             "var": "beacon_light",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Engine Master",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "engines_running",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Electric Master",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "battery_master",
             "op": "eq",
             "value": false
           }

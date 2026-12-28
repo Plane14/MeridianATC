@@ -747,6 +747,20 @@ class XPlaneControls:
             return self.set_variable(
                 f"GENERAL ENG MIXTURE LEVER POSITION:{index + 1}",
                 value * 50.0)
+        if name.startswith("GENERAL ENG FUEL VALVE:"):
+            try:
+                index = int(name.rsplit(":", 1)[1]) - 1
+            except ValueError:
+                return False
+            if not (0 <= index < 16):
+                return False
+            # X-Plane has no separate jet fuel-valve actuator: the fuel
+            # lever is the mixture channel on a turbine. MSFS's boolean
+            # valve therefore becomes cutoff/full there, while remaining a
+            # valve write on SimConnect.
+            return self.set_variable(
+                f"GENERAL ENG MIXTURE LEVER POSITION:{index + 1}",
+                100.0 if value else 0.0)
         # The levers that are not the throttle, same 0..100 caller scale.
         # The mixture and prop levers latch their joystick override the way
         # the axes do; the cowl-flap handle has no override flag in X-Plane.

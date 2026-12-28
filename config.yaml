@@ -209,6 +209,8 @@ immersion:
     flare_callouts: false
     notices: false
     radio: false
+    strict_verification: true
+    checklist_gates: true
   callouts: false
   confirmations: false
   checklists: true

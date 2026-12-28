@@ -112,7 +112,13 @@
           "accept": [
             "set",
             "check"
-          ]
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Bleed air",
@@ -378,7 +384,13 @@
           "accept": [
             "off",
             "check"
-          ]
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
         }
       ]
     }

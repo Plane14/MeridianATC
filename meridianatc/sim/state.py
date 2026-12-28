@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 import time
 from dataclasses import dataclass, field, make_dataclass
 
@@ -698,10 +699,15 @@ def engine_vars(var: str):
     sixteen carry it under the eng2_.../eng16_ prefix -- ``eng_itt_c``
     to ``eng2_itt_c`` like ``engines_running`` to ``eng2_combustion``,
     and ``throttle_pct`` to ``eng2_throttle_pct`` like ``fuel_pump_on``
-    to ``eng2_fuel_pump_on``. A variable with no per-engine fields
-    yields names that read back None, and a check against None is
-    agreement: a single answers on engine one alone.
+    to ``eng2_fuel_pump_on``. An already indexed eng2_.../eng16_... name
+    names that engine alone, never a double-prefixed field. A variable
+    with no per-engine fields yields names that read back None, and a
+    check against None is agreement: a single answers on engine one alone.
     """
+    indexed = re.match(r"^eng([2-9]|1[0-6])_(.+)$", var)
+    if indexed:
+        yield var
+        return
     yield var
     for n in range(2, 17):
         if var == "engines_running":

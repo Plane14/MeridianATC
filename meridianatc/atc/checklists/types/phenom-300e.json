@@ -13,6 +13,758 @@
       "title": "preflight",
       "items": [
         {
+          "challenge": "Weather Briefing (METAR / TAF / SIGMET)",
+          "response": "reviewed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "Maximum operating altitude is 45,000 ft. Check the tropopause and winds aloft, and include the destination and alternate.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs",
+          "response": "reviewed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Plan / SimBrief OFP",
+          "response": "loaded",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Planning",
+          "response": "block fuel calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Trip, contingency, alternate, final reserve and taxi.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Balance",
+          "response": "zfw, tow and cg set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "MRW 18,617 lb / 8,444 kg. MTOW 18,551 lb / 8,414 kg. MLW 17,272 lb / 7,834 kg. MZFW 14,263 lb / 6,469 kg.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Performance",
+          "response": "v1, vr, v2 and vfs calculated",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "note": "Runway, flap setting, weight, temperature and any contamination.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Performance",
+          "response": "vref, vac and vfs noted",
+          "accept": [
+            "check"
+          ],
+          "note": "Approach flap 1 / landing flap 3 at 17,042 lb gives VAC 121, VREF 118, VFS 134 KIAS. Approach flap 2 / landing flap FULL at the same weight gives VAC 117, VREF 117, VFS 134 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "SID / STAR / Approach Review",
+          "response": "briefed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Single-Pilot Considerations",
+          "response": "briefed",
+          "accept": [
+            "check"
+          ],
+          "note": "Minimum crew is 1 pilot. Plan the workload for the phases you will be busiest.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency Door Locking Pin",
+          "response": "remove",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency Door",
+          "response": "secured and locked",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Documents, Manuals and Charts",
+          "response": "check on board",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Maintenance Status",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency Equipment",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oxygen Bottle Valve Handle",
+          "response": "push to restore",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SUPPLY CONTROL Knob",
+          "response": "pax auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oxygen Mask Regulator",
+          "response": "check 100 percent",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ELECTRICAL Panel",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BLEED 1 and 2 Switches",
+          "response": "auto",
+          "accept": [
+            "check",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "XBLEED Knob",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TEST Panel",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Circuit Breakers",
+          "response": "check in",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL PUMP 1 and 2 Switches",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "XFEED Knob",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "HYD PUMP SOV 1 and 2 Switches",
+          "response": "open",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ELT Switch",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PUSHER CUTOUT Button",
+          "response": "pushed out",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Gust Lock Pin",
+          "response": "remove",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rudder Pedals",
+          "response": "check unlocked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "HEATING Panel",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ICE PROTECTION Panel",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG GEAR Lever",
+          "response": "dn",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PRESSURIZATION Panel",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AIR CONDITIONING Panel",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG FIRE EXTINGUISHER Panel",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Start / Stop Knobs",
+          "response": "stop",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flap Lever",
+          "response": "zero",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SPEED BRAKE Switch",
+          "response": "close",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Seats and Belts",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "External Lights",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "IASP",
+          "response": "condition, no obstruction",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oxygen Discharge Indicator",
+          "response": "green disk in place",
+          "accept": [
+            "green"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ice Detector",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "If installed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Antennas",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Red Beacon Light",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NLG Doors, Wheel and Tire",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NLG Torque Link",
+          "response": "connected and secured",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NLG Safety Pin",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Forward LH Baggage Compartment Door",
+          "response": "latched",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Radome",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Forward RH Baggage Compartment Door",
+          "response": "latched",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Stand-By Pitot Tube",
+          "response": "condition, no obstruction",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Refueling Panel",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG / Taxi Lights",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuselage Air Inlet",
+          "response": "no obstruction",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Fan",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Air Inlet",
+          "response": "no obstruction",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Starter / Generator Air Inlets",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Drains",
+          "response": "drain and check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Wing Leading Edge",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MLG Doors, Wheels, Brakes and Tires",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MLG Safety Pin",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Cap (Right)",
+          "response": "closed and locked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Navigation / Strobe Lights",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Winglet",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Aileron",
+          "response": "check free",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Spoilers",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Flap",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cowlings",
+          "response": "latched",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Exhausts",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Oil Level",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Vertical Stabilizer",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rudder",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Horizontal Stabilizer",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevator",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Aft Baggage Compartment Door",
+          "response": "latched",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Left Flap",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Spoilers",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Aileron",
+          "response": "check free",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Winglet",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Wing Leading Edge",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Cap (Left)",
+          "response": "closed and locked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MLG (Left)",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BATT 1 and 2 Switches",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "GPU Button",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "If applicable.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "CVDR Panel",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold TEST for 5 seconds.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder / TCAS II",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "If applicable.",
+          "execution": "manual"
+        },
+        {
           "challenge": "Weather Briefing (METAR / TAF)",
           "response": "check",
           "accept": [
@@ -62,19 +814,804 @@
             "op": "eq",
             "value": true
           }
+        }
+      ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "Oxygen Mask Flow and Microphone",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TEST Panel",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SIGNS / OUTLET Switch",
+          "response": "belts / on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "External Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EMER LT Switch",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Quantity and Balance",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: A FUEL IMBALANCE message means the lateral imbalance exceeds 220 lbs.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oxygen Pressure",
+          "response": "check min for dispatch",
+          "accept": [
+            "check"
+          ],
+          "note": "An OXY LO PRES message means supply pressure is below 600 PSI.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG IGNITION Switches",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
         },
         {
           "challenge": "Thrust Levers",
           "response": "idle",
           "accept": [
+            "check",
+            "set"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
             "set",
+            "value",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Doors",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "Associated Start / Stop Knob",
+          "response": "start, then run",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Parameters",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "Check N2, ITT, N1 and oil pressure within limits.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Other Engine",
+          "response": "repeat the sequence",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Idle Period",
+          "response": "minimum 2 minutes",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: Allow a minimum of 2 minutes at or near IDLE before selecting higher thrust settings.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "GPU",
+          "response": "disconnect",
+          "accept": [
+            "check"
+          ],
+          "note": "If applicable.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ELEC EMER Button",
+          "response": "push in",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery 1 and 2 Voltage",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Minimum 23.5 V each.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ELEC EMER Button",
+          "response": "push out",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Stall Protection System (TEST Panel)",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AFCS Control Unit",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Takeoff Data (OAT / ATR)",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Field Elevation",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Speeds (V1, VR, V2, VFS)",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder / TCAS II",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "If applicable.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters (Pilots and IESI)",
+          "response": "set and x-check",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "check free",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trims (Roll, Yaw, Pitch NORM and BKP)",
+          "response": "check / set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flap",
+          "response": "set for takeoff",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "CAUTION: VFE is 180 KIAS at flap 1, 170 KIAS at flap 2, 170 KIAS at flap 3 and 160 KIAS at flap FULL.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "External Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ice Protection",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Takeoff Configuration",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Press the T/O CONFIG button. CAUTION: An aural 'TAKEOFF OK' confirms the correct configuration.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "CAS Messages",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SIGNS / OUTLET Switch",
+          "response": "ped-belts / off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Yaw Damper",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "yaw_damper_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Passengers",
+          "response": "advise",
+          "accept": [
+            "check"
+          ],
+          "note": "Shortly before takeoff.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Shortly before takeoff.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Thrust Levers",
+          "response": "to / ga",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Parameters",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Max takeoff ITT is 725 degC, 700 degC for 5 minutes, 680 degC continuous.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotate at VR",
+          "response": "flap 1: 10.5 degrees / flap 2: 8 degrees",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG GEAR Lever",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "With a positive rate of climb. CAUTION: VLO / VLE is 250 KIAS.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "v2 + 10 kias minimum",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG GEAR Lever",
+          "response": "check up",
+          "accept": [
+            "up",
+            "check"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified",
+          "note": "With a positive rate of climb. CAUTION: VLO / VLE is 250 KIAS."
+        },
+        {
+          "challenge": "Flap",
+          "response": "zero",
+          "accept": [
+            "check"
+          ],
+          "note": "On schedule, at or below VFE.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Levers",
+          "response": "con / clb",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters (Pilots and IESI)",
+          "response": "set and x-check",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Yaw Damper",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "yaw_damper_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Icing Conditions",
+          "response": "verify",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SIGNS / OUTLET Switch",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Above 10,000 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "External Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Above 10,000 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weather Radar",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Above 10,000 ft, if installed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "as required",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "note": "Above 10,000 ft. CAUTION: MMO is M0.80. VMO is per the chart. VO (operating manoeuvring) is 205 KIAS. Turbulent air penetration is 232 KIAS, or 232 KIAS / M0.65 above 32,000 ft.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "Windshield Heating",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "window_heat_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pressurization",
+          "response": "check lfe",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Speeds (VREF, VAC, VFS)",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Icing Conditions",
+          "response": "verify",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SIGNS / OUTLET Switch",
+          "response": "ped-belts / off",
+          "accept": [
+            "off"
+          ],
+          "note": "Below 10,000 ft.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "approach": {
+      "title": "approach",
+      "items": [
+        {
+          "challenge": "External Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passengers",
+          "response": "advise",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "XFEED Knob",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters (Pilots and IESI)",
+          "response": "set and x-check",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Icing Conditions",
+          "response": "verify",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Yaw Damper",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "yaw_damper_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "LDG GEAR Lever",
+          "response": "dn and check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: VLO / VLE is 250 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flap",
+          "response": "set for landing",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "CAUTION: VFE is 170 KIAS at flap 3 and 160 KIAS at flap FULL. Maximum altitude with flaps extended is 18,000 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "vref",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Thrust Levers",
+          "response": "idle",
+          "accept": [
             "check"
           ],
           "check": {
             "var": "throttle_pct",
             "op": "max",
             "value": 10
-          }
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "apply maximum",
+          "accept": [
+            "check"
+          ],
+          "note": "After touchdown. CAUTION: Maximum tire ground speed is 182 kt. Demonstrated crosswind for landing is 28 kt.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "go_around": {
+      "title": "go around",
+      "items": [
+        {
+          "challenge": "TO / GA Button",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Levers",
+          "response": "to / ga",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotate",
+          "response": "flap 3: 8 degrees / flap full: 6 degrees",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flap",
+          "response": "flap 3 to 1 / flap full to 2",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG GEAR Lever",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "With a positive rate of climb.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Minimum Airspeed",
+          "response": "vac",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Acceleration Altitude",
+          "response": "proceed as a normal takeoff",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Flap",
+          "response": "zero",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
         }
       ]
     },
@@ -83,30 +1620,136 @@
       "items": [
         {
           "challenge": "Thrust Levers",
-          "response": "idle for 2 minute cool-down",
+          "response": "idle",
           "accept": [
-            "set",
-            "check"
+            "check",
+            "set"
           ],
+          "note": "CAUTION: Maintain IDLE for at least 2 minutes prior to engine shutdown.",
           "check": {
             "var": "throttle_pct",
             "op": "max",
             "value": 10
-          }
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Emergency / Parking Brake",
-          "response": "set",
+          "response": "apply",
           "accept": [
+            "check",
             "set",
-            "on",
-            "check"
+            "on"
           ],
           "check": {
             "var": "parking_brake",
             "op": "eq",
             "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "HEATING Panel",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "WSHLD OFF, ADS AUTO.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ICE PROTECTION Panel",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "All OFF.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Start / Stop Knobs",
+          "response": "stop",
+          "accept": [
+            "check",
+            "off",
+            "set"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "engines_running",
+            "op": "eq",
+            "value": false
           }
+        },
+        {
+          "challenge": "MFD Status Pages",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SIGNS / OUTLET Switch",
+          "response": "off / on",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oxygen Bottle Valve Handle",
+          "response": "pull to cutout",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EMER LT Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BATT 1 and 2 Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Gust Lock Pin",
+          "response": "install",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rudder Pedals",
+          "response": "lock",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
         },
         {
           "challenge": "Heating and Ice Protection",
@@ -158,5 +1801,8 @@
         }
       ]
     }
-  }
+  },
+  "reference_phases_not_normal": [
+    "Operation in Icing Conditions"
+  ]
 }

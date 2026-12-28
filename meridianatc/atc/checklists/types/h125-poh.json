@@ -1,6 +1,6 @@
 {
   "_comment": "Airbus Helicopters H125 / AS350B3e single-turbine normal flows.",
-  "source": "Airbus H125 Flight Manual operating flows",
+  "source": "flightchecklist.app/msfs/h125",
   "match": [
     "h125",
     "as350",
@@ -8,47 +8,657 @@
     "as50"
   ],
   "checklists": {
-    "before_start": {
-      "title": {
-        "en": "before start",
-        "fr": "avant démarrage"
-      },
+    "preflight": {
+      "title": "preflight",
       "items": [
         {
-          "challenge": "Battery, generator and anti-collision",
-          "response": "on",
+          "challenge": "Types of Operation",
+          "response": "confirmed",
+          "accept": [
+            "check"
+          ],
+          "note": "Section 2.1 para 2: operation is approved out of icing conditions for day VFR, and night VFR when the required equipment is installed and serviceable and such operation is permitted by the flight regulations of the country concerned. CAUTION: The helicopter is approved in the NORMAL category of FAR Part 27.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weather Briefing",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Section 2.1 para 7.2: minimum temperature -40 degC, maximum ISA +35 degC limited to +50 degC. For cold weather operation refer to Supplement 4.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Falling Snow",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs / Airspace",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Performance Limits",
+          "response": "determined",
+          "accept": [
+            "check"
+          ],
+          "note": "Section 4.1 para 3: determine aircraft performance limits for the expected flying conditions, referring to the PERFORMANCE section.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Section 2.1 para 4: maximum permissible weight is 2,250 kg (4,961 lb). Weights beyond 2,250 kg must only be used with jettisonable loads. Lateral CG limits are 0.18 m (7.08 in) left and 0.14 m (5.51 in) right of the aircraft symmetry plane.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cross-Hatched CG Zone",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altitude Planning",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Section 2.1 para 7.1: maximum substantiated pressure altitude is 23,000 ft (7,010 m).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Height / Velocity Diagram",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Section 4.1 para 7 directs the pilot to climb while avoiding entering the height/airspeed diagram.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Planning",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Section 2.1 para 12.4: normal fuels include JP8/F34, Jet A1/F35, Jet A, JP5/F43 and F44. An anti-icing additive is compulsory if OAT is below -20 degC when the fuel does not already contain a fuel system icing inhibitor, at 0.10 to 0.15 percent by volume.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radio Frequencies",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Daily Inspection",
+          "response": "confirmed performed",
+          "accept": [
+            "check"
+          ],
+          "note": "Section 4.1 para 1: ensure the inspection associated with the day's flights has been performed, either by the pilot in accordance with Flight Manual Section 8, or by the aircraft mechanic in accordance with the Master Servicing Recommendations.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ground Around Aircraft",
+          "response": "clean and unobstructed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Blade Socks",
+          "response": "removed (if applicable)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 1 - Transparent Panels",
+          "response": "cleanliness - condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 1 - Total Pressure Head (Pitot)",
+          "response": "cover removed - check clean",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 1 - Landing Gear",
+          "response": "security - visual check",
+          "accept": [
+            "check"
+          ],
+          "note": "Cross-members, skids and wear-resistant plates.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 1 - Sideslip Indicator",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 2 - Engine Air Intake",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "note": "Free of water, snow and foreign matter.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 2 - MGB Cowling",
+          "response": "check mgb oil level",
+          "accept": [
+            "check"
+          ],
+          "note": "Use the steps. Close the cowling and check it is closed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 2 - Main Rotor Head",
+          "response": "inspect",
+          "accept": [
+            "check"
+          ],
+          "note": "Inspect star, sleeves for peeling, spherical thrust bearing and adapters for separation.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 2 - Main Rotor Blades",
+          "response": "security",
+          "accept": [
+            "check"
+          ],
+          "note": "Check attachment and inspect from the ground for signs of impact.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 2 - Tail Pipe Cover (If Fitted)",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 2 - Transmission Deck and Engine",
+          "response": "condition and cleanliness",
+          "accept": [
+            "check"
+          ],
+          "note": "Open the engine cowling to check, then close it.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 2 - Lower Fairing Panels",
+          "response": "closed - check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 2 - Port Hold",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Door opening action, no loose objects, closing and latching.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 2 - Fuel Tank and System",
+          "response": "filler plug closed - check for leaks",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 3 - Heat Shield on Tail Drive Shaft Fairing",
+          "response": "condition and attachments",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 3 - Oil Leaks",
+          "response": "no oil under scuppers",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 3 - Tail Boom and TGB Fairings",
+          "response": "security",
+          "accept": [
+            "check"
+          ],
+          "note": "Dzus fasteners locked.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 3 - Tail Rotor Gear Box",
+          "response": "check oil level",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 4 - Tail Rotor Blades",
+          "response": "condition",
+          "accept": [
+            "check"
+          ],
+          "note": "Condition of skin, no impact damage such as dents, and laminated stops checked for separation.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 4 - Tail Rotor Guard (If Fitted)",
+          "response": "security and condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 5 - Starboard Hold",
+          "response": "check if necessary",
+          "accept": [
+            "check"
+          ],
+          "note": "Open the door, check no loose objects, check the battery connection, close the door and check.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 5 - External Power Receptacle Door",
+          "response": "closed - check",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Station 5 - MGB Cowling",
+          "response": "check engine oil level",
+          "accept": [
+            "check"
+          ],
+          "note": "Use the steps. Check for foreign objects on the transmission deck. Close the cowling and check.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Station 5 - Hydraulic Unit / System",
+          "response": "check reservoir fluid level",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin",
+          "response": "clean",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fire Extinguisher",
+          "response": "fitted",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuses",
+          "response": "fitted",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Objects Carried",
+          "response": "stowed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Door Jettison",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Collective Pitch Control and Yaw Pedals",
+          "response": "free travel",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotor Brake Control",
+          "response": "free movement",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Shut-Off Control",
+          "response": "forward position",
+          "accept": [
+            "check"
+          ],
+          "note": "Snap wire fitted, or plastic guard or snap wire fitted per the later revision. CAUTION: The fuel flow control on the collective grip must not be operated when the aircraft electrical system is switched off.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "MGB, TGB and Engine Fluid Levels",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "General Drain for the Engine Platform",
+          "response": "check no flow",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Main and Tail Rotor Blade Skins",
+          "response": "rapid check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Loads, Baggage Doors and Cowlings",
+          "response": "securely tied down and locked",
+          "accept": [
+            "down"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Reduction Gear Magnetic Plugs",
+          "response": "check every 15 flight hours maximum",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "note": "Forward and aft plugs, without electrical indication.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Short-Term Picketing",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Should the turnaround time be prolonged, short-term picketing is recommended: blanking plugs and covers fitted, and blade socks and poles in winds greater than 40 kt.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "Seats and Control Pedals",
+          "response": "adjusted",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seat Belts",
+          "response": "fastened",
+          "accept": [
+            "check"
+          ],
+          "note": "Check particularly that the copilot seat belt is fastened when that seat is not occupied.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery and Generator",
+          "response": "switches on",
           "accept": [
             "on"
           ],
+          "note": "On aircraft battery power the HYDR, GENE, MGBP, PITOT, ENG.P, FUEL.P and HORN lights come on. On external power the same lights come on plus BATT.",
           "check": [
-            {
-              "var": "battery_master",
-              "op": "eq",
-              "value": true
-            },
             {
               "var": "generator_on",
               "op": "eq",
               "value": true
             },
             {
-              "var": "beacon_light",
+              "var": "battery_master",
               "op": "eq",
               "value": true
             }
-          ]
+          ],
+          "execution": "verified"
         },
         {
-          "challenge": "Booster pump",
+          "challenge": "Battery Voltage",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "HYD TEST Push-Button",
+          "response": "press for approximately 2 seconds",
+          "accept": [
+            "value"
+          ],
+          "note": "Depressurizes the yaw hydraulic accumulator in order to centre the yaw pedals.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Collective Pitch Lever and Yaw Pedals",
+          "response": "freedom of travel",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cyclic Pitch Control Stick",
+          "response": "neutral",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Collective Pitch Control Lever",
+          "response": "locked in low pitch",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cyclic Stick Friction Lock",
+          "response": "adjusted",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Collective Lever Friction Lock",
+          "response": "adjusted",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotor Brake",
+          "response": "released - forward safety guard removed",
+          "accept": [
+            "check",
+            "off"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "rotor_brake_active",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Fuel Shut-Off Lever",
+          "response": "forward",
+          "accept": [
+            "check"
+          ],
+          "note": "Lockwired, or with the safety device in place per the later revision.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency Rotary Throttle Control",
+          "response": "in flight notch",
+          "accept": [
+            "check"
+          ],
+          "note": "With the flight stop in position.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "AUTO/MAN Selector",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Starting Selector",
+          "response": "off - switch guard down",
+          "accept": [
+            "off",
+            "down"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TEST LIGHT Push-Button",
+          "response": "engaged",
+          "accept": [
+            "check"
+          ],
+          "note": "On the interseat console. Warning lights on the Caution Advisory Panel and instrument panel light, and the target and software identification number is displayed on both screens.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "TEST FIRE Push-Button",
+          "response": "engaged",
+          "accept": [
+            "check"
+          ],
+          "note": "On the interseat console. The ENG FIRE warning light illuminates.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "VEMD - Engine Oil Temperature and Pressure",
+          "response": "displayed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "VEMD - Fuel Gauge",
+          "response": "quantity checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hydraulic Pressure",
           "response": "on",
           "accept": [
             "on"
           ],
-          "check": {
-            "var": "fuel_pump_on",
-            "op": "eq",
-            "value": true
-          }
+          "execution": "manual"
+        },
+        {
+          "challenge": "Heating System, Demister, Air Conditioner",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Gyroscopic Instruments",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
         },
         {
           "challenge": "Rotor brake",
@@ -65,50 +675,138 @@
         }
       ]
     },
-    "after_start": {
-      "title": {
-        "en": "after start",
-        "fr": "après démarrage"
-      },
+    "engine_start": {
+      "title": "engine start",
       "items": [
         {
-          "challenge": "Engine selector",
-          "response": "flight",
+          "challenge": "Warning Lights (Red and Amber)",
+          "response": "out",
           "accept": [
-            "set",
             "check"
           ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Booster Pump",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "On the console. Check that the blue indicator light on the instrument panel is on.",
+          "execution": "verified",
           "check": {
-            "var": "engines_running",
+            "var": "fuel_pump_on",
             "op": "eq",
             "value": true
           }
         },
         {
-          "challenge": "Generator and avionics",
+          "challenge": "Starting Selector",
           "response": "on",
           "accept": [
             "on"
           ],
-          "check": [
-            {
-              "var": "generator_on",
-              "op": "eq",
-              "value": true
-            },
-            {
-              "var": "avionics_master",
-              "op": "eq",
-              "value": true
-            }
-          ]
+          "note": "For outside air temperatures below -20 degC refer to Supplement 4. CAUTION: Section 4.1 para 4 Note 1: in strong wind, apply a little forward cyclic. Note 2: if the starting cycle has to be aborted, return the start switch to the closed position and switch off the fuel pump and the generator.",
+          "execution": "manual"
         },
         {
-          "challenge": "Booster pump",
+          "challenge": "Ng",
+          "response": "check increasing",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "t4",
+          "response": "check below limit",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotor",
+          "response": "check turning",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Oil Pressure",
+          "response": "check increasing",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Caution Advisory Panel Lights",
+          "response": "check out",
+          "accept": [
+            "check"
+          ],
+          "note": "P MOT (ENG.P) should be out at 70 percent Ng. P BTP (MGB.P) and HYDR should also go out.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Horn",
+          "response": "engage - horn light extinguishes",
+          "accept": [
+            "check"
+          ],
+          "note": "Check the aural warning operates at approximately 360 rpm. Check that NR is in the green zone of the indicator, near the lower limit.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Starter Switch Guard",
+          "response": "lowered",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotor Brake Safety Device",
+          "response": "positioned",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "External Power",
+          "response": "disconnect if used",
+          "accept": [
+            "check"
+          ],
+          "note": "Check the Caution Advisory Panel GEN and BAT lights are off.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "PITOT Heating",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "On the pedestal panel. Check that the PITOT light goes out.",
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Booster Pump",
           "response": "off",
           "accept": [
-            "off"
+            "off",
+            "on"
           ],
+          "note": "PUMP and FUEL P captions extinguished. On the console. Check that the blue indicator light on the instrument panel is on.",
+          "execution": "verified",
           "check": {
             "var": "fuel_pump_on",
             "op": "eq",
@@ -116,41 +814,125 @@
           }
         },
         {
-          "challenge": "VEMD FLI and Nr",
-          "response": "in the green",
+          "challenge": "Warning and Caution Lights",
+          "response": "all off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Electrical System",
+          "response": "check voltage and current",
           "accept": [
             "check"
           ],
-          "check": {
-            "var": "rotor_rpm_pct",
-            "op": "min",
-            "value": 90,
-            "tolerance": 5
-          }
+          "execution": "manual"
         },
         {
-          "challenge": "Governor",
-          "response": "on, 100 percent",
+          "challenge": "Engine Oil Pressure",
+          "response": "check",
           "accept": [
-            "on",
-            "check",
-            "green"
+            "check"
           ],
-          "note": "Governor active at flight rotor RPM.",
-          "check": {
-            "var": "rotor_governor_on",
-            "op": "eq",
-            "value": true
-          }
+          "execution": "manual"
+        },
+        {
+          "challenge": "Systems",
+          "response": "switch on as necessary",
+          "accept": [
+            "on"
+          ],
+          "note": "VHF, lights, windshield wiper and so on. Do not use the wiper on a dry windshield or in light rain.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hydraulic Accumulator Test",
+          "response": "carry out",
+          "accept": [
+            "check"
+          ],
+          "note": "Check collective pitch locked. Cut off hydraulic pressure with the test push-button on the console; check the HYDR light illuminates and the gong sounds. Move the cyclic stick 2 or 3 times along both axes separately over about 10 percent of total travel and check for hydraulic assistance by absence of control load. Press the test push-button to restore hydraulic pressure and check the HYDR light goes out.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hydraulic Pressure Isolation Check",
+          "response": "carry out",
+          "accept": [
+            "check"
+          ],
+          "note": "Isolate hydraulic pressure with the switch on the collective pitch lever: the HYDR light illuminates and control load is felt immediately, except on the yaw pedals where control load should remain low because of the load-compensating servo. Restore hydraulic pressure with the switch: the HYD light goes out after 2 to 3 seconds.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tail Rotor Pedal Note",
+          "response": "noted",
+          "accept": [
+            "check"
+          ],
+          "note": "Section 4.1 para 4: on the ground, to obtain zero thrust at the tail rotor it is necessary to push the left hand pedal over approximately 2 cm (0.8 in).",
+          "execution": "manual"
         }
       ]
     },
     "before_takeoff": {
-      "title": {
-        "en": "before takeoff",
-        "fr": "avant décollage"
-      },
+      "title": "before takeoff",
       "items": [
+        {
+          "challenge": "Doors",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Navigation",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radio Navigation and Radio Communication",
+          "response": "tests - correct operation",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Collective and Cyclic Friction Clamps",
+          "response": "adjust as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Sufficient friction must be applied to the collective and cyclic so that the controls do not move without specific pilot action.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pressures and Temperatures",
+          "response": "correct",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Warning and Caution Lights",
+          "response": "all out",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Section 4.1 para 5: P2 bleed is prohibited beyond the maximum continuous power rating (Ng/t4).",
+          "execution": "manual"
+        },
         {
           "challenge": "Pitot heat",
           "response": "on",
@@ -208,12 +990,200 @@
         }
       ]
     },
-    "before_landing": {
-      "title": {
-        "en": "before landing",
-        "fr": "avant atterrissage"
-      },
+    "takeoff": {
+      "title": "takeoff",
       "items": [
+        {
+          "challenge": "Collective Pitch",
+          "response": "increase gradually",
+          "accept": [
+            "check"
+          ],
+          "note": "Section 4.1 para 6: take off by gradually increasing the collective pitch.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hover",
+          "response": "maintain at about 5 ft (1.5 m)",
+          "accept": [
+            "value"
+          ],
+          "note": "Head into wind.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine and Transmission Instruments",
+          "response": "within normal operating ranges",
+          "accept": [
+            "check"
+          ],
+          "note": "Section 2.1 para 10: First Limitation Instrument maximum continuous is 9.6, take-off zone (5 min) is 9.6 to 10, maximum take-off is 10 which activates the power alarm, and maximum transient is 10.4.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transition From Hover",
+          "response": "increase speed to 40 kt ias",
+          "accept": [
+            "value"
+          ],
+          "note": "Increase speed without increasing the power demand (the power required for hover in ground effect) and without climbing, until IAS is 40 kt (74 km/h). CAUTION: Section 2.1 para 11: below 40 kt, maximum continuous torque is 100 percent and maximum transient torque is 104 percent for 10 seconds. At or above 40 kt, maximum continuous torque is 92.7 percent.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Bleed Valve Flag",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "The bleed valve flag disappears when the valve closes. The bleed valve is normally open when the engine is shut down, during starting and at low power.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_takeoff": {
+      "title": "after takeoff",
+      "items": [
+        {
+          "challenge": "Power",
+          "response": "maintain and climb",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Above 100 FT (30 M) - Power",
+          "response": "select max continuous",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Climb Speed (Vy)",
+          "response": "ias 65 kt (120 km/h)",
+          "accept": [
+            "value"
+          ],
+          "note": "Optimum climbing speed, reducing by 1 kt per 1000 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Limits",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "Section 2.1 para 12 (Arriel 2B): maximum takeoff t4 is 915 degC and maximum continuous t4 is 849 degC. Maximum take-off Ng rating (5 min) is 101.1 percent with P2 air bleed off; maximum continuous Ng is 97.1 percent; maximum transient Ng is 102.3 percent for less than 5 seconds. Values are at Zp 0 m and 15 degC.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Power",
+          "response": "max continuous for fast cruise",
+          "accept": [
+            "check"
+          ],
+          "note": "Section 4.1 para 8.1.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "within vne",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Power-Off Airspeed",
+          "response": "within vne",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Main Rotor Speed",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "Section 2.1 para 8: power on in stabilized flight is 390 +4/-5 rpm; on the ground at low pitch it is 380 +/- 5 rpm. Power off maximum is 430 rpm and minimum is 320 rpm. The horn sounds continuously below 360 rpm and intermittently above 410 rpm.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Turns",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Section 4.1 para 8.2: in turns the maximum load factor is indicated by transparency of the servo-controls and is therefore not dangerous. In maximum power configuration it is advisable to decrease collective pitch slightly before initiating a turn, since power requirement increases in this manoeuvre.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hover Rotation Rate",
+          "response": "limit",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Section 4.1 para 8.2: in the hover, avoid rotation faster than 6 seconds for one full rotation.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight With Doors Open",
+          "response": "cabin secured",
+          "accept": [
+            "check"
+          ],
+          "note": "Section 4.1 para 8.3: check that objects, cushions and documents in the cabin are correctly secured before opening one or both of the sliding doors in flight.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Heating / Demisting System",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Section 4.1 para 12: the heating/demisting system may be used without restriction up to the Maximum Continuous Power rating. Beyond that its use is prohibited.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Final Approach",
+          "response": "into wind at low sink rate",
+          "accept": [
+            "check"
+          ],
+          "note": "Section 4.1 para 9.1: recommended airspeed 65 kt (120 km/h).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "P2 Bleed",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Section 4.1 para 9.2: P2 bleed is prohibited beyond the maximum continuous power rating (Ng/t4).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Collective Pitch",
+          "response": "reduce very gradually from hover",
+          "accept": [
+            "check"
+          ],
+          "note": "Until initial touch-down is made.",
+          "execution": "manual"
+        },
         {
           "challenge": "Landing light",
           "response": "on",
@@ -232,6 +1202,187 @@
           "accept": [
             "check"
           ]
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Collective Pitch",
+          "response": "cancel completely after touchdown",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Slope Landing",
+          "response": "cyclic to neutral",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Unnecessary Power-Consuming Systems",
+          "response": "switch off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Generator and All Switches",
+          "response": "switch off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Start Selector",
+          "response": "off after 30 seconds",
+          "accept": [
+            "off",
+            "value"
+          ],
+          "note": "Section 4.1 para 10: wait 30 seconds, then position the start selector to OFF.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotor Brake",
+          "response": "apply fully at 140 rpm nr",
+          "accept": [
+            "value",
+            "on",
+            "check"
+          ],
+          "note": "170 rpm maximum NR in high wind conditions.",
+          "execution": "verified",
+          "check": {
+            "var": "rotor_brake_active",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "HYD Test Push-Button",
+          "response": "press 1 to 2 seconds when rotors stopped",
+          "accept": [
+            "value"
+          ],
+          "note": "Discharges the hydraulic accumulator and re-centres the yaw pedals if necessary.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "VEMD Flight Report",
+          "response": "record",
+          "accept": [
+            "check"
+          ],
+          "note": "On engine shutdown the lower VEMD screen displays the flight report: engine start number, operating time counted from Ng above 60 percent until Ng below 50 percent, number of gas generator cycles performed during the flight and in total, and number of free turbine cycles performed during the flight and in total. Check that the partial cycles figure is not zero and that it is displayed in white.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "Battery, generator and anti-collision",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": [
+            {
+              "var": "battery_master",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "var": "generator_on",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "var": "beacon_light",
+              "op": "eq",
+              "value": true
+            }
+          ]
+        },
+        {
+          "challenge": "Engine selector",
+          "response": "flight",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "engines_running",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Generator and avionics",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": [
+            {
+              "var": "generator_on",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "var": "avionics_master",
+              "op": "eq",
+              "value": true
+            }
+          ]
+        },
+        {
+          "challenge": "VEMD FLI and Nr",
+          "response": "in the green",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "rotor_rpm_pct",
+            "op": "min",
+            "value": 90,
+            "tolerance": 5
+          }
+        },
+        {
+          "challenge": "Governor",
+          "response": "on, 100 percent",
+          "accept": [
+            "on",
+            "check",
+            "green"
+          ],
+          "note": "Governor active at flight rotor RPM.",
+          "check": {
+            "var": "rotor_governor_on",
+            "op": "eq",
+            "value": true
+          }
         }
       ]
     },

@@ -936,19 +936,17 @@ def test_every_shipped_type_checklist_loads_without_problems():
         assert problems == [], (path.name, problems)
 
 
-def test_storm_type_preflights_do_not_read_later_flight_phases():
-    """StormATC's source files flattened startup, takeoff, cruise, landing
-    and shutdown into one list labelled preflight. Those later items must
-    not be read before departure; the class phase cards own them."""
+def test_type_preflights_do_not_read_later_flight_phases():
+    """Converted reference cards keep planning and performance computation in
+    preflight, but airborne manoeuvres and rollout actions belong to their own
+    phase cards rather than being flattened into the preflight list."""
     import json
 
     forbidden = ("positive climb", "touchdown", "landing roll",
-                 "reverse thrust", "v1", "rotate at", "flare")
+                 "reverse thrust", "rotate at", "flare")
     matched = 0
     for path in sorted(checklist_files.TYPES.glob("*.json")):
         raw = json.loads(path.read_text(encoding="utf-8"))
-        if "StormATC" not in str(raw.get("_comment", "")):
-            continue
         matched += 1
         card = raw.get("checklists", {}).get("preflight") or {}
         challenges = []

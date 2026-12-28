@@ -1,17 +1,117 @@
 {
   "_comment": "X-Plane 12 Boeing 737-800 manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
-  "source": "X-Plane 12 Boeing 737-800 manual, checklists section",
+  "source": "flightchecklist.app/xplane12/boeing-737-800-xp",
   "simulator": "xplane",
   "match": [
     "boeing 737-800",
     "737-800"
   ],
   "checklists": {
-    "before_start": {
-      "title": "before start",
+    "preflight": {
+      "title": "preflight",
       "items": [
         {
-          "challenge": "Parking brake",
+          "challenge": "Weather and NOTAMs",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "The X-Plane manual's flight planning section lists weather, NOTAMs, airspace restrictions and terrain as inputs to the plan. Check departure, destination and alternate.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Route and Flight Plan",
+          "response": "prepared",
+          "accept": [
+            "check"
+          ],
+          "note": "The X-Plane manual recommends generating the flight plan before using the FMS. The X-Plane FMS loads saved plans in FLP or FML format from the Output/FMS Plans folder.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trip Fuel",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual Load Sheet Tables: 1,000 lb for takeoff and climb plus 2,050 lb per 20 minutes of cruise (6,150 lb per hour). The specifications page gives an average burn of 5,700 lb per hour. Add your reserve and alternate fuel on top.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Taxi Fuel",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual: the load sheet tables exclude ground operations. Add 500 lb of fuel for every 10 minutes of taxi time.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Distribution",
+          "response": "wings first, then center",
+          "accept": [
+            "check"
+          ],
+          "note": "In the X-Plane load sheet tables the left and right wing tanks are filled equally up to 8,500 lb each before any fuel goes into the center tank. Total capacity is 6,875 US gal / 46,000 lb.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight & Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: X-Plane manual figures: max takeoff weight 174,000 lb (79,000 kg), max landing weight 145,500 lb (66,000 kg), empty operating weight 91,700 lb, max payload 45,300 lb, max 189 passengers. The load sheets assume 165 lb per passenger plus 2 pilots and 6 cabin crew, and give CG between 13.6% and 14.7% MAC.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Load Aircraft in X-Plane",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "X-Plane manual: Flight menu, Customize, Weight, Balance & Fuel. Enter the Center of Gravity, Payload Weight and Fuel Weight for Fuel Tanks 1, 2 and 3.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff & Landing Distances",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual specifications: takeoff distance 8,700 ft (2,650 m), landing distance 5,360 ft (1,635 m). Real-aircraft limits (Miami Air 737 Operations Manual): max takeoff and landing pressure altitude 8,400 ft, max tailwind 15 kt, runway slope +/- 2%. The Laminar manual publishes no V-speeds and its FMS does not compute them.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ailerons and Speed Brakes",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the roll axis at full deflection and visually check the corresponding movement of the ailerons and speed brakes.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevators",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the pitch axis at full deflection and visually check the corresponding movement of the elevators.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rudder",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the yaw axis at full deflection and visually check the corresponding movement of the rudder.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
           "response": "on",
           "accept": [
             "on",
@@ -21,48 +121,398 @@
             "var": "parking_brake",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Battery master",
+          "challenge": "Battery Master",
           "response": "on",
           "accept": [
             "on"
           ],
+          "note": "On the AC and DC Metering panel of the forward overhead.",
           "check": {
             "var": "battery_master",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Standby power",
+          "challenge": "Standby Power",
           "response": "on",
           "accept": [
             "on",
             "set"
-          ]
+          ],
+          "note": "The X-Plane manual describes the switch positions as AUTO (normal), BAT (forces transfer to the standby buses) and OFF.",
+          "execution": "manual"
         },
         {
-          "challenge": "Ground power",
+          "challenge": "Ground Power",
           "response": "on",
           "accept": [
             "on",
             "set"
-          ]
+          ],
+          "note": "GRD PWR switch, used when ground power is available.",
+          "execution": "manual"
         },
         {
           "challenge": "APU",
-          "response": "start, then on; wait for blue light",
+          "response": "start",
           "accept": [
+            "check",
             "set",
             "on"
           ],
+          "note": "Move the switch to START, then release to ON. Wait for the blue light to illuminate on the APU panel. CAUTION: Real-aircraft limit (Southwest AOM): wait 90 seconds between APU start attempts and do not attempt a fourth start.",
           "check": {
-            "var": "apu_pct",
-            "op": "min",
-            "value": 80
-          }
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Generator 1",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "apu_gen_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Generator 2",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "apu_gen_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ground Power",
+          "response": "off",
+          "accept": [
+            "off",
+            "on",
+            "set"
+          ],
+          "execution": "manual",
+          "note": "GRD PWR switch, used when ground power is available."
+        },
+        {
+          "challenge": "Aft & Fwd Fuel Pumps 1",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Aft & Fwd Fuel Pumps 2",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "The left engine normally feeds from the left and center tanks and the right engine from the right and center tanks. The center tank pumps are on the same panel.",
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Bleed",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "note": "Pressurises the pneumatic system for engine start. Real-aircraft limit (Southwest AOM): once stabilised, run the APU for 2 minutes before using it as a bleed air source.",
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Annunciator Lights",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "note": "Supplementary. X-Plane manual, Annunciators: move the LIGHTS switch to TEST to illuminate every annunciator and confirm they work before flight. Matches the Lights Test item on the Southwest normal checklist.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "EEC Switches",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Supplementary. Southwest normal checklist, Before Start: EECs ON. X-Plane manual: ON engages NORMAL mode, which protects the N1 redline using current flight conditions.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Window Heat",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Supplementary. Southwest normal checklist, Before Start: Window Heat ON. Switches at the top of the Ice & Rain Protection panel.",
+          "check": {
+            "var": "window_heat_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pressurization (FLT ALT / LAND ALT)",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Supplementary. Southwest normal checklist, Before Start: Pressurization SET. X-Plane manual: FLT ALT is the planned cruise altitude, LAND ALT the destination field elevation.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Aileron and Rudder Trim",
+          "response": "centered",
+          "accept": [
+            "check"
+          ],
+          "note": "Supplementary. Southwest normal checklist, Before Start. X-Plane manual: wing-down switch for aileron trim and Rudder rotary for yaw trim, on the pedestal Trim panel.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Auto Brake (Anti-Skid Rotary)",
+          "response": "rto",
+          "accept": [
+            "check"
+          ],
+          "note": "Supplementary. Southwest normal checklist, Before Start: Auto Brake RTO. The X-Plane manual calls this control the Anti-Skid rotary on the center panel and does not list its positions.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "COM and NAV Radios",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Supplementary. Outer rotary sets the whole number, inner rotary the decimal; the toggle between the displays swaps standby and active. NAV1 drives the captain's EHSI and Autopilot A, NAV2 the first officer's EHSI and Autopilot B.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder Code",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Supplementary. Left outer and inner rotaries set the thousands and hundreds, right outer and inner the tens and units. The X-Plane manual says use STBY on the ground.",
+          "check": {
+            "var": "transponder_code",
+            "op": "eq",
+            "value": "$squawk"
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "CDU Flight Plan Page (FPLN)",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "note": "X-Plane FMS Manual: the INIT REF / POS INIT initialisation of a real Boeing CDU (IRS alignment, V-speeds, loading and performance) is not available in the X-Plane FMS, so programming starts at the FPLN page. Clear the scratch pad with CLR before typing.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Saved Flight Plan",
+          "response": "load (optional)",
+          "accept": [
+            "check"
+          ],
+          "note": "INDEX, ROUTE MENU, CO ROUTE LIST, then the line select key beside the plan. Plans saved in Output/FMS Plans are listed. If you load one, skip to the route check.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Origin",
+          "response": "enter",
+          "accept": [
+            "check"
+          ],
+          "note": "Type the departure ICAO code and line-select it into ORIGIN.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Destination",
+          "response": "enter",
+          "accept": [
+            "check"
+          ],
+          "note": "Type the destination ICAO code and line-select it into DEST.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Number",
+          "response": "enter",
+          "accept": [
+            "check"
+          ],
+          "note": "Line-select into FLT NO.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "EXEC",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "note": "The EXEC button illuminates when changes are ready to be executed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Departure Runway, SID and Transition",
+          "response": "select, exec",
+          "accept": [
+            "set"
+          ],
+          "note": "DEP ARR key, Departures page, then runway, SID and transition with NEXT PAGE and the line select keys. Program any FIX the SID requires on the FIX INFO page.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Route Segment",
+          "response": "enter, exec",
+          "accept": [
+            "check"
+          ],
+          "note": "FPLN, NEXT PAGE, then enter each waypoint or a VIA airway with its TO exit point. When a duplicate identifier appears, pick the correct one, usually the closest.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Arrival STAR, Approach and Transition",
+          "response": "select, exec",
+          "accept": [
+            "set"
+          ],
+          "note": "DEP ARR key, Arrivals page. Only approaches associated with the chosen STAR are listed. Can also be done before descent.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Plan Discontinuities",
+          "response": "resolved",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "VNAV Climb Page (Transition Altitude / Speed Restriction)",
+          "response": "check / set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "note": "FPLN, VNAV. The X-Plane CDU defaults to an 18,000 ft transition altitude and a 250 kt restriction at 10,000 ft. Up to two speed restrictions can be programmed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cruise Altitude (CRZ ALT)",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "VNAV CRUISE page 2/3 or the CRZ key. For FL280 enter 280.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Route",
+          "response": "verified (legs step)",
+          "accept": [
+            "check"
+          ],
+          "note": "Set the EFIS map to PLAN, open the LEGS page and step through each waypoint against the route on the navigation display.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Director Switches",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "X-Plane FMS Manual, Autopilot Operations: set a Flight Director ON before engaging the autopilot.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "MCP Speed, Heading and Altitude",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Supplementary. Southwest normal checklist Before Start: Flight Instruments SET. IAS / MACH, HEADING and ALTITUDE windows on the autopilot panel.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "N1 SET",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Supplementary. Southwest normal checklist Departure Plan: N1s SET. X-Plane manual: the N1 SET rotary sets the maximum N1 the autothrottle may use in TOGA; outer rotary selects the engine, inner rotary the value.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "Hydraulic Pumps A & B",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "hydraulic_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Electrical Pumps A & B",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "execution": "manual"
         },
         {
           "challenge": "APU generators one and two",
@@ -78,14 +528,6 @@
           }
         },
         {
-          "challenge": "Ground power",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ]
-        },
-        {
           "challenge": "Aft and forward fuel pumps one and two",
           "response": "on",
           "accept": [
@@ -94,19 +536,6 @@
           ],
           "check": {
             "var": "fuel_pump_on",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "APU bleed",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "apu_bleed_on",
             "op": "eq",
             "value": true
           }
@@ -142,14 +571,6 @@
           "note": "Wait until OIL FILTER BYPASS and LOW OIL PRESSURE extinguish."
         },
         {
-          "challenge": "Engine one fuel control lever",
-          "response": "up, on",
-          "accept": [
-            "set",
-            "on"
-          ]
-        },
-        {
           "challenge": "Engine two",
           "response": "ground start",
           "accept": [
@@ -157,20 +578,280 @@
             "on"
           ],
           "note": "Wait until OIL FILTER BYPASS and LOW OIL PRESSURE extinguish."
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "Engine 1 Start Switch",
+          "response": "grd (ground)",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Real-aircraft limit (Southwest AOM, NG): starter duty cycle 2 minutes ON, 10 seconds OFF between start attempts.",
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true,
+            "engine": 1
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Engine two fuel control lever",
-          "response": "up, on",
+          "challenge": "Oil Filter Bypass and Low Oil Pressure Lights",
+          "response": "wait until extinguished",
           "accept": [
-            "set",
-            "on"
-          ]
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine 1 Fuel Control Lever",
+          "response": "up (on)",
+          "accept": [
+            "on",
+            "up",
+            "set"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95,
+            "engine": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine 2 Start Switch",
+          "response": "grd (ground)",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "eng2_ignition_on",
+            "op": "eq",
+            "value": true,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine 2 Fuel Control Lever",
+          "response": "up (on)",
+          "accept": [
+            "on",
+            "up",
+            "set"
+          ],
+          "check": {
+            "var": "eng2_mixture_pct",
+            "op": "min",
+            "value": 95,
+            "engine": 2
+          },
+          "execution": "verified"
         }
       ]
     },
     "after_start": {
       "title": "after start",
       "items": [
+        {
+          "challenge": "(Engine) Generator 1",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "(Engine) Generator 2",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Generator 1",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_gen_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Generator 2",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_gen_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Bleed",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Start Switches",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "note": "Supplementary, from the X-Plane manual's start panel description: once the engine has started the switch is normally set to AUTO; use CONT or FLT in severe precipitation, turbulence or icing to prevent a flameout.",
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Seatbelt Sign",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Elevator Trim",
+          "response": "set for takeoff",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "The X-Plane manual gives the takeoff setting as +10 degrees.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set (5 degrees)",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "Real-aircraft limit (Southwest AOM): authorised takeoff flaps are 1, 5, 10, 15 and 25; flaps 2 is not authorised.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "checked (pitch / roll / yaw)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Probe Heat (Pitot A & B)",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Supplementary. Southwest normal checklist, Before Taxi: Probe Heat ON. Pitot heat switches on the Ice & Rain Protection panel.",
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Taxi Lights",
+          "response": "on",
+          "accept": [
+            "on",
+            "off"
+          ],
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "alt off",
+          "accept": [
+            "off",
+            "set",
+            "on"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 3
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "The tiller responds to rudder commands for nosewheel steering on the ground.",
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
         {
           "challenge": "Engine generators one and two",
           "response": "on",
@@ -196,31 +877,939 @@
             "op": "eq",
             "value": false
           }
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "APU bleed",
-          "response": "off",
+          "challenge": "Transponder",
+          "response": "alt on",
           "accept": [
-            "off",
+            "on",
             "set"
           ],
           "check": {
-            "var": "apu_bleed_on",
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 4
+          },
+          "execution": "verified",
+          "note": "UNVERIFIED: TRANSPONDER STATE values are program-defined and unmeasured on a live sim."
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "on (taxi lights off)",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Engine Start Switches",
+          "response": "cont",
+          "accept": [
+            "check"
+          ],
+          "note": "Supplementary. Southwest normal checklist, Before Takeoff: Start Switches CONT. Southwest AOM limitation: ignition must be on for takeoff and landing.",
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Taxi lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": false
+          }
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Engine Warm-Up",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "Supplementary. Southwest AOM (NG): operate the engines at or near idle for at least 2 minutes after rollback before applying takeoff thrust, 5 minutes on the first flight of the day.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Levers",
+          "response": "advance to takeoff thrust",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Southwest NG quick reference card: if the intermittent warning horn sounds or the TAKEOFF CONFIG light illuminates as the thrust levers are advanced, ensure the correct takeoff configuration.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Oil Pressure",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Southwest AOM limitation: if engine oil pressure is in the yellow band with takeoff thrust set, do not take off.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotate",
+          "response": "at vr",
+          "accept": [
+            "check"
+          ],
+          "note": "The Laminar manual publishes no takeoff speeds and the X-Plane FMS does not compute them. Take VR from your own performance source.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "With a positive rate of climb.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retracted",
+          "accept": [
+            "check",
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Thrust",
+          "response": "set as required",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LNAV and VNAV",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "note": "Supplementary. X-Plane FMS Manual, Autopilot Operations: LNAV follows the lateral and VNAV the vertical component of the flight plan.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot CMD A or CMD B",
+          "response": "engage",
+          "accept": [
+            "check"
+          ],
+          "note": "Supplementary. X-Plane manual: systems A and B are normally engaged one at a time, and a mode must still be selected after engaging. CWS A and CWS B engage Control Wheel Steering.",
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Start Switches",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Supplementary. Southwest normal checklist, Climb: Start Switches AS REQUIRED.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Seatbelt Sign",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "seatbelt_sign",
             "op": "eq",
             "value": false
           }
         },
         {
-          "challenge": "APU",
+          "challenge": "Wing / Landing Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "STD (29.92 inHg) above the transition altitude. The X-Plane CDU defaults to 18,000 ft.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Center Tank Fuel Pumps",
+          "response": "off when empty",
+          "accept": [
+            "off"
+          ],
+          "note": "Supplementary. Boeing 737 FCOM: set both center tank pump switches OFF when a center tank LOW PRESSURE light illuminates and the center tank is empty.",
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Wing and landing lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          }
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "Arrival and Approach",
+          "response": "programmed",
+          "accept": [
+            "check"
+          ],
+          "note": "Supplementary. Boeing 737 FCOM Descent Procedure: start it before leaving cruise altitude and complete it by 10,000 ft MSL. Modify the active route for the arrival and approach before top of descent.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Center Tank Fuel Pumps",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Supplementary. Boeing 737 FCOM Descent Procedure (AD 2002-19-52 airplanes): set both center tank pump switches OFF at approximately 3,000 lb center tank fuel.",
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "LAND ALT",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Supplementary. Boeing 737 FCOM: verify pressurization is set to landing altitude.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "System Annunciators",
+          "response": "recalled and reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Supplementary. Boeing 737 FCOM Descent Procedure.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Minimums",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Supplementary. Boeing 737 FCOM: set the RADIO/BARO minimums for the approach. MINS reference selector on the EHSI control panel.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NAV Radios and Course",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Supplementary. Boeing 737 FCOM Descent Procedure.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Auto Brake (Anti-Skid Rotary)",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Supplementary. Boeing 737 FCOM Descent Procedure. Miami Air 737 manual: if braking action is less than good, use MAX AUTO from touchdown until stopping is assured.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Approach Briefing",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "Supplementary. Boeing 737 FCOM Descent Procedure.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Seatbelt Sign",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Local QNH below the transition level.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Wing / Landing Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Wing and landing lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          }
+        }
+      ]
+    },
+    "approach": {
+      "title": "approach",
+      "items": [
+        {
+          "challenge": "ILS",
+          "response": "cat iii approved",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual Auto-Land: full auto-land requires a CAT III ILS (check on the X-Plane map). Establish a sensible intercept for both localizer and glideslope first.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speed and Auto-Throttle",
+          "response": "set, armed and engaged",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Manage the selected speed throughout the approach: begin at 180 kt with no flaps and end at 140 kt with full flap (X-Plane manual).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speed Brakes",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ILS on NAV1 and NAV2",
+          "response": "tuned",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ILS Front Course on CRS1 and CRS2",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Director Switches (FD1 and FD2)",
+          "response": "check on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot A or B (CMD)",
+          "response": "engaged",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APP Mode",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "extend on schedule",
+          "accept": [
+            "on"
+          ],
+          "note": "Supplementary. Miami Air 737 manual: use the standard gates 1, 5, 15, 25, 30/40, selecting each approximately 10-15 kt above its maneuver speed. Flaps 5 max 250 kt, flaps 15 max 200 kt. Using 25 between 15 and 30 helps avoid flap load relief from 30 to 25 at 176 kt. Do not use speedbrakes with flaps greater than 10.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Second Autopilot (CMD)",
+          "response": "engage above 1,500 ft ra",
+          "accept": [
+            "value"
+          ],
+          "note": "While still above 1,500 ft radar altitude with approach mode active, engage the other autopilot.",
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ROLLOUT and FLARE",
+          "response": "armed (below 1,500 ft ra)",
+          "accept": [
+            "value",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Stabilized Approach",
+          "response": "by 1,000 ft afl",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Speed Brakes",
+          "response": "set as required",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set as required",
+          "accept": [
+            "set",
+            "value",
+            "down"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Autopilot (Manual Landing)",
+          "response": "disengage",
+          "accept": [
+            "check"
+          ],
+          "note": "Supplementary. Miami Air 737 manual: disengage autopilot and autothrottle no later than 50 ft below DA, DDA or DH on all approaches except autolandings.",
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flare (Manual Landing)",
+          "response": "at approx 20 ft",
+          "accept": [
+            "value"
+          ],
+          "note": "Supplementary. Miami Air 737 manual: increase pitch about 3 degrees at about 20 ft, retard thrust to idle; touchdown attitude 4 to 7 degrees. Target touchdown point 1,000 ft past the threshold. Do not trim during the flare.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Auto-Throttle",
+          "response": "disengage after touchdown",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual Auto-Land: disable the auto-throttle immediately after touchdown to allow braking and taxi.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Reverse Thrust",
+          "response": "as required, idle by 60 kt",
+          "accept": [
+            "value"
+          ],
+          "note": "Supplementary. Boeing 737 NG FCTM: apply reverse thrust as needed until 60 KIAS, reverse idle by taxi speed, then full down once the engines reach idle.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Go-Around (if required)",
+          "response": "toga, flaps 15, gear up",
+          "accept": [
+            "up",
+            "value"
+          ],
+          "note": "Supplementary. Miami Air 737 manual missed approach: TOGA, go-around thrust, flaps 15, positive rate, gear up; at 400 ft AGL engage LNAV.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "retracted",
+          "accept": [
+            "check",
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Speed Brakes",
+          "response": "retracted",
+          "accept": [
+            "check",
+            "set",
+            "up"
+          ],
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Wing / Landing Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "alt off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 3
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Seatbelt Sign",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Transponder",
+          "response": "stby (standby)",
+          "accept": [
+            "check",
+            "set",
+            "off"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "(Engine) Generator 1",
           "response": "off",
           "accept": [
             "off",
             "set"
           ],
           "check": {
-            "var": "apu_pct",
+            "var": "generator_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "(Engine) Generator 2",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Control Levers",
+          "response": "down (off)",
+          "accept": [
+            "off",
+            "down",
+            "set"
+          ],
+          "note": "CAUTION: Real-aircraft limit (Southwest AOM, NG): operate the engines at or near idle for at least 1 minute before shutdown, 3 minutes when conditions permit.",
+          "check": {
+            "var": "mixture_pct",
             "op": "max",
             "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Start Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Supplementary. Southwest normal checklist, Parking.",
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Window Heat",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Supplementary. Southwest normal checklist, Parking.",
+          "check": {
+            "var": "window_heat_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Hydraulic Pumps A & B",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "hydraulic_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Electrical Pumps A & B",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Aft & Fwd Fuel Pumps 1",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Aft & Fwd Fuel Pumps 2",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Emergency Exit Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Supplementary. Southwest normal checklist, Terminating. Guarded switch on the Miscellaneous panel of the forward overhead.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "External Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Supplementary. Southwest normal checklist, Terminating.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Standby Power",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery Master",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine generators one and two",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Hydraulic pumps A and B",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "hydraulic_pump_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Electrical pumps A and B",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ]
+        },
+        {
+          "challenge": "Aft and forward fuel pumps one and two",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
           }
         }
       ]
@@ -305,66 +1894,6 @@
         }
       ]
     },
-    "before_takeoff": {
-      "title": "before takeoff",
-      "items": [
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        },
-        {
-          "challenge": "Transponder",
-          "response": "alt on",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "transponder_state",
-            "op": "in",
-            "value": [
-              3,
-              4
-            ]
-          },
-          "note": "UNVERIFIED: TRANSPONDER STATE values are program-defined and unmeasured on a live sim."
-        },
-        {
-          "challenge": "Landing lights",
-          "response": "on",
-          "accept": [
-            "on"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Taxi lights",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "taxi_light",
-            "op": "eq",
-            "value": false
-          }
-        }
-      ]
-    },
     "after_takeoff": {
       "title": "after takeoff",
       "items": [
@@ -399,309 +1928,6 @@
             "set",
             "check"
           ]
-        }
-      ]
-    },
-    "cruise": {
-      "title": "cruise",
-      "items": [
-        {
-          "challenge": "Seatbelt sign",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "seatbelt_sign",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Wing and landing lights",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        }
-      ]
-    },
-    "before_landing": {
-      "title": "before landing",
-      "items": [
-        {
-          "challenge": "Seatbelt sign",
-          "response": "on",
-          "accept": [
-            "on"
-          ],
-          "check": {
-            "var": "seatbelt_sign",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        },
-        {
-          "challenge": "Wing and landing lights",
-          "response": "on",
-          "accept": [
-            "on"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Speed brakes",
-          "response": "set as required",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Flaps",
-          "response": "set as required",
-          "accept": [
-            "set",
-            "down"
-          ]
-        },
-        {
-          "challenge": "Landing gear",
-          "response": "down",
-          "accept": [
-            "down"
-          ],
-          "check": {
-            "var": "gear_down",
-            "op": "eq",
-            "value": true
-          }
-        }
-      ]
-    },
-    "after_landing": {
-      "title": "after landing",
-      "items": [
-        {
-          "challenge": "Flaps",
-          "response": "retracted",
-          "accept": [
-            "up"
-          ],
-          "check": {
-            "var": "flaps_index",
-            "op": "eq",
-            "value": 0
-          }
-        },
-        {
-          "challenge": "Speed brakes",
-          "response": "retracted",
-          "accept": [
-            "set",
-            "check",
-            "up"
-          ],
-          "check": [
-            {
-              "var": "spoilers_armed",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "speedbrake_pct",
-              "op": "max",
-              "value": 5
-            }
-          ]
-        },
-        {
-          "challenge": "Wing and landing lights",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Transponder",
-          "response": "alt off",
-          "accept": [
-            "set",
-            "off"
-          ],
-          "check": {
-            "var": "transponder_state",
-            "op": "in",
-            "value": [
-              3,
-              5
-            ]
-          }
-        }
-      ]
-    },
-    "shutdown": {
-      "title": "parking",
-      "items": [
-        {
-          "challenge": "Parking brake",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Seatbelt sign",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "seatbelt_sign",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Transponder",
-          "response": "standby",
-          "accept": [
-            "set",
-            "off"
-          ],
-          "check": {
-            "var": "transponder_state",
-            "op": "eq",
-            "value": 1
-          }
-        },
-        {
-          "challenge": "Engine generators one and two",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "generator_on",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Fuel control levers",
-          "response": "down, off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "engines_running",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Hydraulic pumps A and B",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "hydraulic_pump_on",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Electrical pumps A and B",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Aft and forward fuel pumps one and two",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "fuel_pump_on",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Standby power",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Battery master",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": false
-          }
         }
       ]
     }

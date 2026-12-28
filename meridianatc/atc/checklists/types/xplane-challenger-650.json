@@ -1,0 +1,2337 @@
+{
+  "_comment": "FlightChecklist.app normal procedures, converted to MeridianATC type cards.",
+  "source": "flightchecklist.app/xplane12/challenger-650",
+  "simulator": "xplane",
+  "match": [
+    "bombardier challenger 650",
+    "challenger 650",
+    "cl60"
+  ],
+  "checklists": {
+    "preflight": {
+      "title": "preflight",
+      "items": [
+        {
+          "challenge": "Weather Briefing (METAR / TAF / SIGMET)",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Icing conditions exist at a TAT of 10 degC (50 degF) or below with visible moisture in any form, except when SAT is -40 degC or below.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Plan / SimBrief OFP",
+          "response": "loaded",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Planning",
+          "response": "block fuel calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Fuel capacity is 20,000 lb (9,098 kg) at ISA +15 degC. Published range is 4,000 nm.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: BEW 27,150 lb. OEW 27,680 lb. MZFW 32,000 lb. MTOW 48,200 lb. MLW 38,000 lb.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Runway and Airport Limits",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Maximum normal runway altitude 10,000 ft PA, or 14,000 ft PA at reduced weight. Maximum runway slope 2% uphill or downhill. Maximum tailwind 10 kts. Demonstrated crosswind 24 kts.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff and Landing Temperature Limits",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Maximum ISA+35 degC for takeoff and landing. Minimum -40 degC for takeoff.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Approach Capability",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Category C. ILS CAT II to 80 ft RA. RNP AR 0.3 nm and LPV. Steep approach service bulletin 650-34-008 is not implemented; Flex and Maximum Take-off Thrust 650-34-012 is implemented.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "CIRCUIT BREAKERS / MDC SWITCHES",
+          "response": "closed / off",
+          "accept": [
+            "off"
+          ],
+          "note": "Solo Flow. Either pilot can perform this checklist unaccompanied, or it can be performed as Challenge and Response. Both pilots respond to this item.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "OVERHEAD SWITCHES",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOSE STEER",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG GEAR LEVER",
+          "response": "dn",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLT SPOILER LEVER",
+          "response": "retracted",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FLAPS LEVER / POSITION",
+          "response": "check / matched",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG GEAR MANUAL RELEASE",
+          "response": "stowed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ADG MANUAL RELEASE",
+          "response": "stowed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ADG LAMP TEST",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LOGBOOK AND A/C DOCS",
+          "response": "on board",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SAFETY EQUIPMENT",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EXTERNAL CHECK",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BATTERY MASTER",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Solo Flow.",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "BATTERY VOLTS",
+          "response": "min 22 vdc",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FIREX MONITOR",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FIRE DETECT WARN AND FAIL",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU",
+          "response": "start / avail",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU GEN",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "AC AND DC ELECTRICS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NAV LIGHTS / LOGO LIGHT",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "COCKPIT LIGHTS",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LAMP TEST",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DUCT MONITOR",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMS DATABASE STATUS",
+          "response": "cycled / check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMS FLIGHT PLAN UPLINK / ATIS",
+          "response": "initiated",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ANTI-SKID",
+          "response": "armed / test",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOSE DOOR",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "note": "Both pilots respond.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "HYDRAULIC PUMP 3A",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "hydraulic_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "BRAKE PRESS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PARKING BRAKE",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "NOSE DOOR",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "note": "Both pilots respond.",
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "HYDRAULIC PANEL AND PUMPS",
+          "response": "check / auto / 3a on",
+          "accept": [
+            "on",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ELECTRICAL POWER PANEL",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AC/DC UTILITY SWITCH",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "START / IGN PANEL",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL PANEL",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU LCV",
+          "response": "open",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "10TH STAGE ISOL VALVE",
+          "response": "open",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PACKS",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": [
+            {
+              "var": "pack_left_on",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "var": "pack_right_on",
+              "op": "eq",
+              "value": true
+            }
+          ],
+          "execution": "verified"
+        },
+        {
+          "challenge": "AIR CONDITIONING PANEL",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PRESSURIZATION PANEL",
+          "response": "check / set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BLEED AIR PANEL",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SUPP GND WING ANTI-ICE PANEL SWITCHES",
+          "response": "out",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "COWL ANTI-ICE SWITCHES",
+          "response": "on / off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ANTI-ICE PANEL",
+          "response": "check / test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EMER LIGHTS",
+          "response": "check / arm",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PASSENGER SIGNS",
+          "response": "on / auto",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ELT",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GLARESHIELD PANEL",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CREW AND PAX OXYGEN",
+          "response": "check / on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "oxygen_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "DCU WARN PANEL",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CVR",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AUDIO PANELS",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SPS SYSTEM",
+          "response": "check / on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "note": "Both pilots respond.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "INTEGRATED STBY INST",
+          "response": "check / set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CLOCK",
+          "response": "reset",
+          "accept": [
+            "value",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EFIS AND EICAS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MLG BAY OVHT",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TAWS WARNING SWITCHES",
+          "response": "out / test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PITCH AND ROLL DISC",
+          "response": "in / stowed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GND SPOILERS",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "THRUST REVERSERS",
+          "response": "checked / armed",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "THRUST LEVERS",
+          "response": "check / shutoff",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG SPEED SWITCHES",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG VIB CHECK",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AURAL WARN",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SMOKE DETECTOR",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TRIMS (3) AND MACH TRIM",
+          "response": "test / set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Both pilots respond to the test.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "YAW DAMPERS",
+          "response": "engage",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "yaw_damper_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "REV / INHIBIT SWITCHES",
+          "response": "norm / out",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "IRS (3)",
+          "response": "aligned",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CPDLC",
+          "response": "logon",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TCAS",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ATIS AND CLEARANCE",
+          "response": "copied",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMS FLT PLN / WIND UPDATE / PERF",
+          "response": "program",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TAKEOFF DATA",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AVIONICS / CHARTS",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FLIGHT INSTRUMENTS",
+          "response": "checked / set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DEPARTURE BRIEFING",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EMERGENCY PROCEDURES",
+          "response": "review",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PINS / COVERS / CHOCKS",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CABIN LIGHTS / WATER HEATERS / MSTR SEAT",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "DOORS",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "note": "Challenge and Response. PM reads the item aloud, PF performs the action, verifies the outcome and announces the response.",
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "PARKING BRAKE AND PRESSURE",
+          "response": "check / set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FUEL QUANTITY AND BALANCE",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BEACON",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FUEL BOOST PUMPS",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "IGNITION",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ENGINE 2",
+          "response": "start",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: The right engine is started first. ITT redline is 900 degC; the CF34-3B take-off ITT limit is 884 degC and maximum continuous is 899 degC.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL SYSTEM",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENGINE 1",
+          "response": "start",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "GEN 1 AND GEN 2",
+          "response": "on / check ac and dc",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "note": "Challenge and Response.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "IGNITION",
+          "response": "disarm",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PACKS",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": [
+            {
+              "var": "pack_left_on",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "var": "pack_right_on",
+              "op": "eq",
+              "value": true
+            }
+          ],
+          "execution": "verified"
+        },
+        {
+          "challenge": "14TH STAGE",
+          "response": "open",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "COWL ANTI-ICE",
+          "response": "on / check 45 secs",
+          "accept": [
+            "on",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLIGHT CONTROLS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GROUND SPOILERS",
+          "response": "check / stowed / auto",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FLIGHT SPOILERS",
+          "response": "check / stowed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "COWL ANTI-ICE",
+          "response": "check green cas advisory",
+          "accept": [
+            "check",
+            "green",
+            "on",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SUPP GND WING ANTI-ICE",
+          "response": "test on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "wing_deice_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FUEL BALANCE",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TRIMS",
+          "response": "3 set for takeoff",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOSE STEER",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APR",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "note": "Automatic Power Reserve. On the CF34-3B the APR take-off rating is 9,220 lbf against 8,729 lbf normal take-off thrust.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ADG UNIT",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SUPP GND WING ANTI-ICE",
+          "response": "test ok / off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "check": {
+            "var": "wing_deice_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "COWL ANTI-ICE",
+          "response": "off",
+          "accept": [
+            "off",
+            "on",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "WING ANTI-ICE",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "14TH STAGE ISOL VALVE",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "WING ANTI-ICE",
+          "response": "check / off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "wing_deice_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ATS",
+          "response": "n1-to",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ATC / TCAS",
+          "response": "ta / ra",
+          "accept": [
+            "check"
+          ],
+          "note": "PM responds.",
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 4
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "taxi": {
+      "title": "taxi",
+      "items": [
+        {
+          "challenge": "TAXI LIGHTS",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Read and Do. PM reads the item aloud, performs the action, verifies the outcome and announces the response. PF monitors silently.",
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "WING AND COWL ANTI-ICE",
+          "response": "norm / on or off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BRAKES AND STEERING",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Both pilots respond.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "THRUST REVERSERS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: If taxiing to de-ice, pause this checklist here until the de-icing checklists are complete, then resume at FLAPS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLAPS",
+          "response": "20 degrees",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ALTIMETERS",
+          "response": "set / cross-check",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "RADAR",
+          "response": "wx on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TAKEOFF BRIEFING",
+          "response": "review",
+          "accept": [
+            "check"
+          ],
+          "note": "Both pilots respond.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "PASSENGER SIGNS",
+          "response": "advise / on",
+          "accept": [
+            "on"
+          ],
+          "note": "Read and Do.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ANTI-COLLISION LIGHTS",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PROBES",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "WINDSHIELD HEAT",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "window_heat_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "WING AND COWL ANTI-ICE",
+          "response": "norm / on or off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CONTINUOUS IGNITION",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ATC / TCAS",
+          "response": "ta / ra",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 4
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "SUPP GND WING ANTI-ICE PANEL",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CAS T-O CONFIG OK",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Both pilots respond.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "LANDING / PULSE / RECOG LIGHTS",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "LANDING GEAR",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "Read and Do.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FLAPS",
+          "response": "zero",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "THRUST REVERSERS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CONTINUOUS IGNITION",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "PRESSURIZATION",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PACKS TRANSITION",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "N1 CLB",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Requires PF approval.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU GEN",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU",
+          "response": "shutdown",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "PASSENGER SIGNS",
+          "response": "on / off or auto",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "note": "Requires PF approval.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "CAS",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Climb below 10,000 ft",
+          "response": "250 kts / 12 deg pitch / thrust limit",
+          "accept": [
+            "value"
+          ],
+          "note": "Operations Reference figures are indexed to a 38,000 lb aeroplane in ISA, calm winds, 30% MAC.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Climb 10,000 to 25,000 ft",
+          "response": "250 kts / 7.5 deg pitch / thrust limit",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Climb above 25,000 ft",
+          "response": "250 kts or m0.72 / 5 deg pitch / thrust limit",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cruise Altitude",
+          "response": "select for weight",
+          "accept": [
+            "set"
+          ],
+          "note": "At M0.72 or M0.80 in ISA: FL410 at 28,000 lb, FL390 at 30,000 lb, FL370 at 32,000 lb, FL350 at 34,000 lb.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Power Setting Corrections",
+          "response": "apply",
+          "accept": [
+            "check"
+          ],
+          "note": "Plus or minus 1% N1 per plus or minus 4,000 lb (2,000 kg). Plus 0.8% N1 per 1,000 ft. Single engine plus 15% N1. On approach, plus 3% per 10 kt headwind.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Parameters",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: CF34-3B maximum continuous ITT 899 degC. Oil temperature 155 degC continuous, 163 degC for 15 minutes maximum.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cruise Speed Limit",
+          "response": "observe",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Hot Start give MMO as Mach 0.85, and 0.83 in RVSM airspace. The real CL-600-2B16 certification basis schedules MMO by altitude band rather than as a single figure, so treat 0.85 as the simulated limit, not the certificated one.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "SHOULDER HARNESS",
+          "response": "secure",
+          "accept": [
+            "check"
+          ],
+          "note": "Read and Do. Both pilots respond.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "PASSENGER SIGNS",
+          "response": "on or auto",
+          "accept": [
+            "on"
+          ],
+          "note": "Requires PF approval.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "PRESSURIZATION",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL QUANTITY AND BALANCE",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMS / LANDING DATA / CHARTS",
+          "response": "program / set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APPROACH BRIEFING",
+          "response": "review",
+          "accept": [
+            "check"
+          ],
+          "note": "Both pilots respond.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "VNAV TRANSITION FLIGHT LEVEL",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Descent Profile",
+          "response": "250 kts / 0 deg pitch / idle",
+          "accept": [
+            "value"
+          ],
+          "note": "Operations Reference descent figures, all altitudes.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU",
+          "response": "start",
+          "accept": [
+            "check"
+          ],
+          "note": "Read and Do.",
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ALTIMETERS",
+          "response": "3 set / cross-check",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "AVIONICS",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EXTERNAL LIGHTS",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "N1 TGT",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU / PACKS TRANSITION",
+          "response": "avail / complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU GEN",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "CAS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "LANDING GEAR LEVER",
+          "response": "down / indicating",
+          "accept": [
+            "down"
+          ],
+          "note": "Read and Do.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "NOSE STEER",
+          "response": "armed / ctr / clear",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ANTI-SKID",
+          "response": "armed / test",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PASSENGER SIGNS",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "WING / COWL ANTI-ICE",
+          "response": "on or off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CONTINUOUS IGNITION",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "THRUST REVERSERS",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SPOILERS",
+          "response": "stowed / auto",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FLAPS",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Final approach on a 3 degree slope is flown at flaps 45, gear down, VREF + 5, about -2 degrees pitch and 60% N1.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "CAS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Final Approach Speed",
+          "response": "vref plus wind correction",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: VREF plus half the steady-state crosswind component plus all the gust component, regardless of direction. Maximum correction is + 20 kts.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Circling Configuration",
+          "response": "gear down / flaps 30",
+          "accept": [
+            "down",
+            "value"
+          ],
+          "note": "Maintain maneuvering speed per the Operations Reference general table, or VREF plus 17 kts if greater.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "disconnect",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "LANDING / PULSE / RECOG LIGHTS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Read and Do.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ANTI-COLLISION LIGHTS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CONTINUOUS IGNITION",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "WINDSHIELD HEAT",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "window_heat_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "PROBES",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "WING ANTI-ICE",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "wing_deice_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "COWL ANTI-ICE",
+          "response": "on or off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SPOILERS",
+          "response": "stowed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FLAPS",
+          "response": "zero",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ATC / TCAS",
+          "response": "alt on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "RADAR",
+          "response": "stby",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "TAXI LIGHTS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Challenge and Response.",
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "PARKING BRAKE",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "REVERSE THRUST",
+          "response": "stowed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GEN 1 AND GEN 2",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENGINE 2",
+          "response": "shutdown",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL BOOST PUMPS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FUEL SYSTEM",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENGINE 1",
+          "response": "shutdown",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Check ITT below 350 degrees.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ANTI-ICE",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "engine_anti_ice_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "14TH STAGE",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BEACON",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "NOSE STEER",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ATC / TCAS",
+          "response": "stby / 0000",
+          "accept": [
+            "value"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "PARK BRAKE (IF CHOCKED)",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PASSENGER SIGNS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CABIN DIFF PRESSURE",
+          "response": "0 psi",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EMER LTS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Solo Flow.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "AC/DC UTILITY SWITCH",
+          "response": "off / 3 mins",
+          "accept": [
+            "off",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "HEADSETS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "THRUST REVERSERS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CHOCKS",
+          "response": "install",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PARKING BRAKE",
+          "response": "off",
+          "accept": [
+            "off",
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "HYD PUMPS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NAV AND LOGO LIGHTS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU GEN",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU START / STOP",
+          "response": "stop",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PACKS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": [
+            {
+              "var": "pack_left_on",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "pack_right_on",
+              "op": "eq",
+              "value": false
+            }
+          ],
+          "execution": "verified"
+        },
+        {
+          "challenge": "LCV / 10TH STAGE ISOL",
+          "response": "close",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU PWR FUEL",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EICAS APU GAUGE",
+          "response": "not displayed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BATT MASTER",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "COCKPIT REFUEL PANEL",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SERVICE LIGHTS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PINS / COVERS",
+          "response": "install",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    }
+  },
+  "reference_phases_not_normal": [
+    "Supplementary - Immediate Return",
+    "Supplementary - De-Icing",
+    "Supplementary - Quick Turn"
+  ]
+}

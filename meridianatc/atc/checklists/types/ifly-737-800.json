@@ -340,7 +340,20 @@
           "accept": [
             "off",
             "check"
-          ]
+          ],
+          "check": [
+            {
+              "var": "pack_left_on",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "pack_right_on",
+              "op": "eq",
+              "value": false
+            }
+          ],
+          "execution": "verified"
         },
         {
           "challenge": "Engine Start Switches",

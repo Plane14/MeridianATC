@@ -16,11 +16,13 @@ response back as a question, once. Where the item names a variable, the
 answer is checked against the simulator: first against the state the
 situation loop already has, and only if that disagrees, against the
 variable read again on its own -- the slow rotation is three seconds round,
-and a switch thrown just before the answer is still off in it. No answer
-from the simulator is never an objection. A disagreement is said once; the
-pilot may put it right (the first officer sees it and moves on), answer
-again, or say "continue", which leaves the item open, and the checklist
-ends with how many are.
+and a switch thrown just before the answer is still off in it. In strict
+verification a missing simulator answer is unverified rather than agreement:
+it is objected to once and, if the crew carries on, left open. A clean card
+is therefore one with no open items, not merely one whose last line was read.
+A disagreement is said once; the pilot may put it right (the first officer
+sees it and moves on), answer again, or say "continue", which leaves the
+item open, and the checklist ends with how many are.
 
 What it does with silence
 -------------------------
@@ -48,6 +50,7 @@ Every line, every answer, and every silence is a ``checklist`` row in
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -183,6 +186,60 @@ def holds(check: Check, actual, expected) -> bool:
     return True
 
 
+def _engine_slot(var: str, engine: int) -> str:
+    """The state field for one engine of ``var``."""
+    if var == "engines_running" or var.endswith("_combustion"):
+        return "engines_running" if engine == 1 else f"eng{engine}_combustion"
+    # Checklist data may carry either the scalar control name or the
+    # indexed eng2_.../eng16_... field; never double the prefix.
+    indexed = re.match(r"^eng(?:[2-9]|1[0-6])_(.+)$", var)
+    if indexed:
+        stem = indexed.group(1)
+        if stem == "combustion":
+            stem = "engines_running"
+        var = stem
+    if engine == 1:
+        return var
+    stem = var[4:] if var.startswith("eng_") else var
+    return f"eng{engine}_{stem}"
+
+
+def _reported_slots(state, var: str, engine: int | None = None) -> list[str]:
+    """The engine slots this airframe should report for a check.
+
+    State carries optional eng2…eng16 fields for many variables, but an
+    aircraft with one engine is not missing engine two. ``engine_count``
+    is authoritative where the simulator publishes it. Without it, the
+    scalar is required and an extra slot only joins the evidence when it
+    is actually publishing a value.
+    """
+    unavailable = tuple(getattr(state, "unavailable", ()) or ())
+    if engine is not None:
+        name = _engine_slot(var, engine)
+        return [name] if name not in unavailable and hasattr(state, name) else []
+    if re.match(r"^eng(?:[2-9]|1[0-6])_.+$", var):
+        return [var] if var not in unavailable and hasattr(state, var) else []
+    try:
+        count = int(getattr(state, "engine_count", 0) or 0)
+    except (TypeError, ValueError):
+        count = 0
+    count = max(0, min(16, count))
+    engines = range(1, count + 1) if count else (1,)
+    slots = []
+    for engine in engines:
+        name = _engine_slot(var, engine)
+        if name not in unavailable and hasattr(state, name):
+            slots.append(name)
+    if not count:
+        for engine in range(2, 17):
+            name = _engine_slot(var, engine)
+            if name in unavailable or not hasattr(state, name):
+                continue
+            if getattr(state, name, None) is not None:
+                slots.append(name)
+    return slots
+
+
 def _engine_check(state, check: Check, expected):
     """(all reported engines hold, the value that disagreed first).
 
@@ -193,6 +250,10 @@ def _engine_check(state, check: Check, expected):
     """
     unavailable = tuple(getattr(state, "unavailable", ()) or ())
     actual = None if check.var in unavailable else getattr(state, check.var, None)
+    if getattr(check, "engine", None) is not None:
+        name = _engine_slot(check.var, check.engine)
+        value = None if name in unavailable else getattr(state, name, None)
+        return holds(check, value, expected), value
     for name in _engine_vars(check.var):
         if name in unavailable:
             continue
@@ -239,6 +300,10 @@ class ChecklistRunner:
         # Whether offers are made at all: not while the pilot has asked for
         # a quiet cockpit, or callouts only.
         self.offers = True
+        # Strict verification means an expected control the simulator does
+        # not answer is unverified, not agreement. It may still be left
+        # open after the objection flow; it is never silently passed.
+        self.strict_verification = True
         # The model advisor (meridianatc.llm.decisions): which fitting
         # checklist to offer, or none yet. It proposes among the ones the
         # fits table already named; it cannot offer one that does not fit.
@@ -274,6 +339,10 @@ class ChecklistRunner:
             self.language = language if language in CHECKLIST_WORDS else "en"
             self.advisor = advisor
             self.done: set[str] = set()
+            # The items left open when each card ended. Gates use this to
+            # distinguish a clean completion from one the crew carried on
+            # through or skipped.
+            self.open_items: dict[str, list[str]] = {}
             self._run: _Run | None = None
             self._manual_run = False
             self._state = None
@@ -314,6 +383,8 @@ class ChecklistRunner:
         cleared = False
         with self._lock:
             self.done.difference_update(names)
+            for name in names:
+                self.open_items.pop(name, None)
             self._offered.difference_update(names)
             if self._offer and self._offer[0] in names:
                 self._offer = None
@@ -343,6 +414,9 @@ class ChecklistRunner:
                 value = getattr(settings, name, None)
                 if value is not None:
                     setattr(self, attr, float(value))
+            strict = getattr(settings, "strict_verification", None)
+            if strict is not None:
+                self.strict_verification = bool(strict)
 
     @property
     def current_item(self) -> str:
@@ -496,6 +570,7 @@ class ChecklistRunner:
         """Drop any running checklist and clear completed/offered history."""
         with self._lock:
             self.done.clear()
+            self.open_items.clear()
             self._offered.clear()
             self._withheld.clear()
             self._last_offer = None
@@ -555,6 +630,7 @@ class ChecklistRunner:
                         "checks": checks_out,
                         "verified": verified,
                         "note": item.note,
+                        "execution": item.execution,
                     })
                 checklists_out.append({
                     "name": name,
@@ -810,6 +886,10 @@ class ChecklistRunner:
         else:
             self._say("complete", title=title, Title=Title)
         self.done.add(run.checklist.name)
+        if run.open:
+            self.open_items[run.checklist.name] = list(run.open)
+        else:
+            self.open_items.pop(run.checklist.name, None)
         self._note("complete", run, open=list(run.open))
         self._run = None
         self._manual_run = False
@@ -927,18 +1007,51 @@ class ChecklistRunner:
 
     def _verify(self, item: Item, said):
         """(agrees, actual, expected, read again, check): agrees is None
-        when nothing could be checked, which is not an objection. Every
-        condition of a multi-switch item must hold, and each condition
-        holds on every engine the sim reports; a check the sim cannot
-        answer is agreement, the way a missing check is."""
+        when nothing could be checked. In strict verification an absent
+        simulator answer is not agreement: the item disagrees until the
+        objection flow leaves it open. Every condition of a multi-switch
+        item must hold on every engine the aircraft should report."""
         said_value = getattr(said, "value", None)
         unavailable = tuple(getattr(self._state, "unavailable", ()) or ())
         verified = False
+        strict = bool(getattr(self, "strict_verification", False))
         for check in item.checks:
             expected = self._expected(check, said_value)
             if expected is None:
                 self._note("unchecked", self._run, var=check.var,
                            why=f"nothing to check {check.value} against")
+                if strict:
+                    return False, None, expected, False, check
+                continue
+            if strict:
+                slots = _reported_slots(self._state, check.var,
+                                        getattr(check, "engine", None))
+                if not slots:
+                    self._note("unchecked", self._run, var=check.var,
+                               why="the simulator does not report this variable")
+                    return False, None, expected, False, check
+                re_read_any = False
+                bad = (None, None)
+                for name in slots:
+                    value = getattr(self._state, name, None)
+                    if value is None or not holds(check, value, expected):
+                        fresh_value = None
+                        if self.fresh is not None:
+                            try:
+                                fresh_value = self.fresh(name)
+                            except Exception:
+                                log.debug("could not read %s again", name,
+                                          exc_info=True)
+                                fresh_value = None
+                        if fresh_value is not None:
+                            re_read_any = True
+                            value = fresh_value
+                    if value is None or not holds(check, value, expected):
+                        bad = (name, value)
+                        break
+                if bad[0] is not None:
+                    return False, bad[1], expected, re_read_any, check
+                verified = True
                 continue
             slots = [name for name in _engine_vars(check.var)
                      if name not in unavailable]
@@ -994,14 +1107,26 @@ class ChecklistRunner:
 
     def _agrees_now(self, item: Item) -> bool:
         unavailable = tuple(getattr(self._state, "unavailable", ()) or ())
+        strict = bool(getattr(self, "strict_verification", False))
         verified = False
         for check in item.checks:
+            expected = self._expected(check)
+            if expected is None:
+                continue
+            if strict:
+                slots = _reported_slots(self._state, check.var,
+                                        getattr(check, "engine", None))
+                if not slots:
+                    return False
+                for name in slots:
+                    value = getattr(self._state, name, None)
+                    if value is None or not holds(check, value, expected):
+                        return False
+                verified = True
+                continue
             slots = [name for name in _engine_vars(check.var)
                      if name not in unavailable]
             if not slots:
-                continue
-            expected = self._expected(check)
-            if expected is None:
                 continue
             ok, actual = _engine_check(self._state, check, expected)
             if actual is None:
@@ -1123,11 +1248,16 @@ class ChecklistRunner:
             and not engines,
             "before_start": phase in (Phase.PREFLIGHT, Phase.CLEARED)
             and not engines,
+            "engine_start": phase in (Phase.PREFLIGHT, Phase.CLEARED,
+                                      Phase.PUSHBACK)
+            and not engines,
             "after_start": phase in (Phase.PREFLIGHT, Phase.CLEARED,
                                      Phase.PUSHBACK, Phase.TAXI_OUT)
             and engines and speed < 1.0,
             "taxi": phase is Phase.TAXI_OUT and speed > 3.0,
             "before_takeoff": phase is Phase.HOLDING_SHORT,
+            "takeoff": phase in (Phase.LINED_UP, Phase.TAKEOFF)
+            and height < 1000.0,
             # A fast climber is through TAKEOFF and DEPARTURE and into
             # ENROUTE inside a thousand feet; the after-takeoff items are
             # still the ones this moment belongs to.
@@ -1140,6 +1270,7 @@ class ChecklistRunner:
             "approach": phase is Phase.APPROACH and height >= 2000.0,
             "before_landing": (phase is Phase.APPROACH and height < 2000.0)
             or (leg or "").lower() == "downwind",
+            "landing": phase is Phase.LANDING,
             "after_landing": phase is Phase.TAXI_IN,
             "shutdown": phase is Phase.PARKED,
         }

@@ -1,6 +1,6 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/a330-900neo.json (Airbus A330-900neo). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
-  "source": "StormATC Airbus A330-900neo checklist set",
+  "source": "flightchecklist.app/msfs/a330-900neo",
   "simulator": "msfs",
   "match": [
     "900neo",
@@ -10,10 +10,696 @@
   ],
   "checklists": {
     "preflight": {
-      "title": {
-        "en": "preflight"
-      },
+      "title": "preflight",
       "items": [
+        {
+          "challenge": "Weather (METAR) and NOTAMs",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Departure, destination and alternate (Aerosoft manual ch. 3.1 and 3.7).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transition Altitude, Approach, Decision Altitude and Go-Around Altitude",
+          "response": "noted",
+          "accept": [
+            "check"
+          ],
+          "note": "From the charts (Aerosoft manual ch. 3.2 to 3.6). If no go-around altitude is published, the manual uses airfield elevation rounded up to the next 1,000 ft plus 4,000 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "SimBrief OFP",
+          "response": "generated",
+          "accept": [
+            "check"
+          ],
+          "note": "The EFB fetches it in its Flight Info section; the MCDU and the loading page use its figures.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff, Landing and Zero Fuel Mass",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "Aerosoft's aircraft data page (Condor D-ANRL) lists MTOW 242,000 kg, MLW 191,000 kg and MZFW 177,000 kg. CAUTION: A330-941 maximum take-off mass 251,000 kg, maximum landing mass 191,000 kg, maximum zero fuel mass 181,000 kg (EASA TCDS A.004).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Block Fuel",
+          "response": "within capacity",
+          "accept": [
+            "check"
+          ],
+          "note": "A330-941 usable fuel 139,090 L (111,272 kg at 0.8 kg/L): wings 91,300 L, centre 41,560 L, trim tank 6,230 L (EASA TCDS A.004). Aerosoft's data page lists 109,186 kg maximum fuel.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Departure Airfield Elevation",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "A330-941 maximum airfield altitude 12,500 ft (EASA TCDS A.004).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Panel State (EFB)",
+          "response": "cold & dark or turnaround",
+          "accept": [
+            "check"
+          ],
+          "note": "The aircraft loads a state from its position: Turnaround at a gate, Taxi elsewhere on the airport, Takeoff on a runway. The manual advises loading a panel state twice, as some items may not load the first time.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "External Power (GPU)",
+          "response": "connected",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "note": "Loaded with the Cold & Dark and Turnaround states. If it is missing, enable the GPU in the EFB and wait for AVAIL on the overhead EXT A pushbutton. Loaded with the Cold & Dark and Turnaround states. If it is missing, enable the GPU in the EFB and wait for AVAIL on the overhead EXT A pushbutton. Loaded with the Cold & Dark and Turnaround states. If it is missing, enable the GPU in the EFB and wait for AVAIL on the overhead EXT A pushbutton. Loaded with the Cold & Dark and Turnaround states. If it is missing, enable the GPU in the EFB and wait for AVAIL on the overhead EXT A pushbutton. Loaded with the Cold & Dark and Turnaround states. If it is missing, enable the GPU in the EFB and wait for AVAIL on the overhead EXT A pushbutton. Loaded with the Cold & Dark and Turnaround states. If it is missing, enable the GPU in the EFB and wait for AVAIL on the overhead EXT A pushbutton. ON if available.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Jetway / Cargo Doors",
+          "response": "attach / open",
+          "accept": [
+            "check"
+          ],
+          "note": "EFB Ground Handling page.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "SimBrief Flight Plan",
+          "response": "fetch",
+          "accept": [
+            "check"
+          ],
+          "note": "EFB Flight Info page.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passengers, Cargo and Fuel",
+          "response": "load",
+          "accept": [
+            "check"
+          ],
+          "note": "EFB Payload & Performance page, INST, FAST or REAL. Needs engines off, parking brake or chocks set, left doors FWD1 and FWD2 open for boarding and both cargo doors open. Finish loading before programming the MCDU.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "BAT 1, BAT 2 and APU BAT",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "OFF lights out on all three pushbuttons.",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EXT PWR Pushbutton",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Once AVAIL is shown.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Fire Test",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine 1 and 2 Fire Test",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Strobe / NAV & Logo Lights",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flood, Integrated, Pedestal and Glareshield Lights / Display Brightness",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Pedestal flood about mid position if panels look dark in sunlight. From a Turnaround state, continue with Cockpit Preparation.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Masters 1 and 2",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Weather Radar SYS / PWS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear Lever",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Batteries / Electrical Power",
+          "response": "on / check",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "note": "Supply from external power or the APU.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECAM STS Pushbutton",
+          "response": "push / check",
+          "accept": [
+            "check"
+          ],
+          "note": "The status page should show no messages; press STS again to close it.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps Lever / Speed Brake Lever",
+          "response": "0 / ret",
+          "accept": [
+            "value"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ACCU Brake Pressure",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "About 3,000 PSI with the brakes on. The electric pumps are needed only below 500 PSI.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oxygen Crew Supply",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Off in the Cold & Dark state.",
+          "check": {
+            "var": "oxygen_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "RCDR GND CTL",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "The recorder starts automatically after the first engine start; switch it on now to record before that.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "GPWS and F/CTL Panels",
+          "response": "all on",
+          "accept": [
+            "on"
+          ],
+          "note": "No white lights.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ADIRS 1, 2 and 3",
+          "response": "nav",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seat Belts / No PED Signs",
+          "response": "on / auto",
+          "accept": [
+            "on",
+            "set",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Emergency Exit Lights",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wing and Engine Anti-Ice",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "engine_anti_ice_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Probe/Window Heat",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Air Conditioning Panel",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "No white lights.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Generators 1 and 2",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "FAULT is shown until the engines run.",
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Pumps (all 8)",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off",
+            "check"
+          ],
+          "note": "OFF lights out. Without external power FAULT remains until the engines are running.",
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Hydraulic Panel",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "No white lights.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Anti Skid",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radio Management Panels (CAPT, FO) and Overhead VHF3",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weather Radar GAIN / MODE",
+          "response": "cal / wx+t",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Levers",
+          "response": "idle",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ENG Mode Selector",
+          "response": "norm",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ATC Transponder",
+          "response": "stby / system 1 / alt rptg on",
+          "accept": [
+            "on",
+            "value",
+            "set",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 4
+          },
+          "execution": "verified",
+          "note": "SET assigned code - STBY."
+        },
+        {
+          "challenge": "TCAS Traffic / Mode",
+          "response": "abv / stby",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Oxygen Mask Test",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Directors",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MCDU MENU",
+          "response": "select fm1",
+          "accept": [
+            "value",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "A/C Status - Navigation Database",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Provider and validity. NavDataPro is installed by default; a second database (Navigraph) is selected with LSK 3L.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "INIT A - Flight Plan",
+          "response": "load",
+          "accept": [
+            "check"
+          ],
+          "note": "INIT REQUEST loads FROM/TO, CO RTE and FLT NBR from the SimBrief OFP. Alternatively type the route name into CO RTE, or enter FROM/TO to list the plans saved in the add-on's FlightPlan folder. INIT REQUEST loads FROM/TO, CO RTE and FLT NBR from the SimBrief OFP. Alternatively type the route name into CO RTE, or enter FROM/TO to list the plans saved in the add-on's FlightPlan folder. INIT REQUEST loads FROM/TO, CO RTE and FLT NBR from the SimBrief OFP. Alternatively type the route name into CO RTE, or enter FROM/TO to list the plans saved in the add-on's FlightPlan folder. INIT REQUEST loads FROM/TO, CO RTE and FLT NBR from the SimBrief OFP. Alternatively type the route name into CO RTE, or enter FROM/TO to list the plans saved in the add-on's FlightPlan folder. INIT REQUEST loads FROM/TO, CO RTE and FLT NBR from the SimBrief OFP. Alternatively type the route name into CO RTE, or enter FROM/TO to list the plans saved in the add-on's FlightPlan folder. INIT REQUEST loads FROM/TO, CO RTE and FLT NBR from the SimBrief OFP. Alternatively type the route name into CO RTE, or enter FROM/TO to list the plans saved in the add-on's FlightPlan folder. LOAD and verify route, fuel, winds, alternates.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "INIT A - FLT NBR, PAX NBR and Cost Index",
+          "response": "enter",
+          "accept": [
+            "check"
+          ],
+          "note": "From the OFP.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "INIT A - CRZ FL",
+          "response": "enter",
+          "accept": [
+            "check"
+          ],
+          "note": "The temperature is calculated automatically.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "F-PLAN - Departure Runway and SID",
+          "response": "check / select",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "F-PLAN - Arrival Runway, Approach, STAR and VIA",
+          "response": "select / insert",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "F-PLAN Discontinuities",
+          "response": "check / clear",
+          "accept": [
+            "check"
+          ],
+          "note": "Scroll through the whole plan.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "RAD NAV - VOR 1 and VOR 2",
+          "response": "check / set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INIT B - ZFW/ZFWCG and Block Fuel",
+          "response": "enter",
+          "accept": [
+            "check"
+          ],
+          "note": "From the EFB Payload & Performance page, after loading is complete.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "PERF TO - V1, VR and V2",
+          "response": "enter",
+          "accept": [
+            "check"
+          ],
+          "note": "From the EFB take-off performance calculator.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "PERF TO - FLAPS/THS and FLEX",
+          "response": "enter",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PERF TO - THR RED/ACC and ENG OUT ACC",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Calculated as 1,000 ft above the runway. Minimum 400 ft (THR RED/ACC) and 500 ft (ENG OUT ACC) above runway elevation.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "LS Pushbutton",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ND Mode / Range",
+          "response": "rose nav / 10",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "VOR/ADF Selectors",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radios (Pedestal and Overhead)",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ATIS",
+          "response": "obtain",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ATC Clearance",
+          "response": "received",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FCU Altitude - Initial Climb",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Must be above the thrust reduction altitude. Push the knob to confirm; the altitude shows in blue on the PFD.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FCU SPD and HDG",
+          "response": "managed",
+          "accept": [
+            "check"
+          ],
+          "note": "Dashes and dot in both windows.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder Code / TCAS",
+          "response": "set / ta/ra",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 4
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "IRS Aligned",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "The flight plan is shown on the ND.",
+          "execution": "manual"
+        },
         {
           "challenge": "Weather Briefing (METAR / TAF)",
           "response": "check",
@@ -115,21 +801,6 @@
             "var": "apu_pct",
             "op": "min",
             "value": 80
-          }
-        },
-        {
-          "challenge": "APU Bleed",
-          "response": "on",
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "apu_bleed_on",
-            "op": "eq",
-            "value": true
           }
         },
         {
@@ -318,21 +989,6 @@
           }
         },
         {
-          "challenge": "Thrust Levers",
-          "response": "idle",
-          "check": {
-            "var": "throttle_pct",
-            "op": "max",
-            "value": 5
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ]
-        },
-        {
           "challenge": "Pack Switches",
           "response": "off",
           "accept": [
@@ -349,6 +1005,1788 @@
             "off",
             "check"
           ]
+        }
+      ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "Windows and Doors",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "note": "Check the ECAM DOOR page.",
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Stairs / Jetway",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "note": "The jetway retracts automatically when all doors are closed, or from the EFB Ground Handling page.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Master and APU Start",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "AVAIL shows about 50 seconds after start.",
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Bleed",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EXT PWR Pushbutton",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Before disconnecting the GPU, so the APU generator takes over.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "GPU",
+          "response": "disconnect",
+          "accept": [
+            "check"
+          ],
+          "note": "EFB Ground Handling page.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seat Belts / No PED Signs",
+          "response": "on / auto",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Thrust Levers",
+          "response": "idle",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Wheel Chocks and Traffic Cones",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "note": "EFB Ground Handling page.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Baro Reference",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Captain, first officer and ISIS.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Beacon",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pushback / Start Approval",
+          "response": "received",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pushback",
+          "response": "configure / start",
+          "accept": [
+            "check"
+          ],
+          "note": "EFB Ground Handling page.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "note": "Only when the ground crew asks.",
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "ENG Mode Selector",
+          "response": "ign start",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Master 1",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "The FADEC takes over (amber to green on the E/WD); ignition at about 29% N3, start takes about 50 seconds. CAUTION: Trent 7000 maximum trimmed TGT during ground starts: 700 C (EASA TCDS E.036).",
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine 1 Stabilised",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "About N1 23.5%, N3 63.0%, EGT 550 C. Trent 7000 minimum oil pressure from ground idle: 30 psi (EASA TCDS E.036).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Master 2",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Only after engine 1 has stabilised. Only after engine 1 has stabilised. The FADEC takes over (amber to green on the E/WD); ignition at about 29% N3, start takes about 50 seconds. CAUTION: Trent 7000 maximum trimmed TGT during ground starts: 700 C (EASA TCDS E.036).",
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine 2 Stabilised",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "About N1 23.5%, N3 63.0%, EGT 550 C.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake at Pushback End",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "CAUTION: Set it as soon as the pushback stops, whether or not engine 2 has stabilised, or a lightly loaded aircraft can start to roll.",
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "ENG Mode Selector",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Bleed",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Master",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ground Spoilers",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "note": "With the thrust levers at idle the MSFS spoilers may extend when armed; the manual suggests arming with the right mouse button or moving the levers slightly off idle.",
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pitch Trim",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Set automatically from the PERF TO entry; check on the ECAM F/CTL page and adjust with the trim wheel if needed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set for takeoff",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Sidestick left, right, up, down and rudder left, right, each back to neutral, watching the ECAM F/CTL page. With a separate tiller, disconnect the pedals for the check and reconnect them after.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine and Wing Anti-Ice",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECAM STS and DOOR Pages",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ground Crew Hand Signal",
+          "response": "received",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "taxi": {
+      "title": "taxi",
+      "items": [
+        {
+          "challenge": "Taxi Clearance",
+          "response": "received",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "RWY Turn Off Lights / Nose Light",
+          "response": "on / taxi",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Thrust Levers",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "About 25% N1 gives about 20 kt on straights; about 10 kt in turns. Brake if too fast.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Tap and release.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Auto Brake",
+          "response": "max",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FCU HDG / ALT",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Managed heading, cleared altitude set.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Instruments",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "PFD, ND, E/WD and ECAM displays on.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "T.O. CONFIG Pushbutton",
+          "response": "push",
+          "accept": [
+            "check"
+          ],
+          "note": "Then check the T.O. memo: no blue entries.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weather Radar SYS / TURB",
+          "response": "1 / on",
+          "accept": [
+            "on",
+            "value"
+          ],
+          "note": "Only when required.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Directors",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ATC Callsign",
+          "response": "confirm",
+          "accept": [
+            "check"
+          ],
+          "note": "If ATC is used.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "ENG Mode Selector",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TCAS",
+          "response": "abv / ta/ra",
+          "accept": [
+            "check"
+          ],
+          "note": "Below 1,000 ft the ND shows TA ONLY.",
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 4
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Nose Light",
+          "response": "t.o.",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Strobe AUTO, Beacon ON, Wing OFF, NAV & Logo AUTO, RWY Turn Off ON, Landing OFF, Nose T.O.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Sliding Table",
+          "response": "retracted",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "A/SKID & N/W STRG",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radios (all 3)",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Clearance",
+          "response": "received",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Approach Path",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "When entering the runway.",
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Thrust Levers",
+          "response": "flex/mct",
+          "accept": [
+            "check"
+          ],
+          "note": "Advance to about 60-70% N1 and check the engines are even, then into the FLX/MCT detent (TOGA on a wet or short runway). Check the FMA. CAUTION: Trent 7000-72 take-off rating 72,834 lbf for 5 minutes, maximum trimmed TGT 900 C for take-off (EASA TCDS A.004 and E.036).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Chrono",
+          "response": "start",
+          "accept": [
+            "check"
+          ],
+          "note": "When take-off thrust is set (above 50% N1).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Sidestick",
+          "response": "half forward to 80 kt",
+          "accept": [
+            "value"
+          ],
+          "note": "Then neutral.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotation at VR",
+          "response": "rotate",
+          "accept": [
+            "check"
+          ],
+          "note": "Gently, to about 13 degrees pitch on the flight director.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Positive Climb - Landing Gear",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "Positive climb: radio altitude above 50 ft and above 100 ft/min. The auto brake switches off 10 seconds after gear retraction.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "RWY Turn Off and Nose Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ground Spoilers",
+          "response": "disarm",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Thrust Reduction Altitude - Thrust Levers",
+          "response": "cl",
+          "accept": [
+            "check"
+          ],
+          "note": "LVR CLB flashes on the FMA. Lower the pitch to about 10 degrees if flying manually.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Packs 1 and 2",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "If off for takeoff, after the acceleration altitude.",
+          "check": {
+            "var": "pack_left_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps (if takeoff with Flaps 2)",
+          "response": "1",
+          "accept": [
+            "value"
+          ],
+          "note": "After passing the thrust reduction altitude.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "At S Speed - Flaps",
+          "response": "0",
+          "accept": [
+            "value"
+          ],
+          "note": "If not selected, the flaps retract automatically at 210 kt.",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "No PED Signs",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "note": "Switches off automatically at flaps 0.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "EFIS Option",
+          "response": "arpt",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MCDU RAD NAV, ECAM and OPT/MAX Altitude",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "A330-941 maximum flight level 41,450 ft (EASA TCDS A.004).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear / Flaps / Ground Spoilers",
+          "response": "up / 0 / retracted",
+          "accept": [
+            "up",
+            "value"
+          ],
+          "note": "All three gear lights off.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "RWY Turn Off and Nose Lights / Packs 1 and 2",
+          "response": "off / on",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "pack_left_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Engine and Wing Anti-Ice",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TCAS",
+          "response": "ta/ra / all",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 4
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Baro Reference",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Captain, first officer and ISIS.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Transition Altitude - Baro Reference",
+          "response": "std",
+          "accept": [
+            "check"
+          ],
+          "note": "When the PFD field flashes; captain, first officer and ISIS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FCU Altitude - Cleared Level",
+          "response": "set and push",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Above 10,000 ft - Landing Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Above 20,000 ft - Seat Belts",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Back on manually in turbulence.",
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "At Cruise Level - FMA",
+          "response": "mach / alt crz / nav",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECAM Memo and SD Pages",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Progress, Fuel and Navigation Accuracy",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Temperature",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Step Climbs",
+          "response": "as per ofp",
+          "accept": [
+            "check"
+          ],
+          "note": "Set the new level on the FCU and push the knob at the step point. The MCDU step climb function is not implemented in version 1.0.1.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "MCDU PERF APPR - QNH, Temperature and Wind",
+          "response": "enter",
+          "accept": [
+            "check"
+          ],
+          "note": "QNH in hPa or inHg as used at the destination.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "MCDU PERF APPR - Transition Altitude and Minimum",
+          "response": "check / enter",
+          "accept": [
+            "check"
+          ],
+          "note": "BARO for a decision altitude, RADIO for a decision height.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "MCDU PERF APPR - VAPP and Landing Configuration",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "VAPP is VLS plus 1/3 of the tower headwind, never below VLS + 5 kt or above VLS + 15 kt. Landing configuration defaults to FULL.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "About 20 NM Before T/D - Seat Belts",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Anti-Ice",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Information and Arrival QNH",
+          "response": "received",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "TCAS",
+          "response": "blw",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FCU Altitude - Descent Clearance",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Do not push the knob yet.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "At T/D - FCU ALT Knob",
+          "response": "push",
+          "accept": [
+            "check"
+          ],
+          "note": "Managed descent, with ATC clearance.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "EFIS Option",
+          "response": "cstr",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Descent Profile / Speed Brakes",
+          "response": "monitor / as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Extend speed brakes slowly at FL300 and above; do not use them with flaps 3 or FULL. Do not add thrust with speed brakes extended.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMA",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Before 10,000 ft - Auto Brake",
+          "response": "med",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "At 10,000 ft - Landing Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Managed speed reduces to 250 kt from about 11,000 ft.",
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "LS Pushbutton",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transition Level - Baro Reference",
+          "response": "qnh set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Captain, first officer and ISIS.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": 1013.25,
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "approach": {
+      "title": "approach",
+      "items": [
+        {
+          "challenge": "About 20 NM Before DECEL - ECAM STS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "No entries.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Sliding Table",
+          "response": "retracted",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seat Belts / No PED Signs",
+          "response": "on / auto",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Navigation Accuracy / Baro Cross-Check",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "EFIS QNH against the PERF APPR QNH.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose / RWY Turn Off / Landing Lights",
+          "response": "t.o. / on / on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "VOR/ADF Frequencies",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MCDU PERF - Approach Phase",
+          "response": "activate",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "At Green Dot Speed - Flaps",
+          "response": "1",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "S Speed",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Use the speed brakes if the speed does not reduce.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "FCU Altitude - Glide Slope Intercept",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LS Pushbutton / ND Mode",
+          "response": "on / rose + cstr",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMA",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps 2 (optional, earlier)",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "To slow down; observe the flap speed limits.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Localizer Alive - APPR Pushbutton",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MCDU PERF Approach Phase",
+          "response": "activated",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Localizer",
+          "response": "captured",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Glide Slope Alive - Autopilot 2",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "AP1+2 on the FMA; possible only with an ILS programmed, the approach phase active and APPR pressed.",
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Glide Slope",
+          "response": "captured",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ND Mode",
+          "response": "ils",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Below 2,000 ft RA - Landing Memo",
+          "response": "displayed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "2",
+          "accept": [
+            "value"
+          ],
+          "note": "If the computed speed is above VFE, reduce below 200 kt in selected speed first.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ground Spoilers",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "3",
+          "accept": [
+            "value"
+          ],
+          "note": "Once the gear is down and below the reference speed. If the computed speed is above VFE, reduce below 200 kt in selected speed first.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "full",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "execution": "manual",
+          "note": "If the computed speed is above VFE, reduce below 200 kt in selected speed first."
+        },
+        {
+          "challenge": "Auto Brake",
+          "response": "med",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FCU Altitude - Go-Around",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Do not push the knob.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Memo",
+          "response": "no blue",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "1,000-500 ft RA - Autopilot and Autothrust",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "For a manual landing. VAPP checked.",
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Localizer and Altitude",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "At 20 ft RA - Flare",
+          "response": "perform",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Levers",
+          "response": "idle at retard",
+          "accept": [
+            "check"
+          ],
+          "note": "RETARD is called at 20 ft manually flown, 10 ft in autoland.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "After Touchdown - Reversers",
+          "response": "max",
+          "accept": [
+            "check"
+          ],
+          "note": "MSFS key F2.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Manual braking disengages the auto brake.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "At 70 kt - Reversers",
+          "response": "idle",
+          "accept": [
+            "check"
+          ],
+          "note": "MSFS key F1.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "At 30 kt - Auto Brake",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "The autopilot, if still engaged, disconnects at 30 kt.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "At Taxi Speed - Reversers",
+          "response": "stowed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Chrono",
+          "response": "stop",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LS Pushbutton",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose Light / Landing Lights",
+          "response": "taxi / off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ground Spoilers",
+          "response": "disarm",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ENG Mode Selector",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "0",
+          "accept": [
+            "value"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "TCAS",
+          "response": "stby",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Master and APU Start",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Weather Radar SYS / TURB",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Masters 1 and 2",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "The landing report prints automatically.",
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Wheel Chocks and Traffic Cones",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "note": "Lets the brakes cool, with the chocks holding the aircraft.",
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Seat Belts",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Beacon / RWY Turn Off / Nose Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Wing and Engine Anti-Ice",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "engine_anti_ice_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ATC Transponder",
+          "response": "stby",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified",
+          "note": "SET assigned code - STBY."
+        },
+        {
+          "challenge": "Doors",
+          "response": "open",
+          "accept": [
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          }
+        },
+        {
+          "challenge": "EXT PWR Pushbutton",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Once the GPU, enabled on the EFB Ground Handling page, shows AVAIL.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Master",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ADIRS 1, 2 and 3",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Strobe / NAV & Logo Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "No PED Signs / Emergency Exit Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oxygen Crew Supply",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "oxygen_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Doors (Passenger and Cargo)",
+          "response": "close",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Generators 1 and 2",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Radio Management Panels",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Pedestal and overhead.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "EXT PWR Pushbutton",
+          "response": "off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual",
+          "note": "Once the GPU, enabled on the EFB Ground Handling page, shows AVAIL."
+        },
+        {
+          "challenge": "BAT 1, BAT 2 and APU BAT",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Cockpit Cold & Dark.",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
         }
       ]
     }

@@ -44,6 +44,8 @@ def test_checklist_type_matching_audit_fixes() -> None:
     assert "a340-600.json" in names("ToLiss A340-600", "A346", "xplane")
     zibo = names("Zibo Boeing 737-800", "B738", "xplane")
     assert zibo and zibo[-1] == "xplane-zibo-738.json"
+    assert names("Boeing 737-800X", "B738", "xplane")[-1] == "xplane-zibo-738.json"
+    assert names("Boeing 737-800 (Zibo Mod)", "B738", "xplane")[-1] == "xplane-zibo-738.json"
 
 
 def test_interphone_checklist_parsing_audit_fixes() -> None:

@@ -1419,6 +1419,146 @@
           }
         }
       ]
+    },
+    "engine_start": {
+      "title": {
+        "en": "engine start"
+      },
+      "items": [
+        {
+          "challenge": "Ignition and starter",
+          "response": "on",
+          "accept": [
+            "set",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Turbine RPM",
+          "response": "twelve percent",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Condition lever",
+          "response": "low idle",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "condition_pct",
+            "op": "near",
+            "value": 50,
+            "tolerance": 15
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine",
+          "response": "running",
+          "accept": [
+            "check",
+            "on"
+          ],
+          "check": {
+            "var": "engines_running",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Starter",
+          "response": "disengaged",
+          "accept": [
+            "check",
+            "off"
+          ],
+          "check": {
+            "var": "starter_active",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": {
+        "en": "takeoff"
+      },
+      "items": [
+        {
+          "challenge": "Takeoff power",
+          "response": "set",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine instruments",
+          "response": "normal",
+          "accept": [
+            "check",
+            "green"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "alive",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "indicated_airspeed_kt",
+            "op": "min",
+            "value": 40
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "landing": {
+      "title": {
+        "en": "landing"
+      },
+      "items": [
+        {
+          "challenge": "Flare",
+          "response": "at the correct height",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Touchdown",
+          "response": "on the runway",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes and reverse",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        }
+      ]
     }
   }
 }

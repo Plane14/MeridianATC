@@ -177,7 +177,13 @@
           "accept": [
             "check",
             "set"
-          ]
+          ],
+          "check": {
+            "var": "pack_left_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Primary and secondary heat exchangers",
@@ -262,7 +268,13 @@
           "accept": [
             "check",
             "off"
-          ]
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Transponder code and mode",
@@ -283,7 +295,8 @@
           "response": "standby",
           "accept": [
             "check",
-            "set"
+            "set",
+            "off"
           ]
         }
       ]
@@ -405,7 +418,8 @@
             "var": "eng4_generator_on",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Engine-driven hydraulics",
@@ -438,8 +452,9 @@
           "check": {
             "var": "eng4_bleed_air_on",
             "op": "eq",
-            "value": false
-          }
+            "value": true
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Left air data heater",
@@ -467,7 +482,7 @@
           "check": {
             "var": "pack_left_on",
             "op": "eq",
-            "value": false
+            "value": true
           }
         },
         {
@@ -666,11 +681,7 @@
             "check",
             "value"
           ],
-          "check": {
-            "var": "flaps_index",
-            "op": "min",
-            "value": 1
-          }
+          "execution": "manual"
         },
         {
           "challenge": "Transponder and T C A S",
@@ -910,7 +921,13 @@
           "accept": [
             "check",
             "on"
-          ]
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Flight deck temperature",
@@ -940,7 +957,13 @@
           "response": "empty auxiliary pumps off, feed tanks full",
           "accept": [
             "check"
-          ]
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
         }
       ]
     },
@@ -1081,11 +1104,7 @@
             "set",
             "value"
           ],
-          "check": {
-            "var": "flaps_index",
-            "op": "min",
-            "value": 1
-          }
+          "execution": "manual"
         },
         {
           "challenge": "Nose visor",
@@ -1159,7 +1178,13 @@
             "check",
             "off",
             "set"
-          ]
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Taxi light",
@@ -1219,7 +1244,7 @@
           "check": {
             "var": "pack_left_on",
             "op": "eq",
-            "value": false
+            "value": true
           }
         },
         {
@@ -1352,7 +1377,13 @@
           "accept": [
             "check",
             "off"
-          ]
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
         }
       ]
     },
@@ -1383,7 +1414,13 @@
           "accept": [
             "check",
             "off"
-          ]
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Hydraulic pump isolation",
@@ -1553,7 +1590,13 @@
           "accept": [
             "check",
             "off"
-          ]
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Switched bus auto transfer",
@@ -1682,15 +1725,11 @@
         {
           "challenge": "Alternate gear extension lever",
           "response": "pulled, mechanical uplock release",
-          "check": {
-            "var": "gear_down",
-            "op": "eq",
-            "value": false
-          },
           "accept": [
             "check",
             "set"
-          ]
+          ],
+          "execution": "manual"
         },
         {
           "challenge": "Landing gear downlock indication",

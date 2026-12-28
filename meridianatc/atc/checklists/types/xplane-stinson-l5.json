@@ -140,7 +140,13 @@
           "accept": [
             "set",
             "check"
-          ]
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
         }
       ]
     },

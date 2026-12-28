@@ -1,6 +1,6 @@
 {
   "_comment": "X-Plane 12 Piper PA-18 Super Cub manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
-  "source": "X-Plane 12 Piper PA-18 Super Cub manual, checklists section",
+  "source": "flightchecklist.app/xplane12/pa-18-super-cub-xp",
   "simulator": "xplane",
   "match": [
     "pa-18",
@@ -8,43 +8,191 @@
     "super cub"
   ],
   "checklists": {
+    "preflight": {
+      "title": "preflight",
+      "items": [
+        {
+          "challenge": "Weather Briefing (METAR / TAF)",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Check wind against the X-Plane manual's maximum demonstrated crosswind of 10 knots. Handbook: check carburetor heat in flight occasionally when the outside air temperature is between 20 and 70 degF, as carburetor icing may be occurring.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Route and Flight Plan",
+          "response": "prepared",
+          "accept": [
+            "check"
+          ],
+          "note": "The X-Plane aircraft carries a KX-style NAV/COM radio, a VOR/ILS indicator and a transponder. X-Plane manual figures: max cruise 96 KIAS, range 400 nm, service ceiling 16,000 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Required",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "36 US gal in two 18 gal wing tanks (Handbook, TCDS and X-Plane manual). Handbook: about 9 gal/hr at 75% power (about 115 MPH), about 5 gal/hr slowed to about 100 MPH. Minimum grade 80/87 avgas (Handbook).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight & Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: TCDS 1A2: max weight 1,750 lb Normal category, 1,500 lb Utility; 2 seats; max baggage 50 lb; CG +14.0 to +20.0 in at 1,750 lb. Handbook standard empty weight 930 lb, useful load 820 lb. The X-Plane manual lists 800 lb empty, 700 lb payload and 3 persons, and its Weight & Balance chapter is blank pending XP12 changes.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff & Landing Distances",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Handbook, gross weight, standard sea level, flaps extended: takeoff run 200 ft, 500 ft over a 50 ft barrier; landing roll 350 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passenger Briefing",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "Handbook: seat belts and shoulder harnesses fastened; cabin door closed and secured. Occupants must have belts fastened before the door or window is opened in flight.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ignition and Master Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Handbook Preflight item 1a. The Laminar magnetos are a rotary switch on the left-side panel; the Master switch is on the overhead electrical panel.",
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "idle cut-off",
+          "accept": [
+            "off"
+          ],
+          "note": "Handbook Preflight item 1b.",
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Wings and Control Surfaces",
+          "response": "no damage, ice or frost",
+          "accept": [
+            "check"
+          ],
+          "note": "Handbook Preflight item 2.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Supply and Caps",
+          "response": "checked / secured",
+          "accept": [
+            "check"
+          ],
+          "note": "Handbook Preflight item 3. The overhead sight gauges float on the fuel and lose accuracy below 1/4 full (X-Plane manual).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ailerons",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the roll axis at full deflection and visually check the corresponding aileron movement.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevators",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the pitch axis at full deflection and visually check the corresponding elevator movement.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rudder",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the yaw axis at full deflection and visually check the corresponding rudder movement.",
+          "execution": "manual"
+        }
+      ]
+    },
     "before_start": {
       "title": "before start",
       "items": [
         {
-          "challenge": "Cabin door",
-          "response": "closed, window optional",
+          "challenge": "Seat Belts and Shoulder Harnesses",
+          "response": "fastened",
+          "accept": [
+            "check"
+          ],
+          "note": "Handbook Preflight item 6d.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Door",
+          "response": "closed (window optional)",
           "accept": [
             "check",
             "set"
           ],
+          "note": "Use the click-spots on the interior door handle and the window above to open or close. Click-spots are also on the outside of the door and window.",
           "check": {
             "var": "exits_open_pct",
             "op": "max",
             "value": 5
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Parking brake",
+          "challenge": "Parking Brake",
           "response": "check on",
           "accept": [
             "on",
             "check"
           ],
+          "note": "The parking brake lever is not modelled. Map a peripheral button or keyboard key to toggle it. A new flight starts with the brake ON. The parking brake lever is not modelled. Map a peripheral button or keyboard key to toggle it. A new flight starts with the brake ON. The parking brake lever is not modelled. Map a peripheral button or keyboard key to toggle it. A new flight starts with the brake ON. The parking brake lever is not modelled. Map a peripheral button or keyboard key to toggle it. A new flight starts with the brake ON. The parking brake lever is not modelled. Map a peripheral button or keyboard key to toggle it. A new flight starts with the brake ON. The parking brake lever is not modelled. Map a peripheral button or keyboard key to toggle it. A new flight starts with the brake ON. The parking brake lever is not modelled. Map a peripheral button or keyboard key to toggle it. A new flight starts with the brake ON. The parking brake lever is not modelled. Map a peripheral button or keyboard key to toggle it. A new flight starts with the brake ON. The parking brake lever is not modelled. Map a peripheral button or keyboard key to toggle it. A new flight starts with the brake ON. The manual notes the lever is unmodelled; a mapped key toggles it.",
           "check": {
             "var": "parking_brake",
             "op": "eq",
             "value": true
           },
-          "note": "The manual notes the lever is unmodelled; a mapped key toggles it."
+          "execution": "verified"
         },
         {
-          "challenge": "Fuel selector",
+          "challenge": "Fuel Selector",
           "response": "both",
           "accept": [
+            "check",
             "set",
             "on"
           ],
+          "note": "Rotary selector: BOTH, RIGHT or LEFT. Normal practice in the X-Plane aircraft is both tanks together; select a single tank for uneven fuel or when fuelling on uneven ground.",
+          "execution": "verified",
           "check": {
             "var": "fuel_selector",
             "op": "in",
@@ -54,7 +202,7 @@
           }
         },
         {
-          "challenge": "Master battery",
+          "challenge": "Master (Battery)",
           "response": "on",
           "accept": [
             "on"
@@ -63,23 +211,25 @@
             "var": "battery_master",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Mixture",
           "response": "full rich",
           "accept": [
-            "set",
-            "check"
+            "check",
+            "set"
           ],
           "check": {
             "var": "mixture_pct",
             "op": "min",
             "value": 95
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Carburetor heat",
+          "challenge": "Carburetor Heat",
           "response": "off",
           "accept": [
             "off",
@@ -89,61 +239,96 @@
             "var": "carb_heat_pct",
             "op": "max",
             "value": 5
-          }
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Throttle",
           "response": "idle",
           "accept": [
-            "set",
-            "check"
+            "check",
+            "set"
           ],
+          "note": "X-Plane manual wording. Handbook Starting: open the throttle about 1/8 inch; if the engine does not start in the first few revolutions, open the throttle while it is turning over.",
           "check": {
             "var": "throttle_pct",
             "op": "max",
             "value": 10
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Fuel primer",
-          "response": "three cycles, cold weather only",
+          "challenge": "Fuel Primer",
+          "response": "3 cycles (cold weather only)",
           "accept": [
+            "value",
             "set",
             "check"
-          ]
+          ],
+          "note": "Handbook: prime three to five strokes when the engine is cold; do not prime a warm engine. Engine fires during start are usually the result of over priming.",
+          "execution": "manual"
         },
         {
-          "challenge": "Starter button",
-          "response": "push, push and release to start",
+          "challenge": "Primer",
+          "response": "locked",
           "accept": [
-            "set",
-            "on"
+            "check"
           ],
+          "note": "Handbook Fuel System: the primer should be locked at all times except when in use, to prevent malfunctioning of the engine.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Magnetos",
+          "response": "both",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "Handbook Starting: turn the ignition switch to BOTH before engaging the starter. The Laminar start list checks the magnetos only before takeoff.",
           "check": {
-            "var": "starter_active",
+            "var": "magneto_pos",
             "op": "eq",
-            "value": false
-          }
+            "value": 3
+          },
+          "execution": "verified"
         }
       ]
     },
-    "after_start": {
-      "title": "after start",
+    "engine_start": {
+      "title": "engine start",
       "items": [
         {
-          "challenge": "Fuel quantity",
+          "challenge": "Starter Button",
+          "response": "push (push and release to start)",
+          "accept": [
+            "check",
+            "set",
+            "on"
+          ],
+          "note": "The engine starts if the battery is charged, there is fuel in the tanks, the fuel selector is on LEFT, RIGHT or BOTH and the mixture is not at cut-off. Handbook: when the engine starts, reduce throttle.",
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Quantity",
           "response": "check",
           "accept": [
             "check"
-          ]
+          ],
+          "execution": "manual"
         },
         {
-          "challenge": "Oil pressure",
-          "response": "check, within green arc",
+          "challenge": "Oil Pressure",
+          "response": "check (within green arc)",
           "accept": [
             "check",
             "green"
           ],
+          "execution": "verified",
           "check": {
             "var": "oil_pressure_psi",
             "op": "min",
@@ -152,16 +337,22 @@
         },
         {
           "challenge": "Ammeter",
-          "response": "check, charging",
+          "response": "check (charging)",
           "accept": [
             "check"
           ],
+          "execution": "verified",
           "check": {
             "var": "battery_amps",
             "op": "min",
             "value": 0
           }
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
         {
           "challenge": "Avionics",
           "response": "on",
@@ -172,20 +363,743 @@
             "var": "avionics_master",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Transponder",
           "response": "standby",
           "accept": [
-            "set",
-            "on"
+            "check",
+            "on",
+            "set"
           ],
+          "note": "Function selector rotary: SBY (powered, silent), ON (replies to ATC radar), TST (servicing only).",
           "check": {
             "var": "transponder_state",
             "op": "eq",
             "value": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Warm-Up",
+          "response": "800-1000 rpm",
+          "accept": [
+            "value"
+          ],
+          "note": "Handbook: warm up for not more than two minutes in warm weather, four minutes in cold weather.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "checked (pitch / roll / yaw)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Directional Gyro",
+          "response": "set (from magnetic compass)",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "Use the lower-left PUSH knob to align the heading with the magnetic compass. The lower-right knob sets the heading bug.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "COM / NAV Frequencies",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Tune the standby frequency with the outer (integer) and inner (decimal) rotaries, then press the toggle button to make it active. The left knobs power the COM and NAV radios.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "on",
+          "accept": [
+            "on",
+            "check",
+            "set"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 3
+          },
+          "execution": "verified",
+          "note": "Function selector rotary: SBY (powered, silent), ON (replies to ATC radar), TST (servicing only)."
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Steer at low speed with the brake pedals individually and slow or stop with both together (X-Plane manual). Handbook: the steerable tail wheel gives directional control.",
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Oil Temp & Pressure",
+          "response": "check",
+          "accept": [
+            "check",
+            "green"
+          ],
+          "note": "X-Plane manual normal ranges: oil temperature 120 to 245 degF, oil pressure 60 to 86 PSI. Lycoming O-320: normal oil pressure 60 to 90 psi, max oil inlet temperature 245 degF.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "1800 rpm",
+          "accept": [
+            "value",
+            "set",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Magnetos",
+          "response": "test (rpm drop)",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "CAUTION: Handbook: the drop should not exceed 100 RPM. Lycoming: a few seconds on a single magneto is usually sufficient and minimises plug fouling. Return to BOTH.",
+          "execution": "verified",
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 3
           }
+        },
+        {
+          "challenge": "Carburetor Heat",
+          "response": "test (rpm drop)",
+          "accept": [
+            "check",
+            "off"
+          ],
+          "note": "Handbook: check carburetor heat during warm-up to confirm it works and to clear out any ice that has formed. Return to OFF.",
+          "execution": "verified",
+          "check": {
+            "var": "carb_heat_pct",
+            "op": "max",
+            "value": 5
+          }
+        },
+        {
+          "challenge": "Ammeter",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "battery_amps",
+            "op": "min",
+            "value": 0
+          }
+        },
+        {
+          "challenge": "Throttle",
+          "response": "idle",
+          "accept": [
+            "check",
+            "value",
+            "set"
+          ],
+          "note": "Handbook: the engine is warm enough for takeoff when the throttle can be opened without the engine faltering.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "off",
+          "accept": [
+            "off",
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Oil temperature and pressure",
+          "response": "check",
+          "accept": [
+            "check",
+            "green"
+          ]
+        },
+        {
+          "challenge": "Throttle",
+          "response": "eighteen hundred RPM",
+          "accept": [
+            "set",
+            "check"
+          ]
+        },
+        {
+          "challenge": "Cabin door and window",
+          "response": "check closed",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          }
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Cabin Door",
+          "response": "check closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Window",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Selector",
+          "response": "check both",
+          "accept": [
+            "check"
+          ],
+          "note": "Handbook Takeoff: fuel selector on the correct tank.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "check full rich",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "Handbook: a minimum amount of leaning is permitted for smooth engine operation when taking off at high elevation.",
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Carburetor Heat",
+          "response": "check off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "carb_heat_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Elevator Trim",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "With one notch of flap, trim slightly nose-down before takeoff. Handbook: stabilizer adjustment approximately neutral for takeoff. The trim handle is a rotary on the left-side panel.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set (one notch)",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "Half flap reduces takeoff distance. Handbook: minimum takeoff distance is obtained by starting the roll with flaps up, then applying full flaps at takeoff speed (30-35 MPH).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Magnetos",
+          "response": "both",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 3
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "takeoff power",
+          "accept": [
+            "check"
+          ],
+          "note": "TCDS: 2700 RPM for all operations (150 hp). Handbook: for training, the standard 56 inch pitch metal propeller may be operated at 2200 RPM or less during takeoff, climb and cruise.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Rotate",
+          "response": "40 kias (x-plane manual)",
+          "accept": [
+            "value"
+          ],
+          "note": "X-Plane manual representative Vr. The cockpit airspeed indicator face reads MPH.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retracted",
+          "accept": [
+            "check",
+            "set",
+            "value"
+          ],
+          "note": "Handbook: retract as soon as climbing airspeed has been reached to achieve maximum rate of climb. Half flap reduces takeoff distance. Handbook: minimum takeoff distance is obtained by starting the roll with flaps up, then applying full flaps at takeoff speed (30-35 MPH).",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Climb Airspeed",
+          "response": "75 mph (best rate)",
+          "accept": [
+            "value"
+          ],
+          "note": "Handbook best rate of climb speed at gross load, reduced proportionally at lighter weights; 960 ft/min at sea level. Best angle of climb 45 MPH, attained with full flap. X-Plane manual: Vy 60 KIAS, Vx 55 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "set as required",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "execution": "manual",
+          "note": "TCDS: 2700 RPM for all operations (150 hp). Handbook: for training, the standard 56 inch pitch metal propeller may be operated at 2200 RPM or less during takeoff, climb and cruise."
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Cruise Power",
+          "response": "2400-2450 rpm",
+          "accept": [
+            "value"
+          ],
+          "note": "Handbook: 75% power gives about 115 MPH and about 9 gal/hr at gross weight, standard sea level. Lycoming O-320-A: 75% performance cruise at 2450 RPM.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "lean as required",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "CAUTION: Handbook: lean only at 75% power or less. Pull until the engine roughens, then enrich until it runs smoothly. If in doubt about the power used, keep FULL RICH. Always enrich before increasing power.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Directional Gyro",
+          "response": "reset (from magnetic compass)",
+          "accept": [
+            "value",
+            "set"
+          ],
+          "note": "X-Plane manual: the gyro precesses over time; reset it periodically from the magnetic compass in level flight.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Carburetor Heat",
+          "response": "off (check periodically)",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "note": "Handbook: unless carburetor icing is severe, do not cruise with heat on; apply full heat only for a few seconds at intervals. Partial heat may be worse than none.",
+          "check": {
+            "var": "carb_heat_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Gauges",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "Lycoming: keep CHT below 435 degF in performance cruise and below 400 degF in economy cruise. The X-Plane CHT gauge reads degC; the X-Plane manual quotes Lycoming's 225 degC for maximum engine life.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Selector",
+          "response": "check both",
+          "accept": [
+            "check"
+          ],
+          "note": "Handbook Approach and Landing: fuel valve on correct tank.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Carburetor Heat",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "Handbook: carburetor heat need not be used unless icing conditions prevail, but clear the engine frequently by opening the throttle.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "full rich",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Elevator Trim",
+          "response": "set for 70 mph glide",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "Handbook: trim with the stabilizer adjustment until no stick force is needed to hold a gliding speed of 70 MPH.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set",
+            "down"
+          ],
+          "note": "CAUTION: Handbook: lower the flaps at an airspeed not exceeding 85 MPH (TCDS flaps extended 85 MPH / 74 knots). The lever has three positions: up, half, full.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "full",
+          "accept": [
+            "check"
+          ],
+          "note": "Handbook: full flap is recommended for minimum speed landings. Power-off stall with full flaps at gross weight 43 MPH (X-Plane manual: Vso 33 KIAS).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Roll",
+          "response": "directional control with tail wheel",
+          "accept": [
+            "check"
+          ],
+          "note": "Handbook: use the steerable tail wheel for directional control and the brakes as little as possible to avoid brake and tire wear.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "retracted",
+          "accept": [
+            "check",
+            "up"
+          ],
+          "note": "X-Plane manual wording. The Handbook retracts the flaps after the engine stops.",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Carburetor Heat",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "carb_heat_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Throttle",
+          "response": "idle",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Magneto Grounding",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Handbook: before shutting down, with the throttle at idle, turn the ignition switch off momentarily to check that both magnetos ground, then back to BOTH.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "cut off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "note": "Handbook: always stop the engine with the idle cut-off. After using alternate (higher leaded) fuels, run at 1200 RPM for one minute first.",
+          "execution": "verified",
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          }
+        },
+        {
+          "challenge": "Magnetos",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Handbook: after the engine stops, turn the ignition and master switch off.",
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Selector",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "fuel_selector",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Avionics",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Master (Battery)",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
         }
       ]
     },
@@ -238,178 +1152,6 @@
         }
       ]
     },
-    "before_takeoff": {
-      "title": "run up and takeoff",
-      "items": [
-        {
-          "challenge": "Parking brake",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Oil temperature and pressure",
-          "response": "check",
-          "accept": [
-            "check",
-            "green"
-          ]
-        },
-        {
-          "challenge": "Throttle",
-          "response": "eighteen hundred RPM",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Magnetos",
-          "response": "test, RPM drop",
-          "accept": [
-            "check"
-          ],
-          "check": {
-            "var": "magneto_pos",
-            "op": "eq",
-            "value": 3
-          }
-        },
-        {
-          "challenge": "Carburetor heat",
-          "response": "test, RPM drop",
-          "accept": [
-            "check"
-          ]
-        },
-        {
-          "challenge": "Ammeter",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "check": {
-            "var": "battery_amps",
-            "op": "min",
-            "value": 0
-          }
-        },
-        {
-          "challenge": "Throttle",
-          "response": "idle",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "throttle_pct",
-            "op": "max",
-            "value": 10
-          }
-        },
-        {
-          "challenge": "Parking brake",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Cabin door and window",
-          "response": "check closed",
-          "accept": [
-            "check",
-            "set"
-          ],
-          "check": {
-            "var": "exits_open_pct",
-            "op": "max",
-            "value": 5
-          }
-        },
-        {
-          "challenge": "Mixture",
-          "response": "check full rich",
-          "accept": [
-            "check",
-            "set"
-          ],
-          "check": {
-            "var": "mixture_pct",
-            "op": "min",
-            "value": 95
-          }
-        },
-        {
-          "challenge": "Carburetor heat",
-          "response": "check off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "carb_heat_pct",
-            "op": "max",
-            "value": 5
-          }
-        },
-        {
-          "challenge": "Elevator trim",
-          "response": "set, slightly nose down with flap",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Flaps",
-          "response": "set, one notch",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        },
-        {
-          "challenge": "Magnetos",
-          "response": "both",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "magneto_pos",
-            "op": "eq",
-            "value": 3
-          }
-        }
-      ]
-    },
     "after_takeoff": {
       "title": "after takeoff",
       "items": [
@@ -432,205 +1174,6 @@
             "set",
             "check"
           ]
-        }
-      ]
-    },
-    "cruise": {
-      "title": "cruise",
-      "items": [
-        {
-          "challenge": "Mixture",
-          "response": "lean as required",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "mixture_pct",
-            "op": "max",
-            "value": 95
-          }
-        },
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        }
-      ]
-    },
-    "before_landing": {
-      "title": "before landing",
-      "items": [
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        },
-        {
-          "challenge": "Carburetor heat",
-          "response": "as required",
-          "accept": [
-            "set",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Mixture",
-          "response": "full rich",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "mixture_pct",
-            "op": "min",
-            "value": 95
-          }
-        },
-        {
-          "challenge": "Flaps",
-          "response": "as required, full for landing",
-          "accept": [
-            "set",
-            "down"
-          ]
-        }
-      ]
-    },
-    "after_landing": {
-      "title": "after landing",
-      "items": [
-        {
-          "challenge": "Flaps",
-          "response": "retracted",
-          "accept": [
-            "up"
-          ],
-          "check": {
-            "var": "flaps_index",
-            "op": "eq",
-            "value": 0
-          }
-        },
-        {
-          "challenge": "Carburetor heat",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "carb_heat_pct",
-            "op": "max",
-            "value": 5
-          }
-        }
-      ]
-    },
-    "shutdown": {
-      "title": "parking",
-      "items": [
-        {
-          "challenge": "Throttle",
-          "response": "idle",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "throttle_pct",
-            "op": "max",
-            "value": 10
-          }
-        },
-        {
-          "challenge": "Parking brake",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Transponder",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ]
-        },
-        {
-          "challenge": "Mixture",
-          "response": "cut off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "mixture_pct",
-            "op": "max",
-            "value": 5
-          }
-        },
-        {
-          "challenge": "Fuel selector",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "fuel_selector",
-            "op": "eq",
-            "value": 0
-          }
-        },
-        {
-          "challenge": "Avionics",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "avionics_master",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Master battery",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": false
-          }
         }
       ]
     }

@@ -373,9 +373,9 @@ def test_be58_b58_aliases_select_the_xplane_baron(title, code, simulator):
     book = checklist_files.load("piston_twin", code, title=title, simulator=simulator)
     assert book.type_code == "BE58"
     assert any("xplane-baron-58.json" in f for f in book.files)
-    starting = book.checklists["before_start"]
+    starting = book.checklists["engine_start"]
     left = [it for it in starting.items
-            if _words_en(it.challenge).startswith("Left magneto")]
+            if _words_en(it.challenge).lower().startswith("left magneto")]
     assert left
     for item in left[:2]:
         assert [c.var for c in item.checks] == ["magneto1_left", "magneto1_right"]
@@ -408,7 +408,7 @@ def test_xplane_engine_and_fuel_selector_checks_use_correct_engines():
     cirrus = checklist_files.load("piston_single", "SR22",
                                   title="Cirrus SR22", simulator="xplane")
     starting = cirrus.checklists["before_start"].items
-    fuel = next(it for it in starting if _words_en(it.challenge) == "Fuel selector")
+    fuel = next(it for it in starting if _words_en(it.challenge).lower() == "fuel selector")
     assert fuel.checks[0].value == [2, 3]
     after = cirrus.checklists["after_start"].items
     alternator = next(it for it in after
@@ -418,13 +418,13 @@ def test_xplane_engine_and_fuel_selector_checks_use_correct_engines():
     rv10 = checklist_files.load("piston_single", "RV10",
                                 title="Van's RV-10", simulator="xplane")
     fuel = next(it for it in rv10.checklists["before_start"].items
-                if _words_en(it.challenge) == "Fuel selector")
+                if _words_en(it.challenge).lower() == "fuel selector")
     assert fuel.checks[0].value == [2, 3]
 
     c172 = checklist_files.load("piston_single", "C172",
                                 title="Cessna 172 Skyhawk", simulator="xplane")
     fuel = next(it for it in c172.checklists["before_takeoff"].items
-                if _words_en(it.challenge) == "Fuel selector valve")
+                if _words_en(it.challenge).lower() == "fuel selector valve")
     assert fuel.checks[0].value == [1]
 
     baron = checklist_files.load("piston_twin", "B58",
@@ -437,7 +437,7 @@ def test_xplane_engine_and_fuel_selector_checks_use_correct_engines():
 
     kingair = checklist_files.load("turboprop_twin", "BE9L",
                                    title="King Air C90B", simulator="xplane")
-    right_cond = next(it for it in kingair.checklists["before_start"].items
+    right_cond = next(it for it in kingair.checklists["engine_start"].items
                       if _words_en(it.challenge).startswith(
                           "At twelve percent turbine RPM, right"))
     assert [c.var for c in right_cond.checks] == ["eng2_condition_pct"]
@@ -700,3 +700,88 @@ def test_msfs_pack_commands_use_indexed_modular_pneumatics_event():
         (7, 0, 43, 1, 0x10, 1, 1, 0, 0, 0),
         (7, 0, 43, 1, 0x10, 2, 0, 0, 0, 0),
     ]
+
+
+def test_alt_transponder_response_is_never_satisfied_by_mode_on():
+    problems = []
+    item = checklist_files._item({
+        "challenge": "Transponder",
+        "response": "ALT",
+        "check": {"var": "transponder_state", "op": "in", "value": [3, 4]},
+    }, "test", problems)
+    assert not problems
+    assert item.checks[0].op == "eq"
+    assert item.checks[0].value == 4
+
+
+def test_manual_items_are_explicitly_separate_from_verified_switch_items():
+    problems = []
+    manual = checklist_files._item({
+        "challenge": "Takeoff briefing", "response": "complete",
+    }, "test", problems)
+    verified = checklist_files._item({
+        "challenge": "Battery", "response": "on",
+        "check": {"var": "battery_master", "op": "eq", "value": True},
+    }, "test", problems)
+    assert manual.execution == "manual"
+    assert verified.execution == "verified"
+    assert not manual.checks
+    assert verified.checks
+
+
+def test_reference_engine_start_sequences_are_not_before_start_circular_gates():
+    baron = checklist_files.load("piston_twin", "B58",
+                                 title="Beechcraft Baron 58", simulator="xplane")
+    before_text = " ".join(_words_en(it.challenge)
+                           for it in baron.checklists["before_start"].items)
+    start_text = " ".join(_words_en(it.challenge)
+                          for it in baron.checklists["engine_start"].items)
+    assert "magneto" not in before_text.lower()
+    assert "magneto" in start_text.lower()
+
+    kingair = checklist_files.load("turboprop_twin", "BE9L",
+                                   title="King Air C90B", simulator="xplane")
+    before_text = " ".join(_words_en(it.challenge)
+                           for it in kingair.checklists["before_start"].items)
+    start_text = " ".join(_words_en(it.challenge)
+                          for it in kingair.checklists["engine_start"].items)
+    assert "twelve percent turbine" not in before_text.lower()
+    assert "twelve percent turbine" in start_text.lower()
+
+
+def test_challenger_650_has_a_type_card_and_zibo_matches_zibo_titles():
+    assert "xplane-challenger-650.json" in [
+        p.name for p in checklist_files._add_ons("Challenger 650", "CL60", "xplane")]
+    zibo = [p.name for p in checklist_files._add_ons(
+        "Boeing 737-800 (Zibo Mod)", "B738", "xplane")]
+    assert "xplane-zibo-738.json" in zibo
+    assert zibo[-1] == "xplane-zibo-738.json"
+
+
+def test_compound_alt_and_alt_off_transponder_responses_are_distinct():
+    problems = []
+    alt = checklist_files._item({
+        "challenge": "Altimeter and transponder", "response": "set / ALT",
+        "check": {"var": "transponder_state", "op": "in", "value": [3, 4]},
+    }, "test", problems)
+    alt_off = checklist_files._item({
+        "challenge": "Transponder", "response": "ALT OFF",
+        "check": {"var": "transponder_state", "op": "in", "value": [3, 4]},
+    }, "test", problems)
+    assert alt.checks[0].value == 4
+    assert alt_off.checks[0].value == 3
+
+
+def test_engine_tagged_check_verifies_only_that_engine_strictly():
+    runner = checklist.ChecklistRunner(lambda text: None, clock=lambda: 0.0)
+    runner.strict_verification = True
+    runner._state = SimpleNamespace(
+        mixture_pct=100.0, eng2_mixture_pct=0.0, engine_count=2,
+        unavailable=())
+    item = checklist_files.Item(
+        challenge={"en": "Left mixture"}, response={"en": "rich"},
+        checks=(checklist_files.Check("mixture_pct", "min", 95,
+                                      engine=1),))
+    verdict, _actual, _expected, _fresh, _check = runner._verify(
+        item, SimpleNamespace(value=None))
+    assert verdict is True

@@ -1,6 +1,6 @@
 {
   "_comment": "Bell 407 turbine single helicopter normal flows.",
-  "source": "Bell 407 Rotorcraft Flight Manual operating flows",
+  "source": "flightchecklist.app/msfs/bell-407",
   "match": [
     "407",
     "bell 407",
@@ -9,11 +9,911 @@
   ],
   "checklists": {
     "preflight": {
-      "title": {
-        "en": "preflight",
-        "fr": "prévol"
-      },
+      "title": "preflight",
       "items": [
+        {
+          "challenge": "Flight Planning",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "RFM 2-3-A step 1.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Publications",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "RFM 2-3-A step 2. Includes the flight manual and any applicable flight manual supplements for optional equipment.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weather Briefing",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: RFM 1-11: ENG ANTI ICE shall be ON in visible moisture when OAT is below 5 degC (40 degF). The helicopter is certified for day or night VFR in non-icing conditions only.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ambient Temperature",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "RFM 1-11: maximum sea level ambient air temperature for operation is +51.7 degC (+125 degF), decreasing with pressure altitude at the standard lapse rate of 2 degC (3.6 degF) per 1000 feet to 20,000 feet. Minimum ambient temperature at all altitudes is -40 degC (-40 degF).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Gross Weight and CG",
+          "response": "computed",
+          "accept": [
+            "check"
+          ],
+          "note": "RFM 2-3-A step 3. CAUTION: RFM 1-6-A: maximum approved internal gross weight for takeoff and landing is 5,000 pounds (2,268 kg). Maximum with a jettisonable external load is 6,000 pounds (2,722 kg). Minimum gross weight for flight is 2,650 pounds (1,202 kg).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin and Baggage Loading",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "RFM 1-3-B: maximum cabin deck loading for cargo is 75 pounds per square foot. Maximum baggage compartment deck loading is 86 pounds per square foot with a maximum allowable weight of 250 pounds (113.4 kg).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Helicopter Servicing",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "RFM 2-3-A step 4.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery",
+          "response": "connected",
+          "accept": [
+            "check",
+            "off"
+          ],
+          "note": "RFM 2-3-A step 5.",
+          "execution": "verified",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Performance Planning",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Refer to RFM Section 4 for performance charts. CAUTION: RFM 1-8: maximum operating altitude is 20,000 feet density altitude or 20,000 feet pressure altitude, whichever is lower. RFM 1-9-B: maximum rate of climb is 2,000 feet per minute.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Height-Velocity Diagram",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Refer to RFM Section 4, Height-Velocity diagram. RFM 2-8 step 5 directs adjusting power and airspeed as desired once clear of the H-V diagram shaded areas.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Zone Survey",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: RFM 1-9-C: slope landings are limited to 10 degree side slopes, 10 degree nose up slope and 5 degree nose down slope.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radio Frequencies",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Main Rotor Blade Tiedowns",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Static Ports (Both Sides)",
+          "response": "check condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Doors, Hinge Bolts and Windows",
+          "response": "check - condition and security",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "check condition",
+          "accept": [
+            "check"
+          ],
+          "note": "Ground handling wheels removed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Inlet",
+          "response": "check - inlet covers removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transmission Oil Level",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "RFM 2-3-B-2 step 4: verify actual presence of oil in the sight gauge.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Filler Cap",
+          "response": "check - fuel level and cap secured",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Sump",
+          "response": "drain sample",
+          "accept": [
+            "check"
+          ],
+          "note": "RIGHT and LEFT FUEL BOOST/XFR circuit breaker switches OFF, BATT switch ON, FUEL VALVE switch OFF, then press the FWD and AFT FUEL SUMP drain buttons. CAUTION: If the helicopter is not parked on a level surface the fuel sump may not properly drain contaminants.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airframe Fuel Filter",
+          "response": "drain and check",
+          "accept": [
+            "check"
+          ],
+          "note": "Before the first flight of the day. FUEL BOOST/XFR switches ON, FUEL VALVE switch ON, open the drain valve, drain a sample and close.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Filter Test Switch",
+          "response": "press and check",
+          "accept": [
+            "check"
+          ],
+          "note": "Check the FUEL FILTER caution light illuminates, then release and check it extinguishes. Afterwards set FUEL VALVE switch OFF, FUEL BOOST/XFR switches OFF and BATT switch OFF.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Powerplant Area",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Main driveshaft aft flexure, engine and mounts, throttle linkage, engine fuel pump, hydromechanical unit, hoses and tubing, oil cooler blower inlet duct and screen.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Cowl and Generator Cooling Scoop",
+          "response": "secured and clear of debris",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oil Tank",
+          "response": "check - leaks, security, cap secured",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tailboom and Tail Rotor Driveshaft Cover",
+          "response": "check - condition and security",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Horizontal Stabilizer and Vertical Fin",
+          "response": "check - condition and security",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tail Rotor Gearbox",
+          "response": "check - oil level, leaks and security",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tail Rotor",
+          "response": "check - tiedown removed, condition and free movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Check blades for general condition, tip block security and seal integrity, and internal blade root clear of snow and ice. Check the tail rotor yoke for evidence of static stop contact damage.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oil Cooler and Blower",
+          "response": "check - clear of obstructions, condition and leaks",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oil Tank Sight Glass",
+          "response": "check oil level",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Baggage Compartment",
+          "response": "cargo tied down - door secured",
+          "accept": [
+            "down"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exhaust Cover",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotor Brake Disc and Caliper (If Installed)",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Condition, security of attachment and leakage. Ensure brake pads are retracted from the brake disc.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Roof - Main Rotor Hub and Controls",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Main rotor dampers and fairing, hub, yoke and frahm, blades and skin, pitch horn bearing, pitch links, swashplate assembly and control linkages.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hydraulic Reservoir",
+          "response": "check fluid level",
+          "accept": [
+            "check"
+          ],
+          "note": "Filler cap closed and locked, system filter bypass indicator retracted, actuators and lines checked for condition, security, interference and leakage.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Windshield",
+          "response": "check - condition and cleanliness",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery and Vent Lines",
+          "response": "check - condition and security",
+          "accept": [
+            "check"
+          ],
+          "note": "HOUR METER circuit breaker IN, battery access door secured.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot Tube",
+          "response": "cover removed - clear of obstructions",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Light Lamps and Antennas",
+          "response": "check condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Interior",
+          "response": "clean - equipment secured",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fire Extinguisher",
+          "response": "installed and secured",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Loading",
+          "response": "cg within limits",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seat Belts",
+          "response": "secured",
+          "accept": [
+            "check"
+          ],
+          "note": "Passenger seat belts secured; copilot seat belt secured if flying solo.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Doors",
+          "response": "secured",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: RFM 1-7: VNE is 100 KIAS with any door removed, not to exceed placarded VNE. With the litter door removed, the left passenger door shall also be removed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "LDG LTS Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Communications Switches",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Instruments",
+          "response": "correct indications",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BATT and GEN Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "PART SEP Switch (If Installed)",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ANTI COLL LT Switch",
+          "response": "anti coll lt (on)",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "HYD SYS Switch",
+          "response": "hyd sys (on)",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CABIN LT/PASS Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "POS LT Switch",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DEFOG and PITOT HEATER Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ENG ANTI ICE Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AVIONICS MASTER Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "HEATER Switch (If Installed)",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INSTR LT Rheostat",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Overhead Circuit Breaker Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Overhead Circuit Breakers",
+          "response": "in",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotor Brake Handle (If Installed)",
+          "response": "up and latched",
+          "accept": [
+            "up",
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Condition, security of attachment and leakage. Ensure brake pads are retracted from the brake disc."
+        },
+        {
+          "challenge": "GPU",
+          "response": "connected (if used)",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: RFM 2-4: a 28 VDC GPU shall be 500 amperes or less to reduce the risk of starter damage from overheating.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "BATT Switch",
+          "response": "on for battery or gpu start",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "note": "OFF for a battery cart start. Observe the low rotor audio horn activate. For 8 seconds the LCD trend arcs indicate full scale, TORQUE and NG digits display 8188.8, MGT and FUEL digits display 81888, and NR and NP needles move to 107 and 100 percent respectively. After 3 seconds the ENG OUT, FADEC DEGRADE, FADEC FAULT, RESTART FAULT and ENGINE OVSPD lights illuminate with the engine out audio.",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "HORN MUTE Button",
+          "response": "press to mute",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Caution Lights",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "ENG OUT, XMSN OIL PRESS, RPM, HYDRAULIC SYSTEM, GEN FAIL, L/FUEL BOOST, R/FUEL BOOST, L/FUEL XFR and R/FUEL XFR will be illuminated. L/FUEL XFR and R/FUEL XFR will not be illuminated when the forward fuel tank is empty.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "PEDAL STOP PTT Switch",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Pedals centered. Press and verify the PEDAL STOP caution and ENGAGED annunciator illuminate and left pedal travel is restricted. Release and verify both extinguish and pedal travel is unrestricted.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Loosen frictions, check travel and verify CYCLIC CENTERING light operation. Position for start and tighten friction as desired.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "check freedom of travel",
+          "accept": [
+            "check"
+          ],
+          "note": "Check appropriate operation at OFF, I (idle), FLY and MAX positions. Return the throttle to the OFF position.",
+          "execution": "verified",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          }
+        },
+        {
+          "challenge": "INSTR LT Rheostat and CAUT LT Switch",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL BOOST/XFR Circuit Breaker Switches",
+          "response": "left and right (on)",
+          "accept": [
+            "on"
+          ],
+          "note": "Verify all boost and transfer caution lights extinguish.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Pressure",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "RFM 1-13-E: minimum 8 PSI, continuous operation 8 to 25 PSI, maximum 25 PSI.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "CAUTION LT TEST Button",
+          "response": "press to test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INSTR CHK Button",
+          "response": "press - check for exceedances",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LCD TEST and FADEC HORN TEST Buttons",
+          "response": "press to test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FADEC MODE Switch",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL VALVE Switch",
+          "response": "on - guard closed",
+          "accept": [
+            "on"
+          ],
+          "note": "The FUEL VALVE light illuminates then extinguishes.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL QTY",
+          "response": "check total and fwd tank",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "OAT/VOLTS Display",
+          "response": "check oat - select volts",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "CAUTION: RFM 2-4: any attempt to start the engine when voltage is below 24 volts may result in a hot start. Monitor for FADEC failure. If the FADEC fails, abort the start by rolling the throttle to cutoff and engage the starter to reduce MGT.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "HYD SYS Switch",
+          "response": "off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "note": "Preliminary hydraulic systems check, RFM 2-6-A. CAUTION: Uncommanded control movement or motoring with the hydraulic system off may indicate a hydraulic system malfunction.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "HYDRAULIC SYSTEM Caution Light",
+          "response": "illuminated",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FADEC Manual Check - Throttle",
+          "response": "idle (63 percent ng)",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FADEC MODE Switch",
+          "response": "man",
+          "accept": [
+            "check"
+          ],
+          "note": "FADEC MANUAL and AUTO RELIGHT lights illuminated. Check NG stabilized at 75 percent or less.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "increase slowly then return to idle",
+          "accept": [
+            "check"
+          ],
+          "note": "Ensure the engine responds.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "increase smoothly to fly detent",
+          "accept": [
+            "check"
+          ],
+          "note": "Engine runup, RFM 2-6-C. Check the RPM warning light extinguishes at 95 percent NR.",
+          "execution": "verified",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          }
+        },
+        {
+          "challenge": "NR and NP Needles",
+          "response": "matched and indicating 100 percent",
+          "accept": [
+            "value"
+          ],
+          "note": "RFM 1-15-A: rotor RPM power on is 99 to 100 percent continuous, 100 percent maximum continuous. In MANUAL mode NR should be maintained between 95 and 100 percent.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "AVIONICS MASTER Switch",
+          "response": "avionics master (on)",
+          "accept": [
+            "on",
+            "off"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ELT (If Installed)",
+          "response": "check for inadvertent transmission",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "check freedom with minimum friction",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Loosen frictions, check travel and verify CYCLIC CENTERING light operation. Position for start and tighten friction as desired."
+        },
+        {
+          "challenge": "ENG ANTI ICE Switch",
+          "response": "on then off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "note": "Check for MGT increase and illumination of the ENGINE ANTI-ICE light, then OFF and check MGT returns to normal and the light extinguishes. Set ENG ANTI ICE ON again if required. CAUTION: If temperature is below 5 degC (40 degF) and visible moisture is present, ENG ANTI ICE shall be on.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "PART SEP Switch (If Installed)",
+          "response": "as required",
+          "accept": [
+            "check",
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hydraulic Systems Check - Collective",
+          "response": "full down",
+          "accept": [
+            "down"
+          ],
+          "note": "RFM 2-6-D. This check determines proper operation of the hydraulic actuators for each flight control system.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NR",
+          "response": "100 percent rpm",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cyclic",
+          "response": "check normal operation",
+          "accept": [
+            "check"
+          ],
+          "note": "Move the cyclic forward and aft, then left and right, approximately 1 inch. Center the cyclic. CAUTION: If abnormal forces, unequal forces, control binding or motoring are encountered, it may indicate a malfunctioning flight control actuator.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Collective",
+          "response": "check normal operation",
+          "accept": [
+            "check"
+          ],
+          "note": "Increase collective slightly, 1 to 2 inches, and repeat two to three times as required. Return to the full down position.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pedals",
+          "response": "check normal operation",
+          "accept": [
+            "check"
+          ],
+          "note": "Displace pedals slightly, approximately 1 inch.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cyclic and Collective Friction",
+          "response": "set as desired",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
         {
           "challenge": "Rotor tie-downs and blades",
           "response": "free and secure",
@@ -43,6 +943,849 @@
           ],
           "check": {
             "var": "rotor_brake_active",
+            "op": "eq",
+            "value": false
+          }
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "Collective",
+          "response": "full down",
+          "accept": [
+            "down"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cyclic and Pedals",
+          "response": "centered",
+          "accept": [
+            "check"
+          ],
+          "note": "CYCLIC CENTERING light extinguished.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Residual MGT",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "RFM 2-5: it is recommended that MGT be below 150 degC when below 10,000 feet HP, or below 65 degC when above 10,000 feet HP, prior to attempting a start. If not, carry out a dry motoring run: throttle closed, START switch held engaged for 15 seconds then released, and follow the engine start procedure once 0 percent NG is indicated.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "idle position",
+          "accept": [
+            "check"
+          ],
+          "note": "If the throttle is positioned in idle for more than 60 seconds, starter latching is disabled and the throttle must be repositioned to cutoff and then back to idle to re-enable it for another 60 seconds.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "START Switch",
+          "response": "momentarily press",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold for approximately 1 second and observe the START and AUTO RELIGHT lights are illuminated. CAUTION: RFM 1-12-B: for a battery start the starter duty cycle is 60 seconds ON and 60 seconds OFF for three cycles, then 30 minutes OFF. For an external power start it is 40 seconds ON and 30 seconds OFF for three cycles, then 30 minutes OFF.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "MGT",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Two MGT gauge part numbers are approved and their transient bands differ. Confirm which gauge is installed before applying a limit: the -101/-103 gauge allows 780 to 826 degC for 12 seconds, the -105 and subsequent gauge allows 780 to 905 degC for 12 seconds.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Main Rotor",
+          "response": "check rotating by 25 percent ng",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "START Light",
+          "response": "extinguished at 50 percent ng",
+          "accept": [
+            "value"
+          ],
+          "note": "The starter has disengaged.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "AUTO RELIGHT Light",
+          "response": "extinguished at 60 percent ng",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG and XMSN Oil Pressures",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "RFM 1-13-F: engine oil pressure minimum is 50 PSI below 79 percent NG, 90 PSI from 79 to 94 percent NG and 115 PSI above 94 percent NG. Maximum is 130 PSI, or 200 PSI for cold starts only. When 130 PSI is exceeded during start, operate the engine at idle until oil pressure drops below 130 PSI. RFM 1-14-A: transmission oil pressure minimum is 30 PSI, continuous 40 to 70 PSI, maximum 70 PSI. CAUTION: During cold temperature operations, normal transmission and engine oil pressure limits may be exceeded during start. Stabilize the engine at idle until minimum temperature and pressure limits are attained.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Idle",
+          "response": "63 plus or minus 1 percent ng",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: RFM 2-5: if the engine has been shut down for more than 15 minutes, stabilize at idle for 1 minute before increasing the throttle.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "BATT Switch",
+          "response": "on (if applicable)",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "GPU",
+          "response": "disconnect - close door (if applicable)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GEN Switch",
+          "response": "gen (on)",
+          "accept": [
+            "on"
+          ],
+          "note": "Observe the GEN FAIL light extinguishes. Turn the generator OFF if the ammeter indication drops to zero amps after an initial full scale indication; one reset is allowed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Voltmeter",
+          "response": "28.5 plus or minus 0.5 volts",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLIGHT INSTR Circuit Breaker Switches (If Installed)",
+          "response": "dg, att and turn (on)",
+          "accept": [
+            "on"
+          ],
+          "note": "If dual controls are installed, guard the throttle to prevent inadvertent manipulation from the copilot position.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "ENG ANTI ICE Switch",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Light Switches",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INSTR LT Rheostat",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "note": "For night flight it is recommended to point the map light at the flight instruments and set it to a low intensity, so that sufficient night lighting is available in the event of an instrument lighting failure.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radios",
+          "response": "check as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "position and adjust frictions for takeoff",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "open to fly detent - check 99 to 100 percent nr/np",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "note": "CAUTION: RFM 2-7: failure to position and maintain the throttle in the FLY detent position prior to takeoff and during normal flight operations can limit available engine power.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine, Transmission and Electrical Instruments",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "RFM 1-13-D: engine torque continuous is 0 to 93.5 percent, takeoff (5 minutes) 93.5 to 100 percent, transient (5 seconds) 105 percent. RFM 1-13-C: MGT continuous 100 to 727 degC, takeoff (5 minutes) 727 to 779 degC.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight and Navigation Instruments",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL QTY",
+          "response": "note indication",
+          "accept": [
+            "check"
+          ],
+          "note": "Press the FUEL QTY FWD TANK button and note fuel remaining in the forward cell.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot heat",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Strobe and landing light",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": [
+            {
+              "var": "strobe_light",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "var": "landing_light",
+              "op": "eq",
+              "value": true
+            }
+          ]
+        },
+        {
+          "challenge": "Transponder",
+          "response": "alt",
+          "accept": [
+            "set",
+            "on"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "in",
+            "value": [
+              3,
+              4
+            ]
+          }
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Rear Facing Seat Headrests",
+          "response": "adjusted to proper position",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Collective",
+          "response": "increase to hover",
+          "accept": [
+            "check"
+          ],
+          "note": "During takeoffs, disregard the CYCLIC CENTERING light and position the cyclic as required.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Directional Control",
+          "response": "as required to maintain heading",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cyclic",
+          "response": "apply as required to accelerate smoothly",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Collective",
+          "response": "increase up to 5 percent torque above hover power",
+          "accept": [
+            "up",
+            "value",
+            "check"
+          ],
+          "note": "To obtain the desired rate of climb and airspeed. Once clear of the H-V diagram shaded areas, adjust power and airspeed as desired. CAUTION: RFM 1-13-D: use of takeoff power (93.5 to 100 percent torque) is limited to 5 minutes and to 100 KIAS, not to exceed placarded VNE. During takeoffs, disregard the CYCLIC CENTERING light and position the cyclic as required.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "PEDAL STOP PTT Switch",
+          "response": "check engaged annunciator illuminated",
+          "accept": [
+            "check"
+          ],
+          "note": "Above 55 plus or minus 5 KIAS.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Airspeed",
+          "response": "as desired - not to exceed vne at flight altitude",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: RFM 2-9: at high power and high airspeed, cyclic-only accelerations and maneuvering may significantly increase MGT and torque with no collective input. This increase is more rapid at lower OAT.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "PEDAL STOP PTT Switch",
+          "response": "check engaged annunciator illuminated",
+          "accept": [
+            "check"
+          ],
+          "note": "Above 55 plus or minus 5 KIAS. CAUTION: The pilot shall keep feet on the tail rotor pedals at all times. Do not press the PEDAL STOP PTT switch in flight.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG ANTI ICE and PITOT HEATER Switches",
+          "response": "on in visible moisture",
+          "accept": [
+            "on"
+          ],
+          "note": "When ambient temperature is at or below 5 degC (40 degF). When ENG ANTI ICE is on, MGT will increase, so monitor MGT when selecting it at high power settings.",
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "PITOT HEATER",
+          "response": "confirm operation",
+          "accept": [
+            "check"
+          ],
+          "note": "Increase in ammeter load.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "RFM 1-8: maximum operating altitude is 20,000 feet HD or 20,000 feet HP, whichever is lower.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL QTY FWD TANK Button",
+          "response": "press - note forward fuel tank indication",
+          "accept": [
+            "check"
+          ],
+          "note": "Full forward fuel tank quantity, approximately 256 pounds, will be indicated at approximately 770 pounds or greater total fuel. Fuel transfer will be complete at approximately 185 pounds total fuel.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Sideward and Rearward Flight",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: RFM 1-7: maximum allowable airspeed for sideward and rearward flight, or crosswind hover, is 35 KTAS.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Rear Facing Seat Headrests",
+          "response": "adjusted to proper position",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "adjust friction as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "fly detent position - check 99 to 100 percent np",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "note": "CAUTION: RFM 2-10: large reductions in collective pitch at heavy gross weight may permit NR to increase independent of NP (needles split). The main rotor may be reengaged with a smooth increase in collective pitch.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Path",
+          "response": "as required for type of approach",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG ANTI ICE",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG LTS Switch",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PEDAL STOP PTT Switch",
+          "response": "check engaged annunciator extinguished",
+          "accept": [
+            "check"
+          ],
+          "note": "Below 50 plus or minus 5 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cyclic After Landing",
+          "response": "reposition",
+          "accept": [
+            "check"
+          ],
+          "note": "During run-on or slope landings, disregard the CYCLIC CENTERING light and position the cyclic as required. After the landing is completed and the collective is full down, reposition the cyclic so that the CYCLIC CENTERING light is extinguished.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Oil Temperature",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: RFM 1-13-G: if hovering with a tailwind greater than 10 knots at OAT above 37.8 degC (100 degF), closely monitor engine oil temperature. Oil temperature may be reduced by turning into wind, reducing power, or transitioning to forward flight. Maximum is 107 degC.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing light",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "RPM and FADEC",
+          "response": "100 percent, auto",
+          "accept": [
+            "check"
+          ]
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Collective",
+          "response": "full down",
+          "accept": [
+            "down"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cyclic and Pedals",
+          "response": "centered",
+          "accept": [
+            "check"
+          ],
+          "note": "CYCLIC CENTERING light extinguished.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cyclic Friction",
+          "response": "increase",
+          "accept": [
+            "check"
+          ],
+          "note": "So that the cyclic maintains a centered position.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG LTS Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "reduce to idle stop",
+          "accept": [
+            "check"
+          ],
+          "note": "Check the RPM warning light illuminated and audio on at 95 percent NR. If dual controls are installed, guard the throttle to prevent inadvertent manipulation from the copilot position.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "HORN MUTE Button",
+          "response": "press to mute",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MGT",
+          "response": "stabilize at idle for 2 minutes",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG ANTI ICE Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLIGHT INSTR Circuit Breaker Switches (If Installed)",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL BOOST/XFR LEFT Circuit Breaker Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "CAUTION: The left fuel boost and transfer pumps continue to operate until either the LEFT FUEL BOOST/XFR circuit breaker switch or the FUEL VALVE switch is OFF. These pumps operate directly from the battery and are not deactivated by the BATT switch. Battery power will be depleted if both switches remain on.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ELT (If Installed)",
+          "response": "check for inadvertent transmission",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AVIONICS MASTER Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "GEN Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "OVSPD TEST Button",
+          "response": "if required - press, hold 1 second, release",
+          "accept": [
+            "value"
+          ],
+          "note": "The overspeed shutdown test should be accomplished on the first engine shutdown of the day. The ENGINE OVSPD light will momentarily illuminate in addition to the lights that illuminate during a normal shutdown.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "IDLE REL Switch",
+          "response": "press and hold",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "note": "Check MGT and NG decreasing, ENGINE OUT warning light illuminated and audio on at 55 plus or minus 1 percent. CAUTION: RFM 2-11: positioning the throttle out of cutoff during NG spool down may cause a post engine shutdown fire. Check the RPM warning light illuminated and audio on at 95 percent NR. If dual controls are installed, guard the throttle to prevent inadvertent manipulation from the copilot position.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Rotor Brake (If Installed)",
+          "response": "apply at or below 40 percent nr",
+          "accept": [
+            "value"
+          ],
+          "note": "Return the rotor brake handle to the stowed position just prior to the main rotor stopping.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL VALVE Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pilot",
+          "response": "remain on flight controls",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "All Overhead Switches Except HYD SYS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BATT Switch",
+          "response": "off with ng at 0 percent",
+          "accept": [
+            "off",
+            "value"
+          ],
+          "note": "Ensure engine rotation has completely stopped prior to positioning the BATT switch to OFF.",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FADEC Lights",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: RFM 2-11: applicable maintenance action must be performed prior to further flight if a FADEC light has illuminated during the previous flight or on engine shutdown.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Securing Conditions",
+          "response": "assess",
+          "accept": [
+            "check"
+          ],
+          "note": "RFM 2-12: perform the securing steps if thunderstorms are in the local area or forecast, winds in excess of 35 knots or a gust spread of 15 knots exists or is forecast, the helicopter is parked within 150 feet of hovering or taxiing aircraft in excess of the basic gross weight of the helicopter, or the helicopter is to be left unattended.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Main Rotor Blade Tiedowns",
+          "response": "install",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tail Rotor",
+          "response": "secure loosely to tailboom",
+          "accept": [
+            "check"
+          ],
+          "note": "Use a tiedown strap to prevent excessive flapping.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exhaust Cover, Engine Inlet Plugs and Pitot Cover",
+          "response": "install",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Torque Events and Landings",
+          "response": "record",
+          "accept": [
+            "check"
+          ],
+          "note": "RFM 1-1: torque events shall be recorded. A torque event is a takeoff or lift, internal or external load. Landings shall be recorded, and run-on landings recorded separately. Any exceedance of an operating limitation requires a logbook entry stating which limit was exceeded, the duration and the extreme value attained.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Idle cool-down, then cutoff",
+          "response": "idle for 2 minute cool-down, then cutoff",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "engines_running",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Rotor brake",
+          "response": "applied at or below 40 percent Nr",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "rotor_brake_active",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Fuel valve and boost pumps",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Generator",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Avionics",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Battery",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
             "op": "eq",
             "value": false
           }
@@ -178,170 +1921,6 @@
             "var": "rotor_governor_on",
             "op": "eq",
             "value": true
-          }
-        }
-      ]
-    },
-    "before_takeoff": {
-      "title": {
-        "en": "before takeoff",
-        "fr": "avant décollage"
-      },
-      "items": [
-        {
-          "challenge": "Pitot heat",
-          "response": "on",
-          "accept": [
-            "on"
-          ],
-          "check": {
-            "var": "pitot_heat",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Strobe and landing light",
-          "response": "on",
-          "accept": [
-            "on"
-          ],
-          "check": [
-            {
-              "var": "strobe_light",
-              "op": "eq",
-              "value": true
-            },
-            {
-              "var": "landing_light",
-              "op": "eq",
-              "value": true
-            }
-          ]
-        },
-        {
-          "challenge": "Transponder",
-          "response": "alt",
-          "accept": [
-            "set",
-            "on"
-          ],
-          "check": {
-            "var": "transponder_state",
-            "op": "in",
-            "value": [
-              3,
-              4
-            ]
-          }
-        }
-      ]
-    },
-    "before_landing": {
-      "title": {
-        "en": "before landing",
-        "fr": "avant atterrissage"
-      },
-      "items": [
-        {
-          "challenge": "Landing light",
-          "response": "on",
-          "accept": [
-            "on"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "RPM and FADEC",
-          "response": "100 percent, auto",
-          "accept": [
-            "check"
-          ]
-        }
-      ]
-    },
-    "shutdown": {
-      "title": {
-        "en": "shutdown",
-        "fr": "arrêt"
-      },
-      "items": [
-        {
-          "challenge": "Idle cool-down, then cutoff",
-          "response": "idle for 2 minute cool-down, then cutoff",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "engines_running",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Rotor brake",
-          "response": "applied at or below 40 percent Nr",
-          "accept": [
-            "on",
-            "check"
-          ],
-          "check": {
-            "var": "rotor_brake_active",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Fuel valve and boost pumps",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "fuel_pump_on",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Generator",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "generator_on",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Avionics",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "avionics_master",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Battery",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": false
           }
         }
       ]

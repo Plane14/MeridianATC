@@ -1,6 +1,6 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/md-82.json (McDonnell Douglas MD-82). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
-  "source": "StormATC McDonnell Douglas MD-82 checklist set",
+  "source": "flightchecklist.app/msfs/md-82",
   "simulator": "msfs",
   "match": [
     "douglas",
@@ -9,10 +9,680 @@
   ],
   "checklists": {
     "preflight": {
-      "title": {
-        "en": "preflight"
-      },
+      "title": "preflight",
       "items": [
+        {
+          "challenge": "Weather and Alternates",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Check for runway closures and airspace restrictions."
+        },
+        {
+          "challenge": "OFP / Flight Plan",
+          "response": "generated",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "LOAD and verify route, fuel, winds, alternates."
+        },
+        {
+          "challenge": "Block and Trip Fuel",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Balance / Loadsheet",
+          "response": "computed",
+          "accept": [
+            "check"
+          ],
+          "note": "DC-9-82 (MD-82) certificated maxima: taxi and ramp 150,000 lb, start of takeoff 149,500 lb, landing 130,000 lb, zero fuel 122,000 lb. All weight above 122,000 lb must be usable fuel. No fuel jettison system is installed. 26 ply rating main gear tires are required for ramp weights over 141,000 lb. DC-9-82 (MD-82) certificated maxima: taxi and ramp 150,000 lb, start of takeoff 149,500 lb, landing 130,000 lb, zero fuel 122,000 lb. All weight above 122,000 lb must be usable fuel. No fuel jettison system is installed. 26 ply rating main gear tires are required for ramp weights over 141,000 lb. DC-9-82 (MD-82) certificated maxima: taxi and ramp 150,000 lb, start of takeoff 149,500 lb, landing 130,000 lb, zero fuel 122,000 lb. All weight above 122,000 lb must be usable fuel. No fuel jettison system is installed. 26 ply rating main gear tires are required for ramp weights over 141,000 lb. DC-9-82 (MD-82) certificated maxima: taxi and ramp 150,000 lb, start of takeoff 149,500 lb, landing 130,000 lb, zero fuel 122,000 lb. All weight above 122,000 lb must be usable fuel. No fuel jettison system is installed. 26 ply rating main gear tires are required for ramp weights over 141,000 lb. DC-9-82 (MD-82) certificated maxima: taxi and ramp 150,000 lb, start of takeoff 149,500 lb, landing 130,000 lb, zero fuel 122,000 lb. All weight above 122,000 lb must be usable fuel. No fuel jettison system is installed. 26 ply rating main gear tires are required for ramp weights over 141,000 lb. DC-9-82 (MD-82) certificated maxima: taxi and ramp 150,000 lb, start of takeoff 149,500 lb, landing 130,000 lb, zero fuel 122,000 lb. All weight above 122,000 lb must be usable fuel. No fuel jettison system is installed. 26 ply rating main gear tires are required for ramp weights over 141,000 lb. DC-9-82 (MD-82) certificated maxima: taxi and ramp 150,000 lb, start of takeoff 149,500 lb, landing 130,000 lb, zero fuel 122,000 lb. All weight above 122,000 lb must be usable fuel. No fuel jettison system is installed. 26 ply rating main gear tires are required for ramp weights over 141,000 lb. DC-9-82 (MD-82) certificated maxima: taxi and ramp 150,000 lb, start of takeoff 149,500 lb, landing 130,000 lb, zero fuel 122,000 lb. All weight above 122,000 lb must be usable fuel. No fuel jettison system is installed. 26 ply rating main gear tires are required for ramp weights over 141,000 lb. DC-9-82 (MD-82) certificated maxima: taxi and ramp 150,000 lb, start of takeoff 149,500 lb, landing 130,000 lb, zero fuel 122,000 lb. All weight above 122,000 lb must be usable fuel. No fuel jettison system is installed. 26 ply rating main gear tires are required for ramp weights over 141,000 lb. Verify ZFW, TOW, and LW within limits.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Zero Fuel Weight",
+          "response": "ready for pms entry",
+          "accept": [
+            "check"
+          ],
+          "note": "Entered at Prestart item 58 (Zero Fuel Weight and P.M.S.).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Stabilizer / CG and Flap T.O. Window",
+          "response": "computed",
+          "accept": [
+            "check"
+          ],
+          "note": "Set at Prestart item 57 from the loadsheet CG.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Data (V-Speeds, EPR, Flap Setting)",
+          "response": "computed",
+          "accept": [
+            "check"
+          ],
+          "note": "Set and cross-checked at Prestart item 59, then re-checked at the Taxi checklist E.P.R. bugs item.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Icing Conditions",
+          "response": "assessed",
+          "accept": [
+            "check"
+          ],
+          "note": "If icing conditions exist, use the Takeoff EPR Error Check table as a crosscheck for EPR error due to a plugged Pt2 probe. It is a crosscheck only and is not used for setting takeoff thrust; actual N1 during takeoff will normally be higher than the tabulated minimum values.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cruise Altitude and Speed Limits",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Maximum operating altitude 37,000 ft. VMO 340 KCAS, MMO Mach 0.84.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Departure Briefing",
+          "response": "prepared",
+          "accept": [
+            "check"
+          ],
+          "note": "Delivered at Taxi item 8 (T/O Briefing), covering takeoff speeds, thrust and flaps, plus adverse weather, runway status, noise abatement procedures and MEL restrictions.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "T.L.G. / Crew and Aircraft Documentation",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "The full Prestart checklist (59 items) is performed before the first flight of the day. On subsequent flights where a pilot remains onboard during the stopover, an abbreviated 26 item version is used.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pins",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Circuit Breakers",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery Switch",
+          "response": "on and locked",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ground Service Elec. Pwr Switches",
+          "response": "all off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fire Detect Loops and Fire Warning",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU / External Power",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "on",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified",
+          "note": "ON if available."
+        },
+        {
+          "challenge": "Reinforced Cockpit Door",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Air Conditioning",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Instruments NAV Selectors",
+          "response": "normal",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "IRS (if installed)",
+          "response": "nav / checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Eng. Syncro",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EGPWS / GPWS",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Voice and Flight Recorder",
+          "response": "checked and set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "HF Radios",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Anti-Skid",
+          "response": "checked and armed",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Stall Warning System",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Max. Speed Warning and Mach Trim",
+          "response": "checked and normal",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PWIDS / Wing Heaters (if installed)",
+          "response": "checked and set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Yaw Damper",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "yaw_damper_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Electrical Power Switches",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency Power",
+          "response": "checked and off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radio Rack",
+          "response": "fan",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Air Cond. Shutoff",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ram Air",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Pressure Controller",
+          "response": "checked and set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Pumps and X-Feed Lever",
+          "response": "checked, set and off",
+          "accept": [
+            "off",
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ignition",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Emergency Lights",
+          "response": "checked and armed",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "No Smoking and Seat Belts",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ice Protection",
+          "response": "checked and set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "note": "Seven separate actions. Heating is supplied to the sensors (pitot tubes, static pressure ports, angle of attack transducers and RAT probe) only if the outside temperature is below 6 degC. Required before the first flight of the day.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Annunciator and Digital Lights",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior and Logo Lights",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "D.F.G.S.",
+          "response": "tested and set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "T.R.I. and A.R.T. Switch",
+          "response": "checked and set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "note": "The Automatic Reserve Thrust system supplies additional thrust if an engine fails on takeoff. With the actuator in AUTO and the slats extended to MID or EXT, the READY light illuminates after a successful self test.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Gear Lights and Aural Warning",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel / Oil / Hyd. Quantity",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hydraulic Pumps",
+          "response": "checked and set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "hydraulic_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Brake Press. and Temp",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Instruments and HSI / ND Mode",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "set and checked",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Static Air",
+          "response": "normal",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMS / ACARS",
+          "response": "checked and set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radar",
+          "response": "checked and off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Stabilizer Trim",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Spoilers",
+          "response": "disarm",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Rudder Control Lever",
+          "response": "power",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "T/O Warning and Throttles",
+          "response": "checked and idle",
+          "accept": [
+            "check"
+          ],
+          "note": "This is the Takeoff Warning System check. Required before the first flight of the day.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Levers",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps and Slats",
+          "response": "up and retracted",
+          "accept": [
+            "up"
+          ],
+          "note": "Flap placard speeds (VFE): 0.1 to 13 deg 280 KCAS, 13.1 to 20 deg 240 KCAS, 20.1 to 25 deg 220 KCAS, 25.1 to 30 deg 200 KCAS, 31 to 40 deg 195 KCAS. Slat extended takeoff (17.8 deg) 280 KCAS, slat extended landing (21 deg) 240 KCAS, autoslat extension 280 KCAS.",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder / TCAS",
+          "response": "check / stby",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pneumatic X-Feed Levers",
+          "response": "open",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trim Tabs",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency Equipment",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oxygen Supply",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Stabilizer / C.G. and Flap T.O. Window",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "Items 57 to 59 sit below the dotted line and are read as the Down the Line group. Set at Prestart item 57 from the loadsheet CG.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Zero Fuel Weight and P.M.S.",
+          "response": "insert / update",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Entered at Prestart item 58 (Zero Fuel Weight and P.M.S.)."
+        },
+        {
+          "challenge": "T/O Data",
+          "response": "set and cross-checked",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
         {
           "challenge": "Weather Briefing (METAR / TAF)",
           "response": "check",
@@ -20,14 +690,6 @@
             "check"
           ],
           "note": "Check departure, enroute, destination, and alternate weather."
-        },
-        {
-          "challenge": "NOTAMs",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "Check for runway closures and airspace restrictions."
         },
         {
           "challenge": "Flight Plan",
@@ -259,22 +921,6 @@
           "note": "SET Initial Climb Altitude."
         },
         {
-          "challenge": "Transponder",
-          "response": "standby",
-          "check": {
-            "var": "transponder_state",
-            "op": "eq",
-            "value": 1
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "SET assigned code - STBY."
-        },
-        {
           "challenge": "Parking Brake",
           "response": "set",
           "check": {
@@ -303,18 +949,6 @@
             "off",
             "check"
           ]
-        },
-        {
-          "challenge": "Doors",
-          "response": "closed",
-          "accept": [
-            "check"
-          ],
-          "check": {
-            "var": "exits_open_pct",
-            "op": "max",
-            "value": 5
-          }
         },
         {
           "challenge": "Thrust Levers",
@@ -348,6 +982,1383 @@
             "off",
             "check"
           ]
+        }
+      ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "Parking Brakes",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Seat Belts Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Doors",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Anti-Collision",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Report",
+          "response": "received",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Deck Door",
+          "response": "closed and locked",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder / TCAS",
+          "response": "ta / ra",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 4
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Start Procedure",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "Ignition",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "JT8D-217/-217A/-217C EGT limits: ground start 475 degC (500 degC when AFM Appendix 11 is used), in-flight start 625 degC, normal takeoff 590 degC (595 degC for 2 minutes), maximum takeoff 625 degC (630 degC for 2 minutes), maximum continuous 580 degC. Oil pressure 40 to 55 psi.",
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Air Conditioning and A.P.U.",
+          "response": "auto and set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Electrical Pwr.",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ice Protection and Fuel Heat",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Performed by the captain. Energizes the RAT probe heater via the meter selector and heat rotary switch.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Annun. Panel and Lights",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hydraulic Pumps and Press",
+          "response": "set and checked",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "hydraulic_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pneum. X-Feed Valve Levers",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Clear Signal and Lights",
+          "response": "received / on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps and Slats",
+          "response": "set and checked",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "note": "Extend the flaps when the all clear signal is received from the ground crew. The first officer selects the flap deflection from the performance calculation and both pilots confirm the slat indicating light sequence is correct.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "taxi": {
+      "title": "taxi",
+      "items": [
+        {
+          "challenge": "Brakes",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Instruments",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NAV. AIDS, DFGS and TAWS",
+          "response": "set and checked",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "T.R.I. / A.R.T. Switch and E.P.R. Bugs",
+          "response": "set and checked",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "note": "Checks availability of the additional automatic thrust in the event of an engine failure on takeoff (ART) and the calculated takeoff thrust EPR values.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Air Conditioning",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "T/O Briefing",
+          "response": "performed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Cabin",
+          "response": "alerted",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ignition",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Spoilers and ABS",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Brake Press and Temp",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Windows",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Final Items",
+          "response": "performed",
+          "accept": [
+            "check"
+          ],
+          "note": "Spoken aloud from memory by the first officer and supervised by the captain. Checks the parameters and settings for takeoff critical components, including the flap and slat indicators.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "TRP",
+          "response": "to or to flex selected",
+          "accept": [
+            "set"
+          ],
+          "note": "Autothrottle takeoff sequence: select TO or TO FLEX on the thrust rating panel, press the TO/GA button on the throttle levers, then engage the autothrottle switch on the flight guidance control panel.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "TO/GA Button",
+          "response": "pressed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autothrottle Switch (FGCP)",
+          "response": "engaged",
+          "accept": [
+            "check"
+          ],
+          "note": "To engage takeoff mode the flaps must be in a takeoff position (flap lever anywhere other than UP/RET) and the aircraft must have been on the ground for more than 20 seconds.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttles",
+          "response": "advance to epr limit",
+          "accept": [
+            "check"
+          ],
+          "note": "With TO selected the autothrottle advances the throttle levers until the EPR limit is reached and the reference needle moves automatically to that value.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "60 KIAS",
+          "response": "clamp mode active",
+          "accept": [
+            "check"
+          ],
+          "note": "At 60 KIAS clamp mode activates and locks out the throttle levers.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "VR",
+          "response": "rotate",
+          "accept": [
+            "check"
+          ],
+          "note": "VR is the rotation speed at which rotation about the main gear is initiated so as to reach V2 at an altitude of 35 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Positive Rate",
+          "response": "gear up",
+          "accept": [
+            "up"
+          ],
+          "note": "VLO retraction 250 KCAS / Mach 0.70. VLO extension and VLE extended 300 KCAS / Mach 0.70.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "after_takeoff": {
+      "title": "after takeoff",
+      "items": [
+        {
+          "challenge": "Flaps / Slats",
+          "response": "up / ret",
+          "accept": [
+            "up"
+          ],
+          "note": "The Climb checklist is a silent checklist.",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flap T.O. Sel Wheel",
+          "response": "stowed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "handle up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Hydraulic Pumps",
+          "response": "off, low and off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "hydraulic_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine / Airfoil Anti-Ice",
+          "response": "on / off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ignition",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pressurization",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rudder Travel Unrestricted Light",
+          "response": "out",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ART Switch",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Sync",
+          "response": "on / off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters (At Transition Altitude)",
+          "response": "29.92",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "Landing Runway Assessment",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Approach Briefing / EFB",
+          "response": "completed / set",
+          "accept": [
+            "set",
+            "check",
+            "complete",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hyd Pumps Qty and Press",
+          "response": "on, high and checked",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Air Cond and Press",
+          "response": "checked and set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Sync",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Pumps and Crossfeed",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Heat",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Anti-Ice",
+          "response": "on / off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Windshield Anti-Fog",
+          "response": "on / off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "V Speeds",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EGPWS (Terrain Display)",
+          "response": "on / off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seat Belt Sign",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off",
+            "check"
+          ],
+          "note": "Items 123 to 126 are the At Transition Altitude group.",
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "set and cross-checked",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "on / off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Shoulder Harnesses",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "approach": {
+      "title": "approach",
+      "items": [
+        {
+          "challenge": "RMI Selectors",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Attendants",
+          "response": "notified",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Approach Frequencies and Courses",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Hyd Pumps, Qty and Press",
+          "response": "on, high and checked",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ignition",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flight Attendants",
+          "response": "seated",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "down and 3 green",
+          "accept": [
+            "down",
+            "value",
+            "green"
+          ],
+          "note": "The flying pilot commands the landing gear down and the non-flying pilot responds down three green.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Spoilers",
+          "response": "armed",
+          "accept": [
+            "set"
+          ],
+          "note": "Lift the SPOILER lever, observe the lever remains up when released and the red arm placard is visible at the base of the lever. CAUTION: Do not arm the spoilers if the AUTO SPOILER DO NOT USE light is illuminated.",
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Brake Pressure",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps / Slats",
+          "response": "land blue light",
+          "accept": [
+            "check"
+          ],
+          "note": "Verbally verify the flap/slat handle position, the flap position indicator and SLAT LAND light illumination.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "engaged / off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autobrakes",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "The MD-80 autobrake system is optional and will operate only if the spoiler handle is in the armed position.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Touchdown",
+          "response": "main gear first",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nosewheel",
+          "response": "lower to the runway",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Reverse Thrust",
+          "response": "apply as soon as possible after nosewheel touchdown",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Do not exceed 1.3 EPR reverse thrust on the slippery portions of the runway, except in an emergency. As reverse thrust increases above 1.3 EPR, rudder effectiveness decreases until it provides no control at about 1.6 EPR.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Directional Control",
+          "response": "monitor for yaw from asymmetric thrust",
+          "accept": [
+            "check"
+          ],
+          "note": "If the airplane starts drifting across the runway while reversing, immediately return the reverse thrust levers to idle reverse to assist in regaining directional control and to restore rudder effectiveness.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Reversers",
+          "response": "do not stow at high rpm",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Sudden transition of the reversers before the engines spool down will cause a forward acceleration.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Reverse Lights",
+          "response": "out",
+          "accept": [
+            "check"
+          ],
+          "note": "The After Landing checklist is a silent checklist.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing / Taxi Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Anti-Skid",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps / Slats",
+          "response": "up / ret",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Spoiler Lever",
+          "response": "forward, detent",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radar",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "stby",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Hydraulic Pressure and Quantity",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airfoil Anti-Ice",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Anti-Ice",
+          "response": "on / off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot / Windshield Heat",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ignition",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU",
+          "response": "on / off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Control Lever (single engine taxi)",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "If single engine taxi is desired, on the captain's command, APU ON then the selected fuel control lever OFF.",
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Parking Brakes",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "on",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Electrical Switches",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Control Levers",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Seat Belt Sign",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Anti-Ice",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "engine_anti_ice_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Anti-Collision Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CVR Circuit Breaker",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Chocks",
+          "response": "in place",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Air Conditioning Supply Switches",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Aux and Trans Hydraulic Pumps",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "hydraulic_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "standby",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified",
+          "note": "SET assigned code - STBY."
+        },
+        {
+          "challenge": "Flight Directors",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Air Cond Supply Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "The Terminating checklist is a silent checklist.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Air Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Manual Press Control",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radios / Transponder / Radar",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pneumatic Crossfeeds",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oxygen Valves and Regulators",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "oxygen_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Emergency Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AC / DC Meter Selector Switch",
+          "response": "ext pwr",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Galley Power",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Bus Switches",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Master Switch",
+          "response": "off",
+          "accept": [
+            "off",
+            "set",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Battery Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Gear Pins / Engine Plugs",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Door",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
         }
       ]
     }

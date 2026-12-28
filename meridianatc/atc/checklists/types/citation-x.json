@@ -12,6 +12,338 @@
       "title": "preflight",
       "items": [
         {
+          "challenge": "Weather Briefing (METAR / TAF / SIGMET)",
+          "response": "reviewed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "Maximum operating altitude is 51,000 ft, above most weather. Check the tropopause, jet stream and destination alternates.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs",
+          "response": "reviewed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Plan / OFP",
+          "response": "loaded",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Planning",
+          "response": "block fuel calculated",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Balance",
+          "response": "zfw, tow and cg set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "MTOW 36,100 lbs (16,374 kg). MRW 36,400 lbs, MLW 31,800 lbs, MZFW 24,400 lbs. Typical empty weight around 21,000 lbs.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Performance",
+          "response": "v1, vr, v2 calculated",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "note": "Typical Vr range is 116 to 134 KIAS at maximum takeoff weight.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Performance Tables",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "The manual publishes the full performance tables online rather than in the PDF.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "SID / STAR / Approach Review",
+          "response": "briefed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Crew Brief",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "Minimum flight crew is 2 (pilot and co-pilot). Divide the flows before you start.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Aircraft Documents",
+          "response": "on board",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Chocks and Ground Locks",
+          "response": "check - remove before taxi",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuselage and Windows",
+          "response": "check condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose Gear and Tyres",
+          "response": "check strut, tyre, doors",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Main Gear, Tyres and Brakes",
+          "response": "check wear and condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Inlets and Fan Blades",
+          "response": "clear and undamaged",
+          "accept": [
+            "check"
+          ],
+          "note": "Rolls-Royce AE 3007C1, 6,764 lbf each (EASA TCDS), 44 inch fan.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Reversers",
+          "response": "check stowed and undamaged",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wings and Control Surfaces",
+          "response": "check - no ice or contamination",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Caps and Single Point Refuel Panel",
+          "response": "secure",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Sumps",
+          "response": "drained",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Static Ports and Probes",
+          "response": "clear - covers removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "T-Tail and Horizontal Stabiliser",
+          "response": "check condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Door and Seals",
+          "response": "check condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Wheel Chocks",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "note": "Chocks are removed from the Settings page in the aircraft tablet.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "BATT 1 and BATT 2 Switches",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "LH FUEL BOOST Switch",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU STARTER DISENGAGE Switch",
+          "response": "normal",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU MASTER Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU TEST",
+          "response": "push",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU GENERATOR Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "apu_gen_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU DC Volts",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "22 volts minimum.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU",
+          "response": "start",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the APU START switch up until the APU RELAY ENGAGED light illuminates.",
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU RELAY ENGAGED Light",
+          "response": "on, then off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "note": "It must go out before the READY TO LOAD light comes on.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "LOAD SHED Switch",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GPU",
+          "response": "disconnect / clear",
+          "accept": [
+            "check"
+          ],
+          "note": "If used.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Ammeter",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "400 A max on the ground, 200 A max in flight.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU BLEED AIR Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "ON for engine start, AS REQUIRED for PAC bleed.",
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
           "challenge": "Weather Briefing (METAR / TAF)",
           "response": "check",
           "accept": [
@@ -34,20 +366,6 @@
             "check",
             "complete"
           ]
-        },
-        {
-          "challenge": "Parking Brake",
-          "response": "set",
-          "accept": [
-            "set",
-            "on",
-            "check"
-          ],
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          }
         },
         {
           "challenge": "Battery 1 and 2 Switches",
@@ -108,6 +426,1322 @@
         }
       ]
     },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "STBY PWR Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EMERG LT Switch",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BATT 1 and BATT 2 Switches",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EICAS POWER Switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Start",
+          "response": "refer to the apu start checklist",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AVIONICS POWER Switch",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "IRS",
+          "response": "align / nav",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMS",
+          "response": "insert present position",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "verify set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Wheel Chocks",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "note": "Use the Settings page in the tablet.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Door",
+          "response": "close / lock",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passenger Briefing",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seats / Belts / Harnesses / Pedals",
+          "response": "adjust / secure",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EICAS",
+          "response": "check for warnings",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ATIS / Clearance / FMS",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Program the FMS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Instruments / Avionics / Flight Plan",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Set course bugs and pointers as required for departure. COMM/NAV/ADF radios tuned and verified. Transponder set to STBY.",
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Quantity / Balance",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Maximum intentional fuel imbalance is 400 lbs.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "CTR WING XFER Switches",
+          "response": "norm / as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "V-Speeds",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "TAKEOFF DATA page on the FMS. V-speeds are sent to the PFD when the flaps are set to 5 or more (manual p.117). The manual contradicts itself: its Useful Information page (p.139) says they appear only at the T/O position (15).",
+          "execution": "manual"
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "APU Start",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PAC ISOL VALVE Knob",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Start Duct Pressure",
+          "response": "at least 30 psi",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right Engine START",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "note": "Confirm the START button and the DISENGAGE button illuminate.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "idle",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Introduce fuel by 10 percent N2 RPM.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "N1 Rotation",
+          "response": "confirm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oil Pressure",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ITT",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Hydraulic Pressure",
+          "response": "verify",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Left Engine",
+          "response": "start",
+          "accept": [
+            "check"
+          ],
+          "note": "Same sequence as the right engine.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Generators",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Generator load limit is 400 amps per generator.",
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Ground Air Service / GPU",
+          "response": "disconnect",
+          "accept": [
+            "check"
+          ],
+          "note": "If used.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Bleed Air Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Check bleed sources.",
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EICAS SYS, ENG Page on the MFD",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "note": "Duct pressure is from the right engine.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "R ENG BLD AIR Knob",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Pressure should be zero.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "PAC ISOL VALVE Knob",
+          "response": "open",
+          "accept": [
+            "check"
+          ],
+          "note": "Pressure is from the left engine.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "L ENG BLD AIR Knob",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Pressure should be zero.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "L ENG BLD AIR Knob",
+          "response": "hp / lp",
+          "accept": [
+            "check",
+            "off"
+          ],
+          "note": "Check pressure. Pressure should be zero.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "R ENG BLD AIR Knob",
+          "response": "hp / lp",
+          "accept": [
+            "check",
+            "off"
+          ],
+          "note": "Check pressure. Pressure should be zero.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Bleed Air Switch",
+          "response": "as desired",
+          "accept": [
+            "check",
+            "off"
+          ],
+          "execution": "manual",
+          "note": "Check bleed sources."
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "Flight Controls",
+          "response": "free / correct",
+          "accept": [
+            "check"
+          ],
+          "note": "Check the EICAS indications.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps / Slats Lever",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Rudder Control / EICAS",
+          "response": "verify upper rudder remains centered with flaps up",
+          "accept": [
+            "up"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps / Slats",
+          "response": "set for takeoff",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Check the EICAS indications.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speed Brakes",
+          "response": "check / stowed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "AHRS or IRS",
+          "response": "aligned / no flags",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EICAS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "All messages either normal or resolved.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Standby Gyro",
+          "response": "uncaged",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Anti-Ice Systems",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pressurization ALT SEL",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passenger Advisory Lights",
+          "response": "pass safety",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seats / Belts / Harnesses / Aft Divider Doors",
+          "response": "check / secure / latched open",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "taxi": {
+      "title": "taxi",
+      "items": [
+        {
+          "challenge": "Exterior Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "apply and hold",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "release",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose Wheel Steering",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Reversers",
+          "response": "check / stowed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Instruments",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Anti-Ice Systems",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "If required.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "LH and RH ENGINE, STABILIZER and SLAT ANTI-ICE",
+          "response": "on / check cold messages",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "note": "Allow 2 to 3 minutes.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttles",
+          "response": "approximately 40 percent n1",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CAS",
+          "response": "check cold",
+          "accept": [
+            "check"
+          ],
+          "note": "Messages go out. No HOT or LEAK messages.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ANTI-ICE Switches",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "The manual suggests pitot/static anti-ice be employed for all flights.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttles",
+          "response": "idle",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Seats / Belts / Harnesses / Aft Divider Doors",
+          "response": "check / secure / latched open",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps / Slats",
+          "response": "set for takeoff",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speed Brakes",
+          "response": "retracted (0 percent)",
+          "accept": [
+            "value"
+          ],
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Trims",
+          "response": "set for takeoff",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Yaw Damper and Mach Trim",
+          "response": "check on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "yaw_damper_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Crew Briefing",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radar",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "ta / ra",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 4
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "LH and RH PITOT STATIC Anti-Ice Switches",
+          "response": "both on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EICAS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Throttles",
+          "response": "to / mc detent",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "release",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EICAS",
+          "response": "check normal indications",
+          "accept": [
+            "check"
+          ],
+          "note": "N1 matches command.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevator Control",
+          "response": "rotate at vr",
+          "accept": [
+            "check"
+          ],
+          "note": "Rotate to achieve 13 degrees initial pitch. Typical Vr range is 116 to 134 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "CAUTION: Maximum gear operating and extension speed is 210 KIAS.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps / Slats",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "Airspeed above 170 KIAS.",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttles",
+          "response": "clb detent",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Anti-Ice Systems",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG SYNC Knob",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pressurization",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passenger Advisory Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "At the transition altitude.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Climb Speed",
+          "response": "300 kias below fl300 / m0.80 above fl300",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: VMO is 270 KIAS below 8,000 ft and 350 KIAS above 8,000 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "note": "At FL180.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Prior to climbing above FL310.",
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Throttles",
+          "response": "cru detent or as required",
+          "accept": [
+            "check",
+            "set",
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pressurization",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Transfer",
+          "response": "verify",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cruise Mach",
+          "response": "typically m0.88",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: MMO is M0.92. VMO is 350 KIAS above 8,000 ft. Rough air penetration is 300 KIAS below FL300 and M0.9 above.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cruise Altitude",
+          "response": "up to 51,000 ft",
+          "accept": [
+            "up",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Balance",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Maximum intentional fuel imbalance is 400 lbs.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "LH and RH WINDSHIELD ANTI-ICE Switches",
+          "response": "both on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Side Window Vent Knobs",
+          "response": "closed",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Pressurization",
+          "response": "check / set landing elevation",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ANTI-ICE Switches",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "At FL180.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "At the transition level.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "approach": {
+      "title": "approach",
+      "items": [
+        {
+          "challenge": "Landing Data",
+          "response": "confirm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Crew Briefing",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Avionics / Flight Instruments",
+          "response": "check / set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Minimums",
+          "response": "set (ra / baro)",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FUEL CROSSFEED Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps / Slats",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Approach speed at maximum landing weight is 147 KIAS with flaps MID and 136 KIAS with flaps DN. CAUTION: Max flap extension speed is 250 KIAS for slats / flaps 5 degrees and 180 KIAS for flaps FULL.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passengers",
+          "response": "brief",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seats / Belts / Harnesses / Aft Divider Doors",
+          "response": "check / secure / latched open",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Passenger Advisory Lights",
+          "response": "pass safety",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LH and RH IGNITION Switches",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pressurization",
+          "response": "zero differential at touchdown",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG SYNC Knob",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Landing Gear",
+          "response": "down and locked",
+          "accept": [
+            "down"
+          ],
+          "note": "Three green lights. CAUTION: Maximum gear extension speed is 210 KIAS.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speed Brakes",
+          "response": "retracted (0 percent)",
+          "accept": [
+            "value"
+          ],
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EICAS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "vref",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Above the minimum use height.",
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Throttles",
+          "response": "idle",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Speed Brakes",
+          "response": "extend at touchdown (100 percent)",
+          "accept": [
+            "value"
+          ],
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "min",
+            "value": 90
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Elevator Control",
+          "response": "forward pressure at touchdown",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "apply after nose wheel ground contact",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Reversers",
+          "response": "deploy after nose wheel ground contact",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Reversers",
+          "response": "idle by 65 kias",
+          "accept": [
+            "value",
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
     "shutdown": {
       "title": "shutdown",
       "items": [
@@ -116,6 +1750,7 @@
           "response": "set",
           "accept": [
             "set",
+            "value",
             "on",
             "check"
           ],
@@ -123,15 +1758,130 @@
             "var": "parking_brake",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Anti-Ice Systems",
+          "response": "all off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Reversers",
+          "response": "cutoff",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "IRS Mode Control Knobs",
           "response": "off",
           "accept": [
             "off",
             "check"
-          ]
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passenger Advisory Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Standby Gyro",
+          "response": "caged",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "STBY PWR",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Avionics Power / EICAS Switches",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EMERG LT Switch",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GRVTY XFLOW Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU MASTER Switch",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "BATT 1 and BATT 2 Switches",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Engines / Thrust Levers",
@@ -148,59 +1898,12 @@
           }
         },
         {
-          "challenge": "IRS Mode Control Knobs",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ]
-        },
-        {
           "challenge": "Standby Power",
           "response": "off",
           "accept": [
             "off",
             "check"
           ]
-        },
-        {
-          "challenge": "Avionics Power / EICAS Switches",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "avionics_master",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "APU Master Switch",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "apu_pct",
-            "op": "max",
-            "value": 5
-          }
-        },
-        {
-          "challenge": "Exterior Lights",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "beacon_light",
-            "op": "eq",
-            "value": false
-          }
         },
         {
           "challenge": "Battery 1 and 2 Switches",

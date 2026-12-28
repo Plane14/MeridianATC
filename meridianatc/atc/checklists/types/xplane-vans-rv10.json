@@ -1,6 +1,6 @@
 {
   "_comment": "X-Plane 12 Van's RV-10 manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
-  "source": "X-Plane 12 Van's RV-10 manual, checklists section",
+  "source": "flightchecklist.app/xplane12/rv-10-xp",
   "simulator": "xplane",
   "match": [
     "rv-10",
@@ -8,42 +8,135 @@
     "van's rv"
   ],
   "checklists": {
+    "preflight": {
+      "title": "preflight",
+      "items": [
+        {
+          "challenge": "Weather Briefing (METAR / TAF)",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Check current conditions and forecast at departure, enroute, and destination airports. X-Plane manual: maximum demonstrated crosswind 25 knots.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Route and Flight Plan",
+          "response": "prepared",
+          "accept": [
+            "check"
+          ],
+          "note": "The X1000 PFD and MFD Flight Plan key group creates and edits the active flight plan.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Required",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual: 60 US gal capacity, representative cruise burn 11 US gal/hr, range 750 NM. Lycoming 260 hp IO-540: 15.0 gal/hr at 75% power (2450 RPM), 12.0 gal/hr at 60% (2350 RPM).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight & Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: X-Plane manual: max takeoff weight 2,700 lb, basic empty weight 1,520 lb, useful payload 1,050 lb, max 4 persons. Van's: baggage 100 lb; design CG range 107.84 to 116.24 in aft of datum (15-30% of wing chord); the gross weight is set by the builder, who is considered the manufacturer.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff & Landing Distances",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "note": "Van's figures at 2,700 lb gross with 260 hp: takeoff distance 500 ft, landing distance 650 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passenger Briefing",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "Four seats with composite gull-wing doors. Use the click-spots on the interior door handle and window above to open or close them.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ailerons",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the roll axis at full deflection and visually check the corresponding aileron movement.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevators",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the pitch axis at full deflection and visually check the corresponding elevator movement.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rudder",
+          "response": "check movement",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the yaw axis at full deflection and visually check the corresponding rudder movement.",
+          "execution": "manual"
+        }
+      ]
+    },
     "before_start": {
       "title": "before start",
       "items": [
         {
-          "challenge": "Cabin door",
+          "challenge": "Cabin Door",
           "response": "closed",
           "accept": [
             "check",
             "set"
           ],
+          "note": "Use the click-spots on the interior door handle and window above to open or close.",
           "check": {
             "var": "exits_open_pct",
             "op": "max",
             "value": 5
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Parking brake",
+          "challenge": "Parking Brake",
           "response": "check on",
           "accept": [
             "on",
             "check"
           ],
+          "note": "Pull to set, push to release. The parking brake will not hold the aircraft with the throttle above idle.",
           "check": {
             "var": "parking_brake",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Fuel selector",
-          "response": "as required, left or right tank",
+          "challenge": "Fuel Selector",
+          "response": "left or right tank",
           "accept": [
-            "set",
-            "check"
+            "check",
+            "set"
           ],
+          "note": "Selector positions are OFF, RIGHT and LEFT.",
+          "execution": "verified",
           "check": {
             "var": "fuel_selector",
             "op": "in",
@@ -54,84 +147,141 @@
           }
         },
         {
-          "challenge": "Battery master",
+          "challenge": "Battery Master",
           "response": "on",
           "accept": [
             "on"
           ],
+          "note": "Powers the electrical systems with the engine stopped. The left display then supports both PFD and MFD functions.",
           "check": {
             "var": "battery_master",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Fuel quantity",
+          "challenge": "Fuel Quantity",
           "response": "check",
           "accept": [
             "check"
-          ]
+          ],
+          "note": "60 US gal total in the two wing tanks.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Propeller Lever",
+          "response": "full forward (high rpm)",
+          "accept": [
+            "check"
+          ],
+          "note": "Lycoming starting procedure: propeller governor in FULL RPM. Not an item in the X-Plane checklist.",
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Mixture",
           "response": "full rich",
           "accept": [
-            "set",
-            "check"
+            "check",
+            "set"
           ],
           "check": {
             "var": "mixture_pct",
             "op": "min",
             "value": 95
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Fuel pump",
-          "response": "on for two seconds, then off",
+          "challenge": "Fuel Pump",
+          "response": "on (2 seconds)",
           "accept": [
+            "on",
+            "value",
             "set",
             "check"
-          ]
+          ],
+          "note": "The electric fuel pump primes the engine before start and backs up the engine-driven pump. Lycoming's real cold start differs: boost pump on and mixture full rich until a slight steady flow shows, then idle cut-off until the engine fires.",
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Pump",
+          "response": "off",
+          "accept": [
+            "off",
+            "on",
+            "value",
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified",
+          "note": "The electric fuel pump primes the engine before start and backs up the engine-driven pump. Lycoming's real cold start differs: boost pump on and mixture full rich until a slight steady flow shows, then idle cut-off until the engine fires."
         },
         {
           "challenge": "Throttle",
           "response": "idle",
           "accept": [
-            "set",
-            "check"
+            "check",
+            "set"
           ],
+          "note": "X-Plane manual wording. Lycoming opens the throttle about 1/4 travel for start.",
           "check": {
             "var": "throttle_pct",
             "op": "max",
             "value": 10
-          }
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Strobes",
           "response": "on",
           "accept": [
-            "on"
+            "on",
+            "off",
+            "check"
           ],
+          "note": "This aircraft has no beacon. The FAA allows strobe lights in place of a beacon to warn people nearby that engine start is imminent. This aircraft has no beacon. The FAA allows strobe lights in place of a beacon to warn people nearby that engine start is imminent. This aircraft has no beacon. The FAA allows strobe lights in place of a beacon to warn people nearby that engine start is imminent. This aircraft has no beacon. The FAA allows strobe lights in place of a beacon to warn people nearby that engine start is imminent. This aircraft has no beacon. The FAA allows strobe lights in place of a beacon to warn people nearby that engine start is imminent. This aircraft has no beacon. The FAA allows strobe lights in place of a beacon to warn people nearby that engine start is imminent. This aircraft has no beacon. The FAA allows strobe lights in place of a beacon to warn people nearby that engine start is imminent. This aircraft has no beacon. The FAA allows strobe lights in place of a beacon to warn people nearby that engine start is imminent. This aircraft has no beacon. The FAA allows strobe lights in place of a beacon to warn people nearby that engine start is imminent. The manual: no beacon on this aircraft; strobes warn of engine start.",
           "check": {
             "var": "strobe_light",
             "op": "eq",
             "value": true
           },
-          "note": "The manual: no beacon on this aircraft; strobes warn of engine start."
+          "execution": "verified"
         },
         {
           "challenge": "Engine",
-          "response": "start, press and hold briefly",
+          "response": "start (press and hold briefly)",
           "accept": [
+            "check",
             "set",
             "on"
-          ]
-        }
-      ]
-    },
-    "after_start": {
-      "title": "after start",
-      "items": [
+          ],
+          "note": "CAUTION: Lycoming: limit cranking to 10-12 seconds with 5 minutes rest between cranking periods. The engine starts only with fuel in the tanks, the selector on a tank and the mixture out of cut-off.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oil Pressure",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
         {
           "challenge": "Alternator",
           "response": "on",
@@ -143,18 +293,739 @@
             "var": "alternator_on",
             "op": "eq",
             "value": true
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Avionics master",
+          "challenge": "Avionics Master",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Powers the avionics bus; the PFD and MFD return to their normal modes.",
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Warm-Up",
+          "response": "1000-1200 rpm",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: Lycoming: the engine is air-pressure cooled. Head into wind, avoid prolonged idling and do not exceed 2200 RPM on the ground.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "Elevator Trim",
+          "response": "takeoff",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "No trim wheel or trim indicator. Map a peripheral to Pitch trim takeoff to set takeoff trim, and to Pitch trim up / down for flight.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "checked (pitch / roll / yaw)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Strobes",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nav Lights",
           "response": "on",
           "accept": [
             "on"
           ],
           "check": {
-            "var": "avionics_master",
+            "var": "nav_light",
             "op": "eq",
             "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Taxi Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Single taxi light in the right wing leading edge.",
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 3
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "The nosewheel is free-castering; steer with differential toe brakes.",
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Oil Pressure and Oil Temperature",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Lycoming ground check. Oil pressure 55-95 PSI normal, 25 PSI minimum at idle.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "full rich",
+          "accept": [
+            "check"
+          ],
+          "note": "Lycoming ground check item.",
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Propeller Lever",
+          "response": "cycle, then full forward",
+          "accept": [
+            "check"
+          ],
+          "note": "Lycoming: move the propeller control through its complete range, then return it to full low pitch (high RPM).",
+          "check": {
+            "var": "prop_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Warm for Takeoff",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Lycoming: the engine is warm enough for takeoff when the throttle can be opened without the engine faltering. Limit any full-throttle ground check to 3 minutes.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Quantity and Selector",
+          "response": "check, fullest tank",
+          "accept": [
+            "check"
+          ],
+          "note": "Van's pre-takeoff check (CIGARETTE): check quantities in both tanks and set the selector on the fullest tank.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Van's: oil pressure, fuel pressure, tachometer and manifold pressure. Lycoming fuel pressure at the injector inlet 14-45 PSI.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radios",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Van's: set primary and secondary frequencies. X1000: select the standby frequency with the COM or NAV rotary, then use the frequency toggle.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seat Belts and Shoulder Harnesses",
+          "response": "fastened and tight",
+          "accept": [
+            "check"
+          ],
+          "note": "Van's pre-takeoff check item.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set (50%)",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "Half flap reduces the takeoff distance. Half flap reduces the takeoff distance. Half flap reduces the takeoff distance. Half flap reduces the takeoff distance. Half flap reduces the takeoff distance. Half flap reduces the takeoff distance. Half flap reduces the takeoff distance. Half flap reduces the takeoff distance. Half flap reduces the takeoff distance. Takeoff flap per the manual: 50%.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Van's: set for field elevation. X1000: CRS/BARO rotary.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Taxi Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "alt",
+          "accept": [
+            "check",
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 4
+          },
+          "execution": "verified",
+          "note": "UNVERIFIED: TRANSPONDER STATE values are program-defined and unmeasured on a live sim."
+        },
+        {
+          "challenge": "Traffic",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Van's: at a non-controlled airport, check the pattern for arriving and departing aircraft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set, fifty percent",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "note": "Takeoff flap per the manual: 50%."
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Throttle",
+          "response": "full (advance smoothly)",
+          "accept": [
+            "check"
+          ],
+          "note": "Van's Section 15. Lycoming: use a smooth, steady throttle movement; the engine has a dynamic counterweight system. Rated 260 hp at 2700 RPM.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "RPM and Oil Pressure",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Van's Section 15 takeoff roll item.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotate",
+          "response": "65 kias",
+          "accept": [
+            "value"
+          ],
+          "note": "X-Plane manual Vr, a representative value. Van's: let the airplane fly itself off with light back pressure and guard against an excessively nose-high attitude.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "retracted",
+          "accept": [
+            "check",
+            "set",
+            "up"
+          ],
+          "note": "Van's: ease the flaps up during a shallow climb-out. Van's: ease the flaps up during a shallow climb-out. Van's: ease the flaps up during a shallow climb-out. Van's: ease the flaps up during a shallow climb-out. Van's: ease the flaps up during a shallow climb-out. Van's: ease the flaps up during a shallow climb-out. Van's: ease the flaps up during a shallow climb-out. Takeoff flap per the manual: 50%.",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "set as required",
+          "accept": [
+            "set",
+            "value",
+            "check"
+          ],
+          "note": "X-Plane manual: Vy 103 KIAS, Vx 65 KIAS. Lycoming: keep the mixture full rich for climb power above about 75%; at high elevations lean only enough for smooth running. Van's Section 15. Lycoming: use a smooth, steady throttle movement; the engine has a dynamic counterweight system. Rated 260 hp at 2700 RPM.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Pump",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "Van's Section 15 after-takeoff item.",
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Pressures and Temperatures",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Lycoming: never exceed the red line CHT (500 degF). Oil temperature maximum 245 degF.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Landing Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Propeller Lever",
+          "response": "set cruise rpm",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Lycoming 260 hp IO-540: 75% power at 2450 RPM (15.0 gal/hr), 60% power at 2350 RPM (12.0 gal/hr). The governor holds the set RPM regardless of throttle.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "lean as required",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "Lycoming: at about 75% power never lean beyond 150 degF rich of peak EGT; for best economy at 75% and below operate at peak EGT. Keep CHT below 435 degF (performance cruise) or 400 degF (economy cruise).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Selector",
+          "response": "switch tanks periodically",
+          "accept": [
+            "check"
+          ],
+          "note": "X-Plane manual: switch tanks periodically to keep the left and right tanks balanced.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Van's: the yellow arc (180-230 mph, about 156-200 KIAS) is for calm or light turbulence only. Vne 230 mph applies as both true and indicated airspeed, so the margin shrinks with altitude.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "Throttle",
+          "response": "reduce",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Van's SN-00114: RVs gain speed quickly when the nose is lowered, even in shallow descents. Reduce throttle whenever the aircraft is pointed down.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Lycoming: during let-down it may be necessary to lean for smooth operation.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Altimeter",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "full rich",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "Lycoming: always return the mixture to full rich before increasing power.",
+          "check": {
+            "var": "mixture_pct",
+            "op": "min",
+            "value": 95
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "as required",
+          "accept": [
+            "check",
+            "set",
+            "down"
+          ],
+          "note": "CAUTION: Van's top of the white arc (maximum speed with full flaps) is 100 mph (about 87 KIAS); the X-Plane manual lists Vfe 95 KIAS. Van's suggests about 80-90 mph (70-78 KIAS) for a typical RV approach, 1.5 times the approach-to-stall speed.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "set (100%)",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Touchdown",
+          "response": "mains first, hold nosewheel off",
+          "accept": [
+            "off"
+          ],
+          "note": "Van's: on tricycle-gear RVs land on the mains and hold the nosewheel off as long as possible. X-Plane manual: maximum demonstrated crosswind 25 knots.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "retracted",
+          "accept": [
+            "check",
+            "up"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 3
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Throttle",
+          "response": "idle",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "Lycoming shutdown: propeller at minimum blade angle (lever full forward), then idle until cylinder head temperature decreases noticeably.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "on",
+          "accept": [
+            "on",
+            "set"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Mixture",
+          "response": "cut off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          }
+        },
+        {
+          "challenge": "Fuel Selector",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "fuel_selector",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Transponder",
+          "response": "stby",
+          "accept": [
+            "check",
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Avionics Master",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Alternator",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "alternator_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Battery Master",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Magnetos",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 0
+          }
+        },
+        {
+          "challenge": "Transponder",
+          "response": "standby",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          }
+        },
+        {
+          "challenge": "Strobes",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": false
           }
         }
       ]
@@ -240,75 +1111,6 @@
         }
       ]
     },
-    "before_takeoff": {
-      "title": "before takeoff",
-      "items": [
-        {
-          "challenge": "Flaps",
-          "response": "set, fifty percent",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "note": "Takeoff flap per the manual: 50%."
-        },
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        },
-        {
-          "challenge": "Landing lights",
-          "response": "on",
-          "accept": [
-            "on"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Taxi lights",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "taxi_light",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Transponder",
-          "response": "alt",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "transponder_state",
-            "op": "in",
-            "value": [
-              3,
-              4
-            ]
-          },
-          "note": "UNVERIFIED: TRANSPONDER STATE values are program-defined and unmeasured on a live sim."
-        }
-      ]
-    },
     "after_takeoff": {
       "title": "after takeoff",
       "items": [
@@ -331,269 +1133,6 @@
             "set",
             "check"
           ]
-        }
-      ]
-    },
-    "cruise": {
-      "title": "cruise",
-      "items": [
-        {
-          "challenge": "Landing lights",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Mixture",
-          "response": "lean as required",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "mixture_pct",
-            "op": "max",
-            "value": 95
-          }
-        },
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        }
-      ]
-    },
-    "before_landing": {
-      "title": "before landing",
-      "items": [
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "set",
-            "value"
-          ],
-          "check": {
-            "var": "kohlsman_hpa",
-            "op": "near",
-            "value": "$qnh",
-            "tolerance": 1.0
-          }
-        },
-        {
-          "challenge": "Landing lights",
-          "response": "on",
-          "accept": [
-            "on"
-          ],
-          "check": {
-            "var": "landing_light",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Mixture",
-          "response": "full rich",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "mixture_pct",
-            "op": "min",
-            "value": 95
-          }
-        },
-        {
-          "challenge": "Flaps",
-          "response": "as required, one hundred percent for landing",
-          "accept": [
-            "set",
-            "down"
-          ]
-        }
-      ]
-    },
-    "after_landing": {
-      "title": "after landing",
-      "items": [
-        {
-          "challenge": "Flaps",
-          "response": "retracted",
-          "accept": [
-            "up"
-          ],
-          "check": {
-            "var": "flaps_index",
-            "op": "eq",
-            "value": 0
-          }
-        },
-        {
-          "challenge": "Transponder",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "transponder_state",
-            "op": "in",
-            "value": [
-              3,
-              4,
-              5
-            ]
-          }
-        }
-      ]
-    },
-    "shutdown": {
-      "title": "parking",
-      "items": [
-        {
-          "challenge": "Throttle",
-          "response": "idle",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "throttle_pct",
-            "op": "max",
-            "value": 10
-          }
-        },
-        {
-          "challenge": "Parking brake",
-          "response": "on",
-          "accept": [
-            "on",
-            "set"
-          ],
-          "check": {
-            "var": "parking_brake",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "Mixture",
-          "response": "cut off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "mixture_pct",
-            "op": "max",
-            "value": 5
-          }
-        },
-        {
-          "challenge": "Fuel selector",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "fuel_selector",
-            "op": "eq",
-            "value": 0
-          }
-        },
-        {
-          "challenge": "Magnetos",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "magneto_pos",
-            "op": "eq",
-            "value": 0
-          }
-        },
-        {
-          "challenge": "Transponder",
-          "response": "standby",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "transponder_state",
-            "op": "eq",
-            "value": 1
-          }
-        },
-        {
-          "challenge": "Avionics master",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "avionics_master",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Alternator",
-          "response": "off",
-          "accept": [
-            "off",
-            "set"
-          ],
-          "check": {
-            "var": "alternator_on",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Strobes",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "strobe_light",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
-          "challenge": "Battery master",
-          "response": "off",
-          "accept": [
-            "off"
-          ],
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": false
-          }
         }
       ]
     }

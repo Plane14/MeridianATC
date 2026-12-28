@@ -47,16 +47,18 @@ class PhasesGroundMixin:
                 # External power before the battery does the work: only mark
                 # connected when the simulator accepted the GPU request.
                 self.state.gpu_connected = bool(self.director.gpu(True))
-            self._ensure_systems_on(state)
+            # Battery first, avionics still off: the light-aircraft
+            # sequences deliberately protect the avionics buses until
+            # after engine start, except for the brief fan/radio checks
+            # the cards themselves perform.
+            self._ensure_systems_on(state, avionics=False)
             # The outside checks a FO runs before the before-start list:
-            # transponder on with the assigned squawk, the altimeter set,
-            # the lights that belong on for the phase.
-            if getattr(state, "transponder_state", -1) not in (3, 4):
-                d.transponder(self.session.squawk or "1200")
-                # The code is not the box: a squawk written into a
-                # standby transponder still answers nothing, so the mode
-                # goes to altitude reporting with it.
-                d.write("TRANSPONDER STATE:1", 4.0)
+            # the assigned squawk in a standby transponder, the altimeter
+            # set, the lights that belong on for the phase. ALT belongs
+            # only to the runway/before-takeoff portion of the procedure.
+            d.transponder(self.session.squawk or "1200")
+            if getattr(state, "transponder_state", -1) in (0, 2):
+                d.write("TRANSPONDER STATE:1", 1.0)
             if getattr(state, "kohlsman_hpa", 0.0) > 0 and self.session.altimeter:
                 d.kohlsman(self._altimeter_hpa(self.session.altimeter))
             d.beacon(True)
@@ -198,10 +200,12 @@ class PhasesGroundMixin:
                 if hasattr(self, "_free_the_stand"):
                     self._free_the_stand(why_stand)
                 return
-            # Wait briefly for preflight/before_start checklists before cranking.
-            if (hasattr(self, "_checklist_ready")
-                    and not self._checklist_ready("before_start")
-                    and self._sub_age() < 45.0):
+            # Preflight and before-start are hard gates: a card with open
+            # items is not done, time never substitutes for it, and a type
+            # whose source keeps the before-start items in its preflight
+            # card does not make the gate vacuous.
+            if (hasattr(self, "_checklists_ready")
+                    and not self._checklists_ready("preflight", "before_start")):
                 if not (hasattr(self, "_on_water") and self._on_water(state)):
                     self._ground_brake(state, True)
                 return
@@ -209,6 +213,7 @@ class PhasesGroundMixin:
             # its own thrust, and it stays on until the tug is attached.
             if not (hasattr(self, "_on_water") and self._on_water(state)):
                 self._ground_brake(state, True)
+            self._run_checklist_for_phase("engine_start")
             out, seen = self._engines_out(state)
             if out or not seen:
                 adapter = real_adapter(d)
@@ -254,6 +259,9 @@ class PhasesGroundMixin:
                     # wreck that was already moving.
                     d.throttle(0.0)
                     self._crank_throttle_cracked = False
+                if hasattr(self, "_checklist_ready") \
+                        and not self._checklist_ready("engine_start"):
+                    return
                 self._goto_sub("after_start")
 
         elif sub == "after_start":
@@ -263,10 +271,10 @@ class PhasesGroundMixin:
             self._goto_sub("request")
 
         elif sub == "request":
-            # Wait briefly for after_start checklist before disconnecting stand / pushing.
+            # The after-start card is a hard gate before stand equipment
+            # is sent away or the aircraft is moved.
             if (hasattr(self, "_checklist_ready")
-                    and not self._checklist_ready("after_start")
-                    and self._sub_age() < 30.0):
+                    and not self._checklist_ready("after_start")):
                 return
             # The stand is let go before the aeroplane asks to be: a
             # jetway, stairs, a hose or the cable is physically incompatible
@@ -797,8 +805,7 @@ class PhasesGroundMixin:
             if not self._departure_possible(state):
                 return
             if (hasattr(self, "_checklist_ready")
-                    and not self._checklist_ready("before_takeoff")
-                    and now - getattr(self.state, "phase_entered_at", now) < 60.0):
+                    and not self._checklist_ready("before_takeoff")):
                 return
             self._backtrack_turned = False
             self._transition(AutonomousPhase.LINE_UP)
@@ -1095,8 +1102,7 @@ class PhasesGroundMixin:
 
         if sub == "secure":
             if (hasattr(self, "_checklists_settled")
-                    and not self._checklists_settled()
-                    and self._sub_age() < 30.0):
+                    and not self._checklists_settled()):
                 return
             # The walk-around items the FO does: lights off except the
             # beacon, pitot heat off, controls centred. The autopilot
@@ -1147,6 +1153,9 @@ class PhasesGroundMixin:
 
         elif sub == "engines_off":
             self._ask_the_ramp(state)
+            if (hasattr(self, "_shutdown_checklist_allows_cutoff")
+                    and not self._shutdown_checklist_allows_cutoff()):
+                return
             if self._any_engine_running(state):
                 self._shutdown_engines()
                 # A lever that stays live is asked again, not errored on:
@@ -1161,7 +1170,11 @@ class PhasesGroundMixin:
             self._ask_the_ramp(state)
             # The type's shutdown card owns the end of the flight. Do
             # not take the battery and avionics away while an item it
-            # is still working through needs them powered.
+            # is still working through needs them powered, and do not
+            # treat a card completed with open items as a secure aeroplane.
+            if hasattr(self, "_checklist_ready") \
+                    and not self._checklist_ready("shutdown"):
+                return
             if not self._checklists_settled():
                 return
             if self._sub_age() < 5.0:
@@ -1209,6 +1222,9 @@ class PhasesGroundMixin:
                     and hasattr(self, "_rotor_shutdown_allowed") \
                     and not self._rotor_shutdown_allowed(state)
                 if not (turbine_wait or rotor_wait):
+                    if (hasattr(self, "_shutdown_checklist_allows_cutoff")
+                            and not self._shutdown_checklist_allows_cutoff()):
+                        return
                     self._shutdown_engines()
             if now - self.state.phase_entered_at < self._chain_delay:
                 return
@@ -1218,6 +1234,9 @@ class PhasesGroundMixin:
             # Fuelling and the rest of the turnaround begin after the
             # shutdown card, not beside it: a checklist item may still
             # need the electrics the service would otherwise secure.
+            if (hasattr(self, "_checklist_ready")
+                    and not self._checklist_ready("shutdown")):
+                return
             if not self._checklists_settled():
                 return
             if self._service_turnaround(state, now):

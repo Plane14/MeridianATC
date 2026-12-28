@@ -1,6 +1,6 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/inibuilds-a350.json (Inibuilds A350-900). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
-  "source": "StormATC Inibuilds A350-900 checklist set",
+  "source": "flightchecklist.app/msfs/inibuilds-a350",
   "simulator": "msfs",
   "match": [
     "900",
@@ -11,10 +11,618 @@
   ],
   "checklists": {
     "preflight": {
-      "title": {
-        "en": "preflight"
-      },
+      "title": "preflight",
       "items": [
+        {
+          "challenge": "Weather Briefing (METAR / TAF / SIGMET)",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Check departure, enroute, destination, and alternate weather. Note wind, QNH, and any significant weather.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "Check for runway closures, navaid outages, and airspace restrictions. Check for runway closures, navaid outages, and airspace restrictions. Check for runway closures, navaid outages, and airspace restrictions. Check for runway closures, navaid outages, and airspace restrictions. Check for runway closures, navaid outages, and airspace restrictions. Check for runway closures, navaid outages, and airspace restrictions. Check for runway closures, navaid outages, and airspace restrictions. Check for runway closures, navaid outages, and airspace restrictions. Check for runway closures, navaid outages, and airspace restrictions. Check for runway closures and airspace restrictions.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "OFP / SimBrief Flight Plan",
+          "response": "generated",
+          "accept": [
+            "check"
+          ],
+          "note": "The manual's walk-through uses the built-in SimBrief functionality; the OFP is later imported through the OIS FLT OPS STS page.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Planning",
+          "response": "verified",
+          "accept": [
+            "check"
+          ],
+          "note": "Manual fuel limit for the A350-900 is a maximum quantity of 112,800 kg (248,680 lb), equivalent to 140,500 L. Block fuel is entered on the OIS LOADSHEET page. Manual fuel limit for the A350-900 is a maximum quantity of 112,800 kg (248,680 lb), equivalent to 140,500 L. Block fuel is entered on the OIS LOADSHEET page. Manual fuel limit for the A350-900 is a maximum quantity of 112,800 kg (248,680 lb), equivalent to 140,500 L. Block fuel is entered on the OIS LOADSHEET page. Manual fuel limit for the A350-900 is a maximum quantity of 112,800 kg (248,680 lb), equivalent to 140,500 L. Block fuel is entered on the OIS LOADSHEET page. Manual fuel limit for the A350-900 is a maximum quantity of 112,800 kg (248,680 lb), equivalent to 140,500 L. Block fuel is entered on the OIS LOADSHEET page. Manual fuel limit for the A350-900 is a maximum quantity of 112,800 kg (248,680 lb), equivalent to 140,500 L. Block fuel is entered on the OIS LOADSHEET page. Manual fuel limit for the A350-900 is a maximum quantity of 112,800 kg (248,680 lb), equivalent to 140,500 L. Block fuel is entered on the OIS LOADSHEET page. Manual fuel limit for the A350-900 is a maximum quantity of 112,800 kg (248,680 lb), equivalent to 140,500 L. Block fuel is entered on the OIS LOADSHEET page. Manual fuel limit for the A350-900 is a maximum quantity of 112,800 kg (248,680 lb), equivalent to 140,500 L. Block fuel is entered on the OIS LOADSHEET page. Block fuel includes taxi, trip, contingency, alternate, final reserve.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Balance / Loadsheet",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: A350-900 limits from the manual: MTOW 283,000 kg (623,900 lb), Maximum Landing Weight 207,000 kg (456,350 lb), MZFW 195,700 kg (431,440 lb), OEW 140,000 kg (308,640 lb). CAUTION: A350-900 limits from the manual: MTOW 283,000 kg (623,900 lb), Maximum Landing Weight 207,000 kg (456,350 lb), MZFW 195,700 kg (431,440 lb), OEW 140,000 kg (308,640 lb). CAUTION: A350-900 limits from the manual: MTOW 283,000 kg (623,900 lb), Maximum Landing Weight 207,000 kg (456,350 lb), MZFW 195,700 kg (431,440 lb), OEW 140,000 kg (308,640 lb). CAUTION: A350-900 limits from the manual: MTOW 283,000 kg (623,900 lb), Maximum Landing Weight 207,000 kg (456,350 lb), MZFW 195,700 kg (431,440 lb), OEW 140,000 kg (308,640 lb). CAUTION: A350-900 limits from the manual: MTOW 283,000 kg (623,900 lb), Maximum Landing Weight 207,000 kg (456,350 lb), MZFW 195,700 kg (431,440 lb), OEW 140,000 kg (308,640 lb). CAUTION: A350-900 limits from the manual: MTOW 283,000 kg (623,900 lb), Maximum Landing Weight 207,000 kg (456,350 lb), MZFW 195,700 kg (431,440 lb), OEW 140,000 kg (308,640 lb). CAUTION: A350-900 limits from the manual: MTOW 283,000 kg (623,900 lb), Maximum Landing Weight 207,000 kg (456,350 lb), MZFW 195,700 kg (431,440 lb), OEW 140,000 kg (308,640 lb). CAUTION: A350-900 limits from the manual: MTOW 283,000 kg (623,900 lb), Maximum Landing Weight 207,000 kg (456,350 lb), MZFW 195,700 kg (431,440 lb), OEW 140,000 kg (308,640 lb). CAUTION: A350-900 limits from the manual: MTOW 283,000 kg (623,900 lb), Maximum Landing Weight 207,000 kg (456,350 lb), MZFW 195,700 kg (431,440 lb), OEW 140,000 kg (308,640 lb). Verify ZFW, TOW, and LW within limits.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "SID / STAR / Approach Review",
+          "response": "briefed",
+          "accept": [
+            "check"
+          ],
+          "note": "Review departure procedure, expected arrival, and alternate approach. Check transition altitudes.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airport and Wind Limits",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Manual limits: maximum tailwind 15 kt for takeoff and 10 kt for landing; maximum certified crosswind 35 kt for takeoff on a dry runway; demonstrated crosswind 40 kt for landing; mean runway slope +/- 2 percent; maximum runway altitude 12,500 ft AMSL for non-autoland.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autoland Suitability (if planned)",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Manual autoland limits for the A350-900: maximum headwind 40 kt, crosswind 30 kt, tailwind 10 kt, maximum altitude 9,200 ft, glide slope -2.5 to -3.5 degrees.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "All Four Batteries",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Manual: on the overhead panel turn on all four batteries.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "External Power 1 and External Power 2",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ADIRS 1, 2 and 3",
+          "response": "nav",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Do not move the aircraft during alignment.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "OIS - OPTIONS / 3RD PARTY",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Input your SimBrief User ID and Hoppie login. Use the QR code or link to connect a Navigraph account. The EFB supports CTRL+V paste.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "OIS - FLT OPS MENU / FLT OPS STS",
+          "response": "simbrief import",
+          "accept": [
+            "check"
+          ],
+          "note": "Import the route, or insert the details manually.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "OIS - LOADSHEET",
+          "response": "set zfw / set fuel",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Insert or import ZFW and FUEL, then press SET ZFW and SET FUEL.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "OIS - TERML CHART",
+          "response": "bookmarked",
+          "accept": [
+            "check"
+          ],
+          "note": "Departure and arrival airports are auto-selected. Pin the charts you need.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "MFD - DATA / STATUS Page",
+          "response": "nav database confirmed",
+          "accept": [
+            "check"
+          ],
+          "note": "Confirm the Navigation Database date is correct, otherwise select SWAP* to use the second database.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "KCCU - INIT",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ACTIVE / INIT - Flight Plan",
+          "response": "inserted",
+          "accept": [
+            "check"
+          ],
+          "note": "Insert manually, or request and import the flight plan from SimBrief.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Overhead Scan",
+          "response": "bottom-to-top, left-to-right",
+          "accept": [
+            "check"
+          ],
+          "note": "The manual's flow starts on the overhead panel using a bottom-to-top, left-to-right scan. Any white light set to OFF should be turned ON during this flow.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Crew Oxygen Supply",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Light out.",
+          "check": {
+            "var": "oxygen_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "RCDR GND CTL",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ADIRS Selectors 1, 2 and 3",
+          "response": "nav",
+          "accept": [
+            "check"
+          ],
+          "note": "Confirm during the overhead flow.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior Lighting - STROBE",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior Lighting - BEACON",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Exterior Lighting - NAV",
+          "response": "1",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior Lighting - LOGO",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior Lighting - WING, LAND, NOSE",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU MASTER SW",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU START",
+          "response": "press",
+          "accept": [
+            "check",
+            "on"
+          ],
+          "note": "Start the APU by first pressing the MASTER SW ON and then pressing START.",
+          "execution": "verified",
+          "check": {
+            "var": "apu_pct",
+            "op": "min",
+            "value": 80
+          }
+        },
+        {
+          "challenge": "Passenger Signs - SEAT BELTS",
+          "response": "on / auto",
+          "accept": [
+            "on"
+          ],
+          "note": "Once refuelling has been completed.",
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Passenger Signs - NO SMOKING / PED",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passenger Signs - NO MOBILE",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Passenger Signs - EMER EXIT LT",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU BLEED",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off",
+            "check"
+          ],
+          "note": "When the APU is running.",
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Centre Instrument Panel - AIR DATA and FMS",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ISIS",
+          "response": "on and aligned, qnh set",
+          "accept": [
+            "on",
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear Lever",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "A/SKID and N/W STRG",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Centre Pedestal - RMP",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Spoilers",
+          "response": "ret",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Engine Masters",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ENG START Selector",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flap Lever",
+          "response": "match pfd indication",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: The flap lever must match the flap position indicated in the PFD.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ACTIVE / INIT",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "IRS Page",
+          "response": "all 3 irs in nav",
+          "accept": [
+            "value"
+          ],
+          "note": "Confirm all three IRS are in NAV, then select RETURN.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ACTIVE / INIT - DEPARTURE",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Runway",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SID and Transition",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "note": "Select the SID and, if applicable, the transition. Use the KCCU arrows to scroll the menu if the SID is not in view.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "TMPY F-PLN",
+          "response": "insert",
+          "accept": [
+            "check"
+          ],
+          "note": "Press TMPY F-PLN to insert or delete the changes.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Route Review on ND",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Set the EFIS mode to PLAN and increase the range. Select CSTR to confirm speed and altitude constraints against the chart.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ACTIVE / INIT - FUEL and LOAD",
+          "response": "zfw, zfwcg, block, pax nbr inserted",
+          "accept": [
+            "check"
+          ],
+          "note": "The required figures are shown on the OIS LOADSHEET page. Clicking a field and pressing ENT in the KCCU auto-inserts the value.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "OIS - T.O PERF",
+          "response": "compute",
+          "accept": [
+            "check"
+          ],
+          "note": "SYNC FMGS inserts departure airport and runway, SYNC inserts live METAR conditions and takeoff weight, then COMPUTE. Runway condition must be selected manually - it is not imported from the METAR.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "OIS - SEND TO FMGS",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "note": "Sends the takeoff speeds, configuration and thrust setting to the FMS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ACTIVE / INIT - T.O PERF",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FCU - QNH",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Set the correct QNH for the departure airport.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FCU - SPD and Lateral Navigation",
+          "response": "managed",
+          "accept": [
+            "check"
+          ],
+          "note": "Both should show dashes. If not, push the relevant selector knob to set Managed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Directors",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "The FDs should have turned on during power up; if not, press the FD button.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FCU - Stop Altitude",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "on",
+            "off",
+            "check"
+          ],
+          "note": "Normally shown on the SID chart or given by ATC. Normally shown on the SID chart or given by ATC. Normally shown on the SID chart or given by ATC. Normally shown on the SID chart or given by ATC. Normally shown on the SID chart or given by ATC. Normally shown on the SID chart or given by ATC. Normally shown on the SID chart or given by ATC. Normally shown on the SID chart or given by ATC. Normally shown on the SID chart or given by ATC. SET Initial Climb Altitude.",
+          "execution": "verified",
+          "check": {
+            "var": "ap_altitude_ft",
+            "op": "near",
+            "value": "$altitude",
+            "tolerance": 100
+          }
+        },
+        {
+          "challenge": "PFD and ND Crosscheck",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Confirm V1 and V2 displayed, climb and navigation modes armed, both FDs ON, initial stop altitude, indicated altitude against airport elevation, QNH set, SID name, and initial waypoint.",
+          "execution": "manual"
+        },
         {
           "challenge": "Weather Briefing (METAR / TAF)",
           "response": "check",
@@ -119,31 +727,6 @@
           }
         },
         {
-          "challenge": "APU Bleed",
-          "response": "on",
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "apu_bleed_on",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "ADIRS",
-          "response": "nav",
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ]
-        },
-        {
           "challenge": "Navigation Lights",
           "response": "on",
           "check": {
@@ -172,21 +755,6 @@
             "off",
             "check"
           ]
-        },
-        {
-          "challenge": "Fuel Pumps",
-          "response": "on",
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "fuel_pump_on",
-            "op": "eq",
-            "value": true
-          }
         },
         {
           "challenge": "FMC - INIT Page",
@@ -307,33 +875,6 @@
           ]
         },
         {
-          "challenge": "Doors",
-          "response": "closed",
-          "accept": [
-            "check"
-          ],
-          "check": {
-            "var": "exits_open_pct",
-            "op": "max",
-            "value": 5
-          }
-        },
-        {
-          "challenge": "Thrust Levers",
-          "response": "idle",
-          "check": {
-            "var": "throttle_pct",
-            "op": "max",
-            "value": 5
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ]
-        },
-        {
           "challenge": "Pack Switches",
           "response": "off",
           "accept": [
@@ -350,6 +891,1574 @@
             "off",
             "check"
           ]
+        }
+      ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "Cockpit Prep",
+          "response": "completed (both)",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Gear Pins and Covers",
+          "response": "removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Quantity",
+          "response": "checked (kg)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "T.O Data",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Baro Reference",
+          "response": "set (both)",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Seat Belts",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ADIRS",
+          "response": "nav",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "OIS - GROUND Page",
+          "response": "close all",
+          "accept": [
+            "check"
+          ],
+          "note": "Also remove the GPU and chocks if not already done. Door status can be confirmed on the SD.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Doors",
+          "response": "closed / armed (both)",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Thrust Levers",
+          "response": "idle",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pushback and Start-up Clearance",
+          "response": "obtained",
+          "accept": [
+            "check"
+          ],
+          "note": "Call ATC once all exits and cargo compartments are closed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU",
+          "response": "avail",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Bleed",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Beacon",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "SURV",
+          "response": "default (both)",
+          "accept": [
+            "check"
+          ],
+          "note": "KCCU: SURV, then select DEFAULT SETTINGS and CONFIRM. The transponder and TCAS are now active.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "Engine Start Selector",
+          "response": "ign / start",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG MASTER (First Engine)",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Engines can be started in any sequence on the A350. Engines may be started while the pushback is underway.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Start Sequence",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "The FADEC completes the start. AVAIL is shown temporarily on the Engine Display when the start is successful.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG MASTER (Second Engine)",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Chrono",
+          "response": "start",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECAM Status",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "Engine Start Selector",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Bleed",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Master",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "XBLEED",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "note": "The manual's reduced-engine-taxi-out procedure calls for XBLEED OPEN while one engine is shut down, and XBLEED AUTO once both engines are running.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ground Spoilers",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Rudder Trim",
+          "response": "reset / zero",
+          "accept": [
+            "value",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitch Trim",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "The trim is automatically set for take-off.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Anti-Ice",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECAM Status",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Tug and Ground Crew",
+          "response": "disconnect",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "taxi": {
+      "title": "taxi",
+      "items": [
+        {
+          "challenge": "Flight Controls",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Smoothly apply and hold full deflection and identify the corresponding inputs on the SD. The F/CTL page displays automatically on joystick input.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "A/BRK",
+          "response": "press to arm",
+          "accept": [
+            "set"
+          ],
+          "note": "Press the A/BRK button when the control check is complete to arm automatic braking in case of a rejected take-off.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weather Radar",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Select WX on the EFIS Control Panel.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "T.O CONFIG",
+          "response": "press and hold",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Confirm there are no blue outstanding items in the Take-off Memo on the Warning Display.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nose Light",
+          "response": "taxi",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airport Navigation Function (ANF)",
+          "response": "displayed",
+          "accept": [
+            "check"
+          ],
+          "note": "Select NAV or ARC mode on the EFIS Control Panel and reduce the range into the ZOOM range. The ANF is then displayed on the ND.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "release",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "note": "Releasing the parking brake with engines at idle is usually enough to get rolling; at heavier weights a slight increase in thrust may be required.",
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Taxi Speed",
+          "response": "below 30 kts",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: Manual technique: allow speed to build to 30 kts then apply one smooth brake application down to about 10 kts, rather than constant brake pressure. Keep a maximum of 10 kts in 90-degree turns.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parking Brake",
+          "response": "apply at holding point",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified",
+          "note": "Releasing the parking brake with engines at idle is usually enough to get rolling; at heavier weights a slight increase in thrust may be required."
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "F/CTL Check",
+          "response": "completed (both)",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Instruments",
+          "response": "checked (both)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Briefing",
+          "response": "confirmed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps Setting",
+          "response": "conf set (both)",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Confirm against the T.O PERF configuration. The manual lists CONF 1+F, CONF 2 and CONF 3 as take-off configurations.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "V1 / VR / V2 / THR Rating",
+          "response": "checked (both)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Squawk",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seat Belts",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Cabin",
+          "response": "ready",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GND SPLRs",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "t.o",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Auto Brake",
+          "response": "rto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "T.O CONFIG",
+          "response": "normal",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "T.O Runway",
+          "response": "confirmed (both)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin Crew",
+          "response": "advised",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Packs",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "The manual's Before Take-off checklist calls PACKS OFF; the walk-through adds that the packs are configured depending on aircraft performance.",
+          "check": [
+            {
+              "var": "pack_left_on",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "pack_right_on",
+              "op": "eq",
+              "value": false
+            }
+          ],
+          "execution": "verified"
+        },
+        {
+          "challenge": "STROBE Light",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "LDG Light",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOSE Light",
+          "response": "t.o",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "ND Range",
+          "response": "out of zoom",
+          "accept": [
+            "check"
+          ],
+          "note": "Exit the ANF on the ND by selecting a range out of ZOOM after lining up.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Setting Mode",
+          "response": "toga or flex",
+          "accept": [
+            "check"
+          ],
+          "note": "TOGA gives maximum available thrust; FLEX reduces thrust to increase engine life. A FLEX temperature must be set on the MFD Take-off Performance page to perform a FLEX take-off. TOGA is always available, even with a FLEX temperature inserted.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Levers",
+          "response": "set takeoff thrust",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "The throttles have detents and audible clicks. FLEX is two detents forward; TOGA is fully forward, three detents.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Sidestick",
+          "response": "approx half travel forward",
+          "accept": [
+            "check"
+          ],
+          "note": "Keeps the nosewheel in contact with the ground so nose wheel steering is maintained during acceleration.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Directional Control",
+          "response": "rudder pedals",
+          "accept": [
+            "check"
+          ],
+          "note": "The fly-by-wire system gradually blends nosewheel steering to the rudder only.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "100 KTS - Forward Stick",
+          "response": "released to neutral",
+          "accept": [
+            "check"
+          ],
+          "note": "Gradually release the forward stick pressure to neutral by 100 kts.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "V1",
+          "response": "decision speed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "VR - Rotate",
+          "response": "12.5 deg nose up",
+          "accept": [
+            "up",
+            "value"
+          ],
+          "note": "Rotate by pulling back gently, aiming for an initial climb attitude of 12.5 degrees at a rate of 3 degrees per second. VR is a cyan circle and V2 a magenta bug on the speed tape.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "Once airborne with the aircraft positively climbing.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Autopilot 1",
+          "response": "engage",
+          "accept": [
+            "check"
+          ],
+          "note": "When airborne, follow the Flight Directors and engage AP1.",
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "LVR CLB - Thrust Levers",
+          "response": "cl detent",
+          "accept": [
+            "check"
+          ],
+          "note": "The FMA flashes LVR CLB. The acceleration segment normally happens between 1,000 and 1,500 ft AGL. CLB and NAV then engage in green.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Above F Speed - Flaps",
+          "response": "flaps 1",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: If the take-off was performed with Flaps 3 you still select Flaps 1 when accelerating past the F speed, not Flaps 2.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Above S Speed - Flaps",
+          "response": "flaps 0",
+          "accept": [
+            "value"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Speed Brakes",
+          "response": "disarm",
+          "accept": [
+            "set"
+          ],
+          "note": "CAUTION: Disarm by pushing the lever in. Be careful not to deploy the speed brakes - the aircraft will warn if you do.",
+          "check": {
+            "var": "spoilers_armed",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "NOSE Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Packs",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": [
+            {
+              "var": "pack_left_on",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "var": "pack_right_on",
+              "op": "eq",
+              "value": true
+            }
+          ],
+          "execution": "verified"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "confirm up",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified",
+          "note": "Once airborne with the aircraft positively climbing."
+        },
+        {
+          "challenge": "Above 10,000 ft - Landing Lights",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Above 10,000 ft - Seat Belt Sign",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Baro Reference",
+          "response": "std set (both)",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "Set Standard by pushing the baro selector knob when above the transition altitude.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": 1013.25,
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Cruise Level",
+          "response": "verify captured",
+          "accept": [
+            "check"
+          ],
+          "note": "The manual gives an A350-900 cruise speed of 488 KTAS and a maximum altitude of 43,100 ft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Aircraft Systems",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "Few pilot actions are needed in cruise other than monitoring the systems and tactically managing the guidance system.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Quantity",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "A350-900 maximum fuel quantity is 112,800 kg (248,680 lb).",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Direct-To (if required)",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "Four options are offered: DIRECT, DIRECT WITH ABEAM, CRS IN and CRS OUT. Course in and course out are not normally used in cruise. Direct-To is also accessible by clicking the waypoint on the ND.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flight Progress",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Signs",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "approach": {
+      "title": "approach",
+      "items": [
+        {
+          "challenge": "F-PLN - Arrival Page",
+          "response": "open",
+          "accept": [
+            "check"
+          ],
+          "note": "Press F-PLN on the KCCU and click the arrival airport at the bottom left of the page.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Runway, Approach, STAR, Transition and Via",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "note": "Then click TMPY F-PLN and INSERT TMPY.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "PERF - APPR Tab",
+          "response": "wind, temp, qnh, minima inserted",
+          "accept": [
+            "check"
+          ],
+          "note": "Press the PERF key on the KCCU, then click the APPR tab.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Transition Level, Landing Configuration and VAPP",
+          "response": "check / modify",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "RAD NAV - ILS Frequency",
+          "response": "confirm",
+          "accept": [
+            "check"
+          ],
+          "note": "The ILS is auto-tuned within 300 nm of destination. Press RAD NAV on the KCCU and confirm the correct frequency is tuned.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Runway Exit and BTV",
+          "response": "select and arm",
+          "accept": [
+            "set"
+          ],
+          "note": "Select your runway exit on the ANF and arm BTV.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Top of Descent",
+          "response": "identified",
+          "accept": [
+            "check"
+          ],
+          "note": "Indicated by a white arrow along the flight plan lateral path.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Briefing",
+          "response": "confirmed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Seat Belts",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Minimum",
+          "response": "set (both)",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Baro Reference",
+          "response": "set (both)",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "PERF - ACTIVATE APPR*",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "note": "The approach phase also activates automatically when passing the Deceleration pseudo waypoint, shown as a D on the ND. When active the tab shows APPR in green.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "APPR Button on FCU",
+          "response": "press",
+          "accept": [
+            "check"
+          ],
+          "note": "Arm the approach when on an intercept heading, then select the remaining autopilot (AP2). The FMA displays G/S and LOC in blue when armed.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "VFE Next",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: The amber equals symbol on the speed tape indicates VFE next, the maximum speed for your next configuration. Always select the next flap setting when below VFE next.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps 1",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "A350-900 maximum speeds from the manual: CONF 1 255 kts, CONF 1+F 220 kts, CONF 2 212 kts, CONF 3 195 kts, CONF FULL 186 kts. Maximum flight level for slats and flaps is FL200.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps 2",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "note": "After Flaps 2, select the gear down. This also contributes to deceleration while descending along the glide path. Manual VLO/VLE is 250 kt.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "GND SPLRs",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "note": "Arm the spoilers by pulling on the speed brake lever.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps 3",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps Full",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Memo",
+          "response": "no blue line",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: The landing memo is displayed below 2,000 ft. Confirm there are no outstanding blue line items.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "FCU Altitude",
+          "response": "set",
+          "accept": [
+            "set",
+            "value",
+            "on",
+            "off",
+            "check"
+          ],
+          "note": "Normally set as a series of step downs from ATC. In the manual's example the final approach fix altitude of 3,000 ft is set. Normally set as a series of step downs from ATC. In the manual's example the final approach fix altitude of 3,000 ft is set. Normally set as a series of step downs from ATC. In the manual's example the final approach fix altitude of 3,000 ft is set. Normally set as a series of step downs from ATC. In the manual's example the final approach fix altitude of 3,000 ft is set. Normally set as a series of step downs from ATC. In the manual's example the final approach fix altitude of 3,000 ft is set. Normally set as a series of step downs from ATC. In the manual's example the final approach fix altitude of 3,000 ft is set. Normally set as a series of step downs from ATC. In the manual's example the final approach fix altitude of 3,000 ft is set. SET Initial Climb Altitude.",
+          "execution": "verified",
+          "check": {
+            "var": "ap_altitude_ft",
+            "op": "near",
+            "value": "$altitude",
+            "tolerance": 100
+          }
+        },
+        {
+          "challenge": "Altitude Knob",
+          "response": "push for managed descent",
+          "accept": [
+            "check"
+          ],
+          "note": "Initiate the descent when the aircraft is within a few miles of the descent arrow.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Arrival QNH",
+          "response": "preset",
+          "accept": [
+            "value",
+            "set"
+          ],
+          "note": "Rotate the knob without pushing or pulling. The preselected value disappears after a few seconds but is stored in memory.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Baro Reference",
+          "response": "pull below transition level",
+          "accept": [
+            "check"
+          ],
+          "note": "Pull the knob below the transition level to set the QNH to the preset value.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Through 10,000 ft - Landing Lights",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "landing_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Through 10,000 ft - Seat Belt Signs",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "LS Pushbuttons",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "Shows the approach guidance on the PFD.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Cabin Crew",
+          "response": "advised",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "A/THR",
+          "response": "speed / off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Auto Brake",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Runway Condition",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin",
+          "response": "ready",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "down",
+          "accept": [
+            "down"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "ldg",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Levers",
+          "response": "idle at retard prompt",
+          "accept": [
+            "check"
+          ],
+          "note": "You are prompted at approximately 20 ft to retard the throttles. Move the thrust levers to idle or press F1.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Reverse Thrust",
+          "response": "select after touchdown",
+          "accept": [
+            "set"
+          ],
+          "note": "Press F2, or use the reverse thrust range on your throttles if calibrated via the OIS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Reverse Thrust",
+          "response": "cancel at 60-70 kts",
+          "accept": [
+            "value",
+            "set"
+          ],
+          "note": "Press F1 again or return the throttles to idle. Press F2, or use the reverse thrust range on your throttles if calibrated via the OIS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "disconnect",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Press the red button on the side stick. You must also press the brakes, or press the Auto-Thrust disconnect button, to take manual control of braking again.",
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "GND SPLRs",
+          "response": "disarm",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "0",
+          "accept": [
+            "value"
+          ],
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU",
+          "response": "start",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Reduced Engine Taxi In - Guidance and Considerations",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECAM Status",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU",
+          "response": "avail",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ENG 1 (2)",
+          "response": "shutdown",
+          "accept": [
+            "check"
+          ],
+          "note": "Reduced engine taxi in: shut one engine down for the taxi to stand.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "EXT LT",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Park Brake / Chocks",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "XPDR",
+          "response": "stby",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Bleed",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "All Engines",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Seat Belts",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ADIRS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Oxygen Crew Supply",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "oxygen_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU Bleed",
+          "response": "off",
+          "accept": [
+            "off",
+            "on"
+          ],
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EMER EXIT LT",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Signs",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "All Laptops",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Logbooks",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "All 4 Batteries",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
         }
       ]
     }

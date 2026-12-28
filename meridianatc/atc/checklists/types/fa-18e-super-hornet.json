@@ -1,6 +1,6 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/fa-18e-super-hornet.json (F/A-18E Super Hornet). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
-  "source": "StormATC F/A-18E Super Hornet checklist set",
+  "source": "flightchecklist.app/msfs/fa-18e-super-hornet",
   "match": [
     "18e",
     "fa-18e-super-hornet",
@@ -9,10 +9,690 @@
   ],
   "checklists": {
     "preflight": {
-      "title": {
-        "en": "preflight"
-      },
+      "title": "preflight",
       "items": [
+        {
+          "challenge": "Mission Planning / Fuel Planning",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "NATOPS 6.1.1: planned minimum on deck fuel should not be less than 1,800 lb. Refer to A1-F18EA-NFM-200 Performance Data or approved fuel planning software for consumption and profile.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "NATOPS Admin Briefing Guide",
+          "response": "briefed",
+          "accept": [
+            "check"
+          ],
+          "note": "NATOPS 6.2.1.1 covers times, callsigns, loadout gross weight, max trap, comm plan, waypoint plan, takeoff data and recovery.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weather and NOTAMs",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Joker / Bingo / Fuel Ladder",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Gross Weight",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "NATOPS figure 4-4: 66,000 lb field takeoff and in flight, 50,600 lb field landing / FCLP / touch-and-go, 66,000 lb catapult, 44,000 lb carrier landing.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lateral Weight Asymmetry",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "NATOPS figure 4-4: 29,000 ft-lb field takeoff and in flight, 33,000 ft-lb field landing, 30,800 ft-lb carrier landing.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Center of Gravity",
+          "response": "16.8 to 31.8 percent mac",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Data",
+          "response": "computed",
+          "accept": [
+            "check"
+          ],
+          "note": "NATOPS 7.5.2: compute nosewheel liftoff speed, takeoff speed, takeoff distance and abort speed for the configuration and expected ambient conditions.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "A-Sheet / Aircraft Discrepancy Book",
+          "response": "reviewed",
+          "accept": [
+            "check"
+          ],
+          "note": "NATOPS 7.1.1: check aircraft status, configuration, armament loading and servicing before manning the aircraft.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Divert / Recovery Plan",
+          "response": "briefed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior inspection",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "NATOPS 7.1.3: the exterior inspection is divided into 20 areas.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "All doors forward of the intakes",
+          "response": "secured",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Boarding ladder",
+          "response": "secure (2 points)",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Spoilers and upper blade antenna",
+          "response": "check condition",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECS auxiliary duct doors",
+          "response": "check down/condition",
+          "accept": [
+            "down",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Maintenance handle",
+          "response": "check stowed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EMI shields (covers over bay behind ejection seat)",
+          "response": "closed/secured",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Ensure the EMI shields are properly closed and secured prior to closing the canopy to prevent damage to the shields and the canopy actuation link.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ejection seat SAFE/ARMED handle",
+          "response": "safe",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ejection seat manual override handle",
+          "response": "full down and locked",
+          "accept": [
+            "down"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Top latch plunger locking indicator",
+          "response": "flush with end of plunger",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: If the top latch plunger locking indicator is not flush, the seat could come loose on the mounting rails.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Electronic sequencer and thermal batteries",
+          "response": "not activated",
+          "accept": [
+            "check"
+          ],
+          "note": "Sequencer indicator should be BLACK. Thermal battery indicator should be WHITE or PINK. Black or purple is unsatisfactory.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Emergency oxygen gauge",
+          "response": "in the black",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Leg restraint lines",
+          "response": "check routing",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Lap belts",
+          "response": "secure",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Parachute risers and SEAWARS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Leads, leg restraints and harness",
+          "response": "secure/adjust",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ejection control handle",
+          "response": "clear",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ejection control handle pin",
+          "response": "verify removed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Circuit breakers (left and right consoles)",
+          "response": "in",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Manual canopy handle",
+          "response": "stowed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MC and HYD ISOL switches",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "OBOGS control switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "OXY FLOW knob",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "COMM 1 / IFF ANT SEL switches",
+          "response": "auto/both",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "COMM panel",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "RLY and GXMT switches OFF. ILS CHANNEL/ILS switch SET/UFCD. CRYPTO, MODE 4 and IFF MASTER switches NORM/OFF/NORM.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FCS GAIN switch",
+          "response": "norm/guard down",
+          "accept": [
+            "down"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "PROBE switch",
+          "response": "retract",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EXT TANKS switches",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DUMP switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INTR WING switch",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GEN TIE CONTROL switch",
+          "response": "norm/guard down",
+          "accept": [
+            "down"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EXT LT panel",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttles",
+          "response": "off",
+          "accept": [
+            "off",
+            "set",
+            "on",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 5
+          }
+        },
+        {
+          "challenge": "BRK PRESS switch",
+          "response": "check (2,600 psi minimum)",
+          "accept": [
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PARK BRK handle",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG/TAXI LIGHT switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "taxi_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ANTI SKID switch",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SELECT JETT knob",
+          "response": "safe",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLAP switch",
+          "response": "full",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LAUNCH BAR switch",
+          "response": "retract",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG GEAR handle",
+          "response": "dn",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing gear handle mechanical stop",
+          "response": "fully engaged",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CANOPY JETT handle",
+          "response": "forward",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "MASTER ARM switch",
+          "response": "safe",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "EMERG JETT button",
+          "response": "not pressed in",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FIRE and APU FIRE warning lights",
+          "response": "not pressed in",
+          "accept": [
+            "check"
+          ],
+          "note": "If a FIRE light is depressed, approximately 1/8 inch of yellow and black stripes will be visible around the outer edges of the light.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "L(R) DDI, HUD and MPCD knobs",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "COMM 1 and 2 knobs",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CVRS mode switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ALT switch",
+          "response": "baro or rdr",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ATT switch",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Standby attitude reference indicator",
+          "response": "caged",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "IR COOL switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SPIN switch",
+          "response": "norm/guard down",
+          "accept": [
+            "down"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "HOOK handle",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "WINGFOLD switch",
+          "response": "same as wing position",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AV COOL switch",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECM JETT button and JAMMER / RWR / DISPENSER switches",
+          "response": "not pushed in / off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AUX REL switch",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "RUD PED ADJ lever",
+          "response": "set as desired for flight",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "CAUTION: Ensure the rudder pedals are locked in position after adjustment. Failure to lock the rudder pedals may result in uncommanded forward rudder pedal movement inflight.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "GEN switches",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BATT switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ECS panel",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "MODE switch AUTO, CABIN TEMP as desired, CABIN PRESS NORM, BLEED AIR knob OFF, ENG ANTI ICE OFF, PITOT ANTI ICE AUTO.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "DEFOG handle",
+          "response": "mid range",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "WINDSHIELD switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INTR LT panel",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Sensor control panel",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "FLIR, LTD/R and LST/NFLR switches OFF/SAFE/OFF. INS and RADAR knobs OFF.",
+          "execution": "manual"
+        },
         {
           "challenge": "Weather Briefing",
           "response": "check",
@@ -174,6 +854,1372 @@
             "off",
             "check"
           ]
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "BATT switch",
+          "response": "on",
+          "accept": [
+            "on",
+            "set",
+            "off",
+            "check"
+          ],
+          "note": "A self-contained battery/APU start is the primary method for starting the engines.",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Battery gauge",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Nominal voltage for a good battery is 23 to 24 vdc. EFD blanking and/or uncommanded APU shutdown should be anticipated at or below approximately 18 vdc.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Caution lights panel",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ICS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FIRE warning test",
+          "response": "perform",
+          "accept": [
+            "check"
+          ],
+          "note": "FIRE test switch TEST A until all lights and aural warnings pass, NORM for at least 7 seconds, then TEST B. Failure to pause in NORM for at least 3 seconds results in a false BALD failure MSP code.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Forward MPCD and UFCD knobs",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU ACC caution light",
+          "response": "verify off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "APU switch",
+          "response": "on (ready light within 30 seconds)",
+          "accept": [
+            "on",
+            "value"
+          ],
+          "note": "CAUTION: To prevent an APU running engagement and APU exhaust torching, a minimum of 2 minutes must elapse between APU shutdown and another APU start.",
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ENG CRANK switch",
+          "response": "r",
+          "accept": [
+            "check"
+          ],
+          "note": "The right engine is normally started first in order to provide normal hydraulics to the brakes.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Right throttle",
+          "response": "idle (10 percent n2 minimum)",
+          "accept": [
+            "value"
+          ],
+          "note": "Oil pressure should be a minimum of 10 psi within 30 seconds. Maximum transient EGT during start is 871 degC. During ground starts the FADEC automatically cuts back fuel flow to prevent EGT exceeding 815 degC. CAUTION: Do not allow N2 rpm to dwell between 26 and 29 percent during engine motoring, to prevent vibration and damage to compressor blades.",
+          "check": {
+            "var": "eng2_throttle_pct",
+            "op": "max",
+            "value": 10,
+            "engine": 2
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "CFIT voice warnings",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Battery gauge",
+          "response": "verify 28 vdc",
+          "accept": [
+            "value",
+            "check"
+          ],
+          "execution": "manual",
+          "note": "Nominal voltage for a good battery is 23 to 24 vdc. EFD blanking and/or uncommanded APU shutdown should be anticipated at or below approximately 18 vdc."
+        },
+        {
+          "challenge": "L(R) DDI, HUD and MPCD knobs",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "note": "CAUTION: During a battery start of the right engine, recognition of an R ATS caution is delayed until the displays are turned on. Once powered, verify the R ATS caution is not set.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "HMD switch (if applicable)",
+          "response": "on",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EFD",
+          "response": "check ground idle",
+          "accept": [
+            "check"
+          ],
+          "note": "Ground idle: RPM 61 percent minimum, TEMP 250 to 590 degC, FF 600 to 900 pph, OIL 35 to 90 psi (warm oil), NOZ 77 to 83 percent.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "BLEED AIR knob",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "note": "The bleed air shutoff valves close during the fire warning test, so the knob must be rotated from OFF to NORM with ac power applied to reset the valves.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "LT TEST switch",
+          "response": "test",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG CRANK switch",
+          "response": "l",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual",
+          "note": "The right engine is normally started first in order to provide normal hydraulics to the brakes."
+        },
+        {
+          "challenge": "Left throttle",
+          "response": "idle (10 percent n2 minimum)",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG CRANK switch",
+          "response": "check off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "note": "The crank switch returns to OFF when the corresponding generator comes online at approximately 60 percent N2. After both generators are online the APU runs for 1 minute and then shuts down automatically. The right engine is normally started first in order to provide normal hydraulics to the brakes.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "WYPT 0 and MVAR",
+          "response": "check/set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "GPWS/TAWS",
+          "response": "check boxed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INS knob",
+          "response": "gnd (park brk set)",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "RADAR knob",
+          "response": "opr",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLIR and LST/NFLR switches",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "UFCD avionics",
+          "response": "turn on",
+          "accept": [
+            "on"
+          ],
+          "note": "RALT ON/SET, TCN ON, T/R and channel set, IFF ON with modes unboxed.",
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "WINGFOLD switch",
+          "response": "spread",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FCS RESET button",
+          "response": "push (verify rset advisory)",
+          "accept": [
+            "value",
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLAP switch",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FCS IBIT",
+          "response": "perform",
+          "accept": [
+            "check"
+          ],
+          "note": "Hold the FCS BIT consent switch up for at least 2 seconds then press the FCS option. Verify the AOA warning tone at completion, FCS A and FCS B BIT status GO and no BLIN codes.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trim",
+          "response": "check pitch, roll and yaw",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "T/O TRIM button",
+          "response": "press until trim advisory displayed",
+          "accept": [
+            "check"
+          ],
+          "note": "Sets stabilators 4 deg nose up. A CHECK TRIM caution is displayed when both throttles are advanced beyond 27 deg THA if the stabilators are trimmed less than 3.5 deg TEU with the launch bar up.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Control stick",
+          "response": "cycle",
+          "accept": [
+            "check"
+          ],
+          "note": "Full aft: 24 deg NU stabilator. Full forward: 20 deg ND stabilator. Full left/right: 30 deg differential stabilator (21 deg with tanks or A/G stores on any wing station). Tolerance plus or minus 1 deg.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLAP switch",
+          "response": "half",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rudder pedals",
+          "response": "cycle rudders 40 deg l/r",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PROBE, speedbrake, LAUNCH BAR switches and HOOK handle",
+          "response": "cycle",
+          "accept": [
+            "check"
+          ],
+          "note": "Ensure the HOOK handle is fully up to minimize the probability of inadvertent hook drops.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitot and AOA heat check",
+          "response": "perform",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "AV COOL switch emergency check",
+          "response": "perform (if ground personnel present)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU",
+          "response": "verify off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "FLBIT option",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BINGO",
+          "response": "check/set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CVRS",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Standby attitude reference indicator",
+          "response": "uncage and erect",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeter setting",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "note": "HUD altitude displayed within 30 feet of parking spot elevation. Standby altimeter within 60 feet of parking spot elevation.",
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "INS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Alignment status COMPLETE, GPS HERR/VERR within limits, INS knob NAV or IFA. Verify HUD airspeed indicates less than 50 kts.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "MUMI/ID",
+          "response": "select/enter date and flt",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Stores page",
+          "response": "verify inventory and station status",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weapons/sensors",
+          "response": "on/bit check as required",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BIT page",
+          "response": "note degd/fail indications",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "HMD",
+          "response": "align",
+          "accept": [
+            "check"
+          ],
+          "note": "Canopy must be down and locked to align the HMD/AHMD.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Standby attitude data",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "ATT switch STBY, verify standby data replaces INS data on the HUD and agrees, then ATT switch AUTO.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "OBOGS system",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "OBOGS control switch ON, OXY FLOW ON with mask on, check flow, press the OBOGS monitor electronic BIT pushbutton and verify the OBOGS DEGD caution sets and clears within 15 seconds.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "taxi": {
+      "title": "taxi",
+      "items": [
+        {
+          "challenge": "Canopy",
+          "response": "either full up or full down for taxi",
+          "accept": [
+            "up",
+            "down"
+          ],
+          "note": "CAUTION: Taxiing with the canopy at an intermediate position can result in canopy attach point damage and failure.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Normal brakes",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nosewheel steering",
+          "response": "check in high mode l/r",
+          "accept": [
+            "check"
+          ],
+          "note": "Apply firm, steady brake pedal pressure. Use nosewheel steering whenever possible, minimizing differential braking. Wet brakes can degrade brake effectiveness by as much as 50 percent.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "CHKLST page FUEL TYPE",
+          "response": "verify",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "T.O. checklist",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "WINGFOLD switch",
+          "response": "lever-locked in spread",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Canopy",
+          "response": "check clear/closed",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Prior to operating the canopy switch, confirm aircrew are clear to reduce the potential for injury. CAUTION: Prior to operating the canopy switch, confirm aircrew are clear to reduce the potential for injury. CAUTION: Prior to operating the canopy switch, confirm aircrew are clear to reduce the potential for injury. CAUTION: Prior to operating the canopy switch, confirm aircrew are clear to reduce the potential for injury. CAUTION: Prior to operating the canopy switch, confirm aircrew are clear to reduce the potential for injury. CAUTION: Prior to operating the canopy switch, confirm aircrew are clear to reduce the potential for injury. CAUTION: Prior to operating the canopy switch, confirm aircrew are clear to reduce the potential for injury. CLOSED and LOCKED.",
+          "check": {
+            "var": "exits_open_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "OXY FLOW knob",
+          "response": "on/mask on",
+          "accept": [
+            "on"
+          ],
+          "note": "CAUTION: It is possible to place the OXY FLOW knob in an intermediate position between the ON and OFF detents, which may result in a reduced flow of oxygen.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "IFF sublevel",
+          "response": "box required modes",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PARK BRK handle",
+          "response": "fully stowed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG page",
+          "response": "check engines at mil (if desired)",
+          "accept": [
+            "check"
+          ],
+          "note": "MIL: N1 86 to 98 percent, N2 88 to 100 percent, EGT 720 to 932 degC, FF 11,000 pph maximum, NOZ 0 to 45 percent open, oil pressure 80 to 150 psi.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLAP switch",
+          "response": "half (field takeoff)",
+          "accept": [
+            "check"
+          ],
+          "note": "NATOPS 7.3.13 leaves the FLAP switch in HALF after the control check and selects FULL only for carrier-based operations. The After Takeoff check returns the switch to AUTO.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Both engines",
+          "response": "stabilize at 80 percent n2",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "release",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttles",
+          "response": "mil (max if desired)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EGT and RPM",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Afterburner light-off (if MAX selected)",
+          "response": "verify both nozzles opening",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Runway centerline",
+          "response": "track with small rudder pedal inputs",
+          "accept": [
+            "check"
+          ],
+          "note": "Nosewheel steering is the most effective means of directional control during takeoff. Differential braking is much less effective and should be avoided.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rotation",
+          "response": "1/3 to 1/2 aft stick at predicted nosewheel liftoff speed",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: Pitch attitude shall not exceed 10 deg on takeoff. Above 10 deg the trailing edge of the stabilators can impact the ground during an over-rotation check; above 14 deg the engine exhaust nozzles may contact the ground.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Velocity vector",
+          "response": "capture 3 to 5 deg",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Standing water on the runway",
+          "response": "consider",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Takeoff with significant standing water (greater than 1/4 inch) on the runway may cause water ingestion, which in extreme cases can cause engine stalls, flameouts, AB blowouts and/or engine FOD.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG GEAR handle",
+          "response": "up",
+          "accept": [
+            "up"
+          ],
+          "note": "If required, reduce power to MIL or below to ensure the landing gear is up and locked before passing 250 KCAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLAP switch",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Climb speed",
+          "response": "up to 350 kcas as required below 10,000 feet",
+          "accept": [
+            "up",
+            "value"
+          ],
+          "note": "For optimum climb performance refer to A1-F18EA-NFM-200.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin altimeter (10,000 foot checks)",
+          "response": "verify 8,000 feet",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel transfer",
+          "response": "check internal and external",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "RALT",
+          "response": "check/set to 5,000 feet",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Maximum range cruise",
+          "response": "3.0 deg aoa",
+          "accept": [
+            "value"
+          ],
+          "note": "Maximum range cruise is approximated by establishing 3.0 deg AOA, but no faster than Mach 0.85.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Maximum endurance cruise",
+          "response": "3.7 deg aoa",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cabin altimeter",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "note": "Below 8,000 feet aircraft altitude the cabin is ambient. From 8,000 to 24,500 feet the cabin holds 8,000 feet. Above 24,500 feet the cabin is approximately altitude x 0.4. CAUTION: A slowly increasing cabin pressure altimeter may be the first or only warning of a gradual loss of cabin pressurization.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "RVSM AOA crosscheck",
+          "response": "compare l and r aoa",
+          "accept": [
+            "check"
+          ],
+          "note": "If L and R AOA values on the FCS page differ by more than 2 deg, notify ATC that the aircraft is no longer RVSM compliant.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "RVSM altitude crosscheck",
+          "response": "compare standby and hud altitude",
+          "accept": [
+            "check"
+          ],
+          "note": "If altitudes differ by more than 250 feet, notify ATC that the aircraft is no longer RVSM compliant.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "HOOK handle / HOOK BYPASS switch",
+          "response": "as required/desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior lights",
+          "response": "set for landing",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Visual ID IDENT knob",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENG ANTI ICE switch",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PITOT ANTI ICE switch",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "DEFOG handle",
+          "response": "high (if required)",
+          "accept": [
+            "check"
+          ],
+          "note": "The windshield may fog rapidly under conditions of very high descent rates and high humidity.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "WINDSHIELD switch",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeter setting",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "RALT",
+          "response": "check/set",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NAV master mode",
+          "response": "select",
+          "accept": [
+            "set"
+          ],
+          "note": "Compare the HUD with the standby flight instruments and standby compass.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Navaids / MAG VAR",
+          "response": "crosscheck",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ILS",
+          "response": "on/channel set (if required)",
+          "accept": [
+            "on",
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "IFF",
+          "response": "as directed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weapons / sensors",
+          "response": "off as required",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Penetration",
+          "response": "250 kcas / 4,000 to 6,000 fpm",
+          "accept": [
+            "value"
+          ],
+          "note": "Up to 350 KCAS may be required below 10,000 feet for safe maneuverability.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Break",
+          "response": "throttles idle / speedbrake as required",
+          "accept": [
+            "check"
+          ],
+          "note": "The desired abeam distance is 1.0 to 1.3 nm.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "LDG GEAR handle",
+          "response": "down (below 250 kcas)",
+          "accept": [
+            "down",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLAP switch",
+          "response": "full",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "On-speed AOA",
+          "response": "8.1 deg",
+          "accept": [
+            "value"
+          ],
+          "note": "On-speed is approximately 136 KCAS at 44,000 lb gross weight (max trap). Subtract 1.5 KCAS for each 1,000 lb decrease and add 1.5 KCAS for each 1,000 lb increase in gross weight.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing checklist",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "WHEELS, FLAPS, HOOK, ANTI SKID, HARNESS, DISPENSER, EJECT SEL, AOA.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Report",
+          "response": "3 down and locked, flaps full (half), aoa crosschecked",
+          "accept": [
+            "down",
+            "check",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pattern altitude",
+          "response": "600 feet agl (low pattern)",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "180 position",
+          "response": "27 to 30 deg aob / 300 to 400 fpm",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "90 position",
+          "response": "450 feet agl / 400 to 500 fpm",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "The start",
+          "response": "220 to 250 feet agl / 650 to 750 fpm on-speed",
+          "accept": [
+            "on",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Final approach",
+          "response": "centered ball to touchdown, on centerline, on-speed",
+          "accept": [
+            "on"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Touchdown",
+          "response": "place velocity vector at least 500 feet past threshold",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttles",
+          "response": "idle",
+          "accept": [
+            "check",
+            "set",
+            "on",
+            "off"
+          ],
+          "note": "The engines will not select ground idle until the aircraft has decelerated below 80 KCAS.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Braking",
+          "response": "moderate to heavy, one smooth application",
+          "accept": [
+            "check"
+          ],
+          "note": "Anti-skid is effective down to approximately 40 KGS. Below 40 KGS relax heavy brake pedal pressure to prevent tire skid. Selecting aft stick below 100 KCAS increases stabilator down force and aids deceleration. CAUTION: Any landing above 46,000 lb gross weight is a heavy gross weight landing. Delay initial brake application to 115 KCAS or lower if possible to avoid melted fuse plugs and deflated tires.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Ejection seat SAFE/ARMED handle",
+          "response": "safe",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EJECTION MODE handle",
+          "response": "norm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing gear handle mechanical stop",
+          "response": "check fully engaged",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: If the DOWNLOCK ORIDE button is pressed or the mechanical stop is not fully engaged, the LDG GEAR handle can be raised on the ground and the main landing gear will retract.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLAP switch",
+          "response": "auto",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "T/O TRIM button",
+          "response": "press until trim advisory displayed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Mask",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "OBOGS system",
+          "response": "secure",
+          "accept": [
+            "check"
+          ],
+          "note": "OXY FLOW knob OFF, then OBOGS control switch OFF.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Canopy",
+          "response": "either full up or full down for taxi",
+          "accept": [
+            "up",
+            "down"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "PARK BRK handle",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BIT display",
+          "response": "record degd/fail indications",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radar maintenance (BOA) codes",
+          "response": "record if present",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "RADAR knob",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FCS display",
+          "response": "record blin codes",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EFD",
+          "response": "record msp codes",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "INS knob",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Standby attitude reference indicator",
+          "response": "cage",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "HMD switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "CRYPTO switch",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Sensors, avionics and CVRS",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "The aircraft incorporates an avionics auto-shutdown feature which powers down all UFCD controlled avionics when both throttles are secured.",
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EXT and INTR LT knobs",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Canopy",
+          "response": "check clear/open",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "QDC",
+          "response": "disconnected and stowed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brake accumulator gauge",
+          "response": "confirm 3,000 psi",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Paddle switch",
+          "response": "press (disengage nws)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine cool down",
+          "response": "confirm 5 minutes",
+          "accept": [
+            "value"
+          ],
+          "note": "Both engines should be operated at ground idle (75 percent N2 or less) for 5 minutes before shutdown to allow temperatures to stabilize and prevent engine seizure and rotor damage.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "BLEED AIR knob",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "note": "If an engine is shut down before placing the BLEED AIR knob to OFF, the corresponding primary bleed air shutoff valve may not fully close, resulting in residual engine fumes in the cockpit on subsequent start.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttle",
+          "response": "off (alternate sides)",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FLAP switch",
+          "response": "full",
+          "accept": [
+            "check"
+          ],
+          "note": "Performed after hydraulic pressure decays through 500 psi to verify proper switching valve operation.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "FCS page",
+          "response": "verify no channel fully crossed out",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "COMM 1 and 2 knobs",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "L(R) DDI, HUD and MPCD knobs",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Other throttle",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "BATT switch",
+          "response": "off (when amber flaps light illuminates)",
+          "accept": [
+            "off"
+          ],
+          "note": "CAUTION: Due to FCS keep alive circuitry, uncommanded flight control movement may occur for up to 10 seconds after the BATT switch is placed to OFF if residual hydraulic pressure is still present.",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
         }
       ]
     }

@@ -12,6 +12,261 @@
       "title": "preflight",
       "items": [
         {
+          "challenge": "Weather Briefing (METAR / TAF / SIGMET)",
+          "response": "reviewed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "NOTAMs",
+          "response": "reviewed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "OFP / SimBrief Flight Plan",
+          "response": "loaded",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Planning",
+          "response": "verified",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Maximum lateral fuel imbalance for normal operations is 500 lbs. 2,000 lbs has been demonstrated for an emergency return only.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Balance",
+          "response": "within limits",
+          "accept": [
+            "check"
+          ],
+          "note": "Minimum weight in RVSM airspace is 24,400 lbs.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "SID / STAR / Approach Review",
+          "response": "briefed",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Approaches must be flown per published procedures and must appear in the navigation database. FMS visual approaches are not authorised for terrain and obstacle clearance.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airport Limits",
+          "response": "checked",
+          "accept": [
+            "check"
+          ],
+          "note": "Maximum takeoff and landing altitude 14,000 ft. Maximum tailwind 10 kts. Operations on unpaved surfaces are prohibited.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Performance and V Speeds",
+          "response": "calculated",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "STBY PWR Switch",
+          "response": "test and hold, then on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "note": "Green light for a minimum of 10 seconds.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "EMER LTS Switch",
+          "response": "arm",
+          "accept": [
+            "set"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "LANDING GEAR Handle",
+          "response": "down",
+          "accept": [
+            "down",
+            "check"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "BATT Buttons (Both)",
+          "response": "on - check volts",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "note": "CAUTION: Battery temperature must be -20 degC or greater for an APU or engine start.",
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EIS/CAS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "External Power Source",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "note": "With EXT PWR AVAIL illuminated, press EXT PWR and check BATT amps at 0 or charging. Alternatively start the APU and disconnect external power.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior and Interior Lights",
+          "response": "on / check / off, or as required",
+          "accept": [
+            "off",
+            "on",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Cockpit Inspection",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Knob",
+          "response": "on / start if not already running",
+          "accept": [
+            "on",
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "External Power",
+          "response": "disconnected if used",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Dry Motor",
+          "response": "consider",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ATIS / Clearance",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Trims",
+          "response": "check / set for takeoff",
+          "accept": [
+            "set",
+            "check",
+            "value"
+          ],
+          "note": "Stabiliser trim is set from the CG versus STAB TRIM chart in the guide.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Weight and Fuel (MFD GTC Perf)",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Takeoff Data (MFD GTC Perf)",
+          "response": "completed",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "V Speeds",
+          "response": "verify / set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pressurization LDG ELEV",
+          "response": "verify / set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Fuel Quantity and Balance",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot (First Flight of Day)",
+          "response": "engage / disengage",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
           "challenge": "Weather Briefing (METAR / TAF)",
           "response": "check",
           "accept": [
@@ -52,19 +307,6 @@
           ]
         },
         {
-          "challenge": "Landing Gear Handle",
-          "response": "down",
-          "accept": [
-            "down",
-            "check"
-          ],
-          "check": {
-            "var": "gear_down",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
           "challenge": "Battery Buttons",
           "response": "on",
           "accept": [
@@ -99,19 +341,965 @@
             "op": "eq",
             "value": true
           }
+        }
+      ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "EMER/PARK BRAKE Handle",
+          "response": "set - park brake on displayed",
+          "accept": [
+            "on",
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EIS/CAS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "engine_start": {
+      "title": "engine start",
+      "items": [
+        {
+          "challenge": "Throttles",
+          "response": "idle",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "note": "CAUTION: The throttles sit at IDLE for the start, not at cutoff. The ENGINE RUN/STOP button controls fuel.",
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "ENGINE RUN/STOP Button (Either Engine)",
+          "response": "run",
+          "accept": [
+            "check"
+          ],
+          "note": "The guide does not mandate a side. Either engine may be started first.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "START Pressure",
+          "response": "verify 32 psi minimum",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: Maximum ground start tailwind component is 16 knots.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENGINE STARTER Button",
+          "response": "push",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Engine Instruments",
+          "response": "monitor",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Opposite Engine",
+          "response": "repeat steps 1 through 4",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EIS/CAS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
+        {
+          "challenge": "Flight Controls",
+          "response": "free and correct / check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speedbrakes",
+          "response": "check / retracted",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "set for takeoff",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Attitude, Heading and Air Data Displays",
+          "response": "aligned / no flags",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "confirm and compare",
+          "accept": [
+            "check"
+          ],
+          "note": "Within 75 feet of field elevation and within 50 feet of each other.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENGINE ICE PROTECTION Buttons",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "taxi": {
+      "title": "taxi",
+      "items": [
+        {
+          "challenge": "Exterior Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EMER/PARK BRAKE Handle",
+          "response": "stowed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Nosewheel Steering",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Reversers",
+          "response": "check, then stowed",
+          "accept": [
+            "check"
+          ],
+          "note": "Deploy to reverse idle and verify green T/R DEPLOY indications, then stow and verify the indications clear.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_takeoff": {
+      "title": "before takeoff",
+      "items": [
+        {
+          "challenge": "Flaps",
+          "response": "set for takeoff",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speedbrakes",
+          "response": "retracted",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Trims",
+          "response": "set for takeoff",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Ice Protection Systems",
+          "response": "check, as required",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Takeoff is prohibited with ice contamination on the wing leading edge, winglets, stabilisers, control surfaces and hinge gaps, engine inlets, pylons, windshield or probes. Cockpit fuel temperature is not a substitute for a visual ice inspection.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "V Speeds",
+          "response": "displayed",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SPD Knob",
+          "response": "fms",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Crew Briefing",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "note": "If a rolling takeoff is planned, add 500 feet to the computed takeoff distance.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Radar",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "PITOT/STATIC Button",
+          "response": "on 15 seconds then norm",
+          "accept": [
+            "on",
+            "value"
+          ],
+          "note": "In icing conditions, within one minute before takeoff.",
+          "check": {
+            "var": "pitot_heat",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flight Controls",
+          "response": "free (after takeoff clearance)",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ICE PROTECTION Buttons",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Changes to engine anti-ice, wing anti-ice and the FLOW bleed mode are prohibited during takeoff until 400 ft AGL. Takeoff with BLEED ISOLATE in XFLOW is prohibited.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EIS/CAS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "takeoff": {
+      "title": "takeoff",
+      "items": [
+        {
+          "challenge": "Static Takeoff - Throttles",
+          "response": "to",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autothrottle (If Used)",
+          "response": "check green hold",
+          "accept": [
+            "check",
+            "green"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "EIS/CAS",
+          "response": "check - n1 matches command, green to",
+          "accept": [
+            "check",
+            "value",
+            "green"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "release",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Rolling Takeoff Alternative",
+          "response": "brakes release, then to within 500 ft",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Elevator Control",
+          "response": "rotate at vr - 10 degrees initial pitch",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "not below 400 ft agl",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "up at positive rate of climb",
+          "accept": [
+            "up"
+          ],
+          "note": "CAUTION: Maximum landing gear extension speed is 230 KIAS.",
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "up at or above v2 + 20 knots",
+          "accept": [
+            "up",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttles",
+          "response": "clb",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ICE PROTECTION Buttons",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pressurization",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "set at transition altitude",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": 1013.25,
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Knob",
+          "response": "off prior to climb above fl350",
+          "accept": [
+            "off",
+            "value"
+          ],
+          "note": "APU maximum operating altitude is FL350.",
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        }
+      ]
+    },
+    "cruise": {
+      "title": "cruise",
+      "items": [
+        {
+          "challenge": "Throttles",
+          "response": "cru or as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "within vmo / mmo",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Mmo above 29,375 ft is M 0.84. Vmo from 8,000 to 29,375 ft is 325 KIAS, reducing linearly from 305 KIAS at 8,000 ft to 290 KIAS at sea level.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "PRESS SOURCE and ENG BLEED Buttons",
+          "response": "norm above fl410",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ECS",
+          "response": "norm above fl410",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot (RVSM Airspace)",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters (RVSM Airspace)",
+          "response": "crosscheck",
+          "accept": [
+            "check"
+          ],
+          "note": "Within 200 feet, at intervals of one hour or less. Minimum RVSM airspeed is 190 KIAS.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Maximum Operating Altitude",
+          "response": "fl450",
+          "accept": [
+            "value"
+          ],
+          "note": "Maximum flap or gear extension altitude is FL180.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "descent": {
+      "title": "descent",
+      "items": [
+        {
+          "challenge": "Pressurization LDG ELEV",
+          "response": "verify landing elevation",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Knob",
+          "response": "on / start at or below fl310, as desired",
+          "accept": [
+            "on",
+            "value",
+            "set",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "set at transition level",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": 1013.25,
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "approach": {
+      "title": "approach",
+      "items": [
+        {
+          "challenge": "Landing Data",
+          "response": "confirm",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "V Speeds",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Distance",
+          "response": "calculate",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ICE PROTECTION Buttons",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "FMS / Navigation Aids",
+          "response": "set, as required",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Minimums",
+          "response": "set",
+          "accept": [
+            "set",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Altimeters",
+          "response": "verify setting",
+          "accept": [
+            "value",
+            "set"
+          ],
+          "check": {
+            "var": "kohlsman_hpa",
+            "op": "near",
+            "value": "$qnh",
+            "tolerance": 1.0
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Crew Briefing",
+          "response": "complete",
+          "accept": [
+            "check",
+            "complete"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "1 or 2, when desired",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: Vfe is 250 KIAS at Flaps 1, 230 KIAS at Flaps 2 and 180 KIAS at Flaps Full.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Approach Speed Reference",
+          "response": "aoa 0.66 if no v speeds",
+          "accept": [
+            "value"
+          ],
+          "note": "Approach speeds can be referenced by targeting an angle of attack value of 0.66 in the absence of other performance data.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "before_landing": {
+      "title": "before landing",
+      "items": [
+        {
+          "challenge": "Landing Gear",
+          "response": "down - 3 green",
+          "accept": [
+            "down",
+            "value",
+            "green"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "full",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Speedbrakes",
+          "response": "retracted",
+          "accept": [
+            "check"
+          ],
+          "note": "CAUTION: Except where an AFM procedure indicates otherwise, speedbrake operation below 500 ft AGL during landing is prohibited.",
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "max",
+            "value": 5
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "EIS/CAS",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Autopilot",
+          "response": "disengage prior to minimum use height",
+          "accept": [
+            "check"
+          ],
+          "check": {
+            "var": "autopilot",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Airspeed (Minimum)",
+          "response": "vref",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "landing": {
+      "title": "landing",
+      "items": [
+        {
+          "challenge": "Autothrottle (If Used)",
+          "response": "check green retard at 50 ft agl",
+          "accept": [
+            "check",
+            "value",
+            "green"
+          ],
+          "execution": "manual"
         },
         {
           "challenge": "Throttles",
           "response": "idle",
           "accept": [
-            "set",
             "check"
           ],
           "check": {
             "var": "throttle_pct",
             "op": "max",
             "value": 10
-          }
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Sink Rate",
+          "response": "600 fpm maximum",
+          "accept": [
+            "value"
+          ],
+          "note": "CAUTION: Maximum landing sink rate is 600 feet per minute.",
+          "execution": "manual"
+        },
+        {
+          "challenge": "Brakes",
+          "response": "apply after nosewheel touchdown",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Thrust Reversers",
+          "response": "deploy - reverse idle by 45 kias",
+          "accept": [
+            "value"
+          ],
+          "note": "Maximum tire groundspeed is 195 knots.",
+          "execution": "manual"
+        }
+      ]
+    },
+    "go_around": {
+      "title": "go around",
+      "items": [
+        {
+          "challenge": "TO/GA Button (Either Throttle)",
+          "response": "push",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttles",
+          "response": "to",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Pitch Attitude",
+          "response": "7.5 degrees nose up initially",
+          "accept": [
+            "up",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "2",
+          "accept": [
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Climb Airspeed",
+          "response": "vapp minimum",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Landing Gear",
+          "response": "up at positive rate of climb",
+          "accept": [
+            "up"
+          ],
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "up at or above vapp + 10 knots",
+          "accept": [
+            "up",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "SPD Knob",
+          "response": "fms",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Throttles",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        }
+      ]
+    },
+    "after_landing": {
+      "title": "after landing",
+      "items": [
+        {
+          "challenge": "Thrust Reversers",
+          "response": "stow",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Flaps",
+          "response": "as desired",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENGINE ICE PROTECTION Buttons (Both)",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "WING Anti-Ice Button",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "wing_deice_on",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "STAB Anti-Ice Button",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "as required",
+          "accept": [
+            "check"
+          ],
+          "execution": "manual"
         }
       ]
     },
@@ -122,28 +1310,104 @@
           "challenge": "Throttles",
           "response": "idle",
           "accept": [
-            "set",
-            "check"
+            "check",
+            "set"
           ],
           "check": {
             "var": "throttle_pct",
             "op": "max",
             "value": 10
-          }
+          },
+          "execution": "verified"
         },
         {
-          "challenge": "Parking Brake",
+          "challenge": "EMER/PARK BRAKE Handle",
           "response": "set",
           "accept": [
             "set",
-            "on",
+            "value"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENGINE ICE PROTECTION Buttons (Both)",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "ENGINE RUN/STOP Buttons (Both)",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "execution": "verified",
+          "check": {
+            "var": "engines_running",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "EMER LTS Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "STBY PWR Switch",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "execution": "manual"
+        },
+        {
+          "challenge": "APU Knob",
+          "response": "off",
+          "accept": [
+            "off",
             "check"
           ],
           "check": {
-            "var": "parking_brake",
+            "var": "apu_on",
             "op": "eq",
-            "value": true
-          }
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
+        },
+        {
+          "challenge": "BATT Buttons (Both)",
+          "response": "off",
+          "accept": [
+            "off"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Engine Ice Protection",
@@ -175,32 +1439,6 @@
           ]
         },
         {
-          "challenge": "APU Knob",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "apu_pct",
-            "op": "max",
-            "value": 5
-          }
-        },
-        {
-          "challenge": "Exterior Lights",
-          "response": "off",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "beacon_light",
-            "op": "eq",
-            "value": false
-          }
-        },
-        {
           "challenge": "Battery Buttons",
           "response": "off",
           "accept": [
@@ -215,5 +1453,8 @@
         }
       ]
     }
-  }
+  },
+  "reference_phases_not_normal": [
+    "Supplementary - APU Start and Quick Turn"
+  ]
 }
