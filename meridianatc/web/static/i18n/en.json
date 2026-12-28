@@ -886,5 +886,6 @@
   "checklists.status_open": "OPEN",
   "checklists.status_manual": "MANUAL",
   "checklists.action_failed": "Checklist action did not apply",
-  "checklists.run_failed": "Could not start that checklist"
+  "checklists.run_failed": "Could not start that checklist",
+  "checklists.badge_open": "OPEN"
 }

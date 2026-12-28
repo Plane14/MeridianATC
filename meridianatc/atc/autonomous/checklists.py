@@ -142,6 +142,15 @@ class ChecklistsMixin(GroundControlMixin):
             # that is already true. Hold the card there for the published
             # time so the cutoff step cannot be read early.
             return
+        if self._engine_start_condition_pending(runner, item, state):
+            # A condition lever at twelve percent or a starter cut at
+            # fifty-one is not wrong while the engine is still motoring
+            # below that point. Hold the line there; answering it early
+            # both opens a false disagreement and lets the procedure run
+            # ahead of the card that owns it.
+            self._checklist_item_since = now
+            self._checklist_perform_since = now
+            return
         if self._phase_condition_pending(runner, item, state):
             # Takeoff cards often include the positive-climb gear or the
             # autopilot engagement line. Those are not disagreements while
@@ -167,6 +176,88 @@ class ChecklistsMixin(GroundControlMixin):
             runner.fo_answer()
             self._checklist_item_since = now
 
+    @staticmethod
+    def _item_text(item) -> str:
+        try:
+            return (item.challenge_in("en") + " " + item.response_in("en")).lower()
+        except Exception:
+            return (str(getattr(item, "challenge", "")) + " "
+                    + str(getattr(item, "response", ""))).lower()
+
+    @staticmethod
+    def _percent_threshold(text: str) -> float:
+        """A start threshold written as 12%/twelve percent in a line."""
+        digit = re.search(r"(\d+(?:\.\d+)?)\s*(?:%|percent)", text)
+        if digit:
+            return float(digit.group(1))
+        normalized = re.sub(r"[^a-z0-9%]+", " ", text.replace("-", " "))
+        words = {
+            "ten": 10.0, "twelve": 12.0, "thirteen": 13.0,
+            "twenty": 20.0, "twenty five": 25.0, "forty": 40.0,
+            "fifty": 50.0, "fifty one": 51.0, "fifty two": 52.0,
+            "fifty six": 56.0,
+        }
+        for phrase, percent in words.items():
+            if f"{phrase} percent" in normalized or f"{phrase} %" in normalized:
+                return percent
+        return 0.0
+
+    @staticmethod
+    def _check_engine_and_base(check, item_engine):
+        var = str(getattr(check, "var", "") or "")
+        engine = getattr(check, "engine", None) or item_engine
+        indexed = re.match(r"^eng([2-9]|1[0-6])_(.+)$", var)
+        if indexed:
+            if engine is None:
+                engine = int(indexed.group(1))
+            return engine, indexed.group(2)
+        return engine or 1, var
+
+    def _start_spool_pct(self, state, engine: int, text: str) -> float:
+        words = re.sub(r"[^a-z0-9]+", " ", text.replace("-", " "))
+        spool = "n2" if re.search(r"\bn\s*(?:2|two)\b", words) else "n1"
+        measure = getattr(self, "_engine_turbine_pct", None)
+        if callable(measure):
+            return float(measure(state, engine, spool) or 0.0)
+        attr = f"eng_{spool}_pct" if engine == 1 else f"eng{engine}_{spool}_pct"
+        try:
+            return float(getattr(state, attr, 0.0) or 0.0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    def _engine_start_condition_pending(self, runner, item, state) -> bool:
+        """A start line whose threshold or engine-running time is not yet."""
+        if getattr(runner, "running", "") != "engine_start":
+            return False
+        text = self._item_text(item)
+        threshold = self._percent_threshold(text)
+        item_engine = self._item_engine(item)
+        expected_of = getattr(runner, "_expected", None)
+        for check in getattr(item, "checks", ()) or ():
+            try:
+                expected = expected_of(check) if callable(expected_of) else getattr(check, "value", None)
+            except Exception:
+                expected = getattr(check, "value", None)
+            engine, base = self._check_engine_and_base(check, item_engine)
+            op = getattr(check, "op", "eq")
+            positive = _want_check_on(expected, op)
+            fuel_introduced = base in {"condition_pct", "mixture_pct", "fuel_valve_on"} \
+                or base.endswith(("_condition_pct", "_mixture_pct", "_fuel_valve_on"))
+            if fuel_introduced and positive and threshold \
+                    and self._start_spool_pct(state, engine, text) < threshold - 0.2:
+                return True
+            starter_cut = base in {"ignition_on", "starter_active"} \
+                or base.endswith(("_ignition_on", "_starter_active"))
+            if starter_cut and not positive and threshold \
+                    and self._start_spool_pct(state, engine, text) < threshold - 0.2:
+                return True
+            if base == "generator_on" and positive:
+                running = getattr(state, "engines_running", None) if engine == 1 \
+                    else getattr(state, f"eng{engine}_combustion", None)
+                if running is False:
+                    return True
+        return False
+
     def _shutdown_cooldown_pending(self, runner, item, now: float) -> bool:
         """A shutdown cooling line whose published dwell is still running."""
         if getattr(runner, "running", "") != "shutdown":
@@ -176,16 +267,19 @@ class ChecklistsMixin(GroundControlMixin):
         except Exception:
             text = (str(getattr(item, "challenge", "")) + " "
                     + str(getattr(item, "response", ""))).lower()
-        if "cooldown" not in text and "cool down" not in text                 and not re.search(r"idle[^.]*(?:for|at)[^.]*(?:minute|min|second|sec)", text):
+        if "cooldown" not in text and "cool down" not in text \
+                and not re.search(
+                    r"\bidle\b[^.]*\b(?:for|at)\b[^.]*\b(?:minute|min|second|sec)\b",
+                    text):
             return False
         words = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
                  "1": 1, "2": 2, "3": 3, "4": 4, "5": 5}
         amount = 0.0
         for word, number in words.items():
-            if re.search(rf"{word}\s*(?:minute|min)s?", text):
+            if re.search(rf"\b{word}\s*(?:minute|min)s?\b", text):
                 amount = float(number) * 60.0
                 break
-            if re.search(rf"{word}\s*(?:second|sec)s?", text):
+            if re.search(rf"\b{word}\s*(?:second|sec)s?\b", text):
                 amount = float(number)
                 break
         if not amount:

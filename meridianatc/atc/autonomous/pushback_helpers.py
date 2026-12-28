@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import re
 
 from ._shared import (
     AutonomousPhase,
@@ -271,6 +272,24 @@ class PushbackHelpersMixin:
 
     def _begin_start_rest(self, proc, now: float) -> None:
         self.director.all_starters(False)
+        engine = int(proc.get("engine", 0) or 0)
+        if engine and proc.get("kind") in {"turboprop", "jet"}:
+            # An aborted motoring attempt is secured, not left with the
+            # igniters and fuel/condition lever live while the starter
+            # cools. Boost pumps are type-specific enough that the before-
+            # start card, not this abort cleanup, owns them.
+            self._engine_lever_write(
+                self.director, "TURB ENG IGNITION SWITCH", engine, 0.0)
+            if proc.get("kind") == "turboprop":
+                self._engine_lever_write(
+                    self.director, "TURB ENG CONDITION LEVER POSITION",
+                    engine, 0.0, unit="Enum")
+            else:
+                self._engine_lever_write(
+                    self.director, "GENERAL ENG MIXTURE LEVER POSITION",
+                    engine, 0.0)
+                self._engine_lever_write(
+                    self.director, "GENERAL ENG FUEL VALVE", engine, 0.0)
         proc["attempt"] = int(proc.get("attempt", 0) or 0) + 1
         proc["stage"] = "rest"
         proc["at"] = now
@@ -295,13 +314,26 @@ class PushbackHelpersMixin:
             return (str(getattr(item, "challenge", "")) + " "
                     + str(getattr(item, "response", ""))).lower()
 
-    def _engine_start_waits_for_line(self, *words: str) -> bool:
+    @staticmethod
+    def _start_line_side(text: str) -> int | None:
+        if re.search(r"eng(?:ine)?\.?\s*(?:2|two)|\b(?:right|starboard)\b|(?:^|\s)r(?:\s|$)", text):
+            return 2
+        if re.search(r"eng(?:ine)?\.?\s*(?:1|one)|\b(?:left|port)\b|(?:^|\s)l(?:\s|$)", text):
+            return 1
+        return None
+
+    @staticmethod
+    def _start_line_positive(text: str) -> bool:
+        return not re.search(r"\b(?:off|cut\s*off|cutoff|disengaged?)\b", text)
+
+    def _engine_start_waits_for_line(self, *words: str, engine: int | None = None,
+                                     positive: bool | None = None) -> bool:
         """Whether a procedural transition must wait for its checklist line.
 
-        With no engine-start card the procedure owns the whole sequence.
-        With one, transient positions such as pump-on-prime and ignition
-        START cannot race minutes ahead of the challenge that verifies
-        them; the transition is armed only while that line is active.
+        Only an upcoming line of the same control direction and engine side
+        is a synchronization target. A line already passed is evidence that
+        this attempt may proceed again, not a reason to deadlock a retry;
+        a later OFF line is likewise not the ON line that arms cranking.
         """
         active = False
         runner = getattr(getattr(self, "crew", None), "checklists", None)
@@ -315,26 +347,46 @@ class PushbackHelpersMixin:
             # The card has finished (or has not published its first line
             # yet); there is no later line left to synchronise with.
             return True
-        if any(word in line for word in words):
+
+        def item_text(item) -> str:
+            try:
+                return (item.challenge_in("en") + " " + item.response_in("en")).lower()
+            except Exception:
+                return (str(getattr(item, "challenge", "")) + " "
+                        + str(getattr(item, "response", ""))).lower()
+
+        def candidate(text: str) -> bool:
+            if not any(word in text for word in words):
+                return False
+            if positive is not None and self._start_line_positive(text) != positive:
+                return False
+            side = self._start_line_side(text)
+            return engine is None or side is None or side == engine
+
+        if candidate(line):
             return True
         # A sparse or differently worded card must not deadlock the start
-        # procedure. Wait only when a later line really does name the
-        # transient control being armed.
+        # procedure. Wait only for a matching line still ahead of the card.
         book = getattr(runner, "book", None)
         try:
             cards = book.for_rules(getattr(runner, "rules", "vfr")) if book is not None else {}
             card = cards.get("engine_start") if isinstance(cards, dict) else None
         except Exception:
             card = None
-        for item in getattr(card, "items", ()) or ():
-            try:
-                text = (item.challenge_in("en") + " " + item.response_in("en")).lower()
-            except Exception:
-                text = (str(getattr(item, "challenge", "")) + " "
-                        + str(getattr(item, "response", ""))).lower()
-            if any(word in text for word in words):
-                return False
-        return True
+        items = list(getattr(card, "items", ()) or ())
+        run = getattr(runner, "_run", None)
+        try:
+            current_index = int(getattr(run, "index", 0) or 0)
+        except (TypeError, ValueError):
+            current_index = 0
+        matching = []
+        for index, item in enumerate(items):
+            text = item_text(item)
+            if candidate(text):
+                matching.append(index)
+        if not matching:
+            return True
+        return not any(index > current_index for index in matching)
 
     def _engine_start_order(self, count: int, descending: bool = False):
         """Engine start order, led by the type card when it names one."""
@@ -397,7 +449,7 @@ class PushbackHelpersMixin:
             self._engine_lever_write(
                 d, "GENERAL ENG FUEL PUMP SWITCH", engine, 1.0)
             if elapsed >= 0.5 and self._engine_start_waits_for_line(
-                    "mixture", "prime"):
+                    "mixture", "prime", engine=engine, positive=True):
                 proc["stage"] = "prime"
                 proc["at"] = now
             return True
@@ -420,7 +472,8 @@ class PushbackHelpersMixin:
             self._engine_lever_write(
                 d, "GENERAL ENG FUEL PUMP SWITCH", engine, 0.0)
             if elapsed >= 0.5 and self._engine_start_waits_for_line(
-                    "ignition", "starter", "magneto", "start switch"):
+                    "ignition", "starter", "magneto", "start switch",
+                    engine=engine, positive=True):
                 proc["stage"] = "crank"
                 proc["at"] = now
             return True
@@ -490,7 +543,8 @@ class PushbackHelpersMixin:
             self._engine_lever_write(
                 d, "TURB ENG IGNITION SWITCH", engine, 0.0)
             if elapsed >= 1.0 and self._engine_start_waits_for_line(
-                    "ignition", "starter", "start switch", "engine start"):
+                    "starter", "start switch", "engine start",
+                    engine=engine, positive=True):
                 proc["stage"] = "crank"
                 proc["at"] = now
             return True
@@ -499,7 +553,8 @@ class PushbackHelpersMixin:
                 d, "TURB ENG IGNITION SWITCH", engine, 1.0)
             d.starter(True, engine)
             if n1 >= 12.0 and self._engine_start_waits_for_line(
-                    "condition lever", "fuel control", "fuel lever"):
+                    "condition lever", "fuel control", "fuel lever",
+                    engine=engine, positive=True):
                 # King Air procedure: condition lever to low idle only
                 # after the turbine is motoring at roughly twelve percent.
                 self._engine_lever_write(
@@ -523,8 +578,10 @@ class PushbackHelpersMixin:
                 self._begin_start_rest(proc, now)
             return True
         if stage == "stabilize":
-            if (n1 >= 50.0 or elapsed >= 2.0)                     and self._engine_start_waits_for_line(
-                        "ignition", "starter", "start switch"):
+            if (n1 >= 50.0 or elapsed >= 2.0) \
+                    and self._engine_start_waits_for_line(
+                        "ignition", "starter", "start switch",
+                        engine=engine, positive=False):
                 d.starter(False, engine)
                 self._engine_lever_write(
                     d, "TURB ENG IGNITION SWITCH", engine, 0.0)
@@ -600,7 +657,8 @@ class PushbackHelpersMixin:
             self._engine_lever_write(
                 d, "TURB ENG IGNITION SWITCH", engine, 0.0)
             if elapsed >= 1.0 and self._engine_start_waits_for_line(
-                    "ignition", "starter", "start switch", "engine start"):
+                    "starter", "start switch", "engine start",
+                    engine=engine, positive=True):
                 proc["stage"] = "motor"
                 proc["at"] = now
             return True
@@ -608,8 +666,10 @@ class PushbackHelpersMixin:
             self._engine_lever_write(
                 d, "TURB ENG IGNITION SWITCH", engine, 1.0)
             d.starter(True, engine)
-            if (fuel_at <= 0.0 or motoring >= fuel_at)                     and self._engine_start_waits_for_line(
-                        "start lever", "fuel control", "fuel lever", "master"):
+            if (fuel_at <= 0.0 or motoring >= fuel_at) \
+                    and self._engine_start_waits_for_line(
+                        "start lever", "fuel control", "fuel lever", "master",
+                        engine=engine, positive=True):
                 # Airbus/FADEC types take the master lever at the start of
                 # the automatic sequence; the BAE 146/Avro RJ introduces
                 # fuel at ten percent N2 and the 737NG at twenty-five.
@@ -637,8 +697,10 @@ class PushbackHelpersMixin:
             return True
         if stage == "stabilize":
             spool = max(n2, n1)
-            cut_ready = (spool >= starter_cut or elapsed >= 8.0)                 and self._engine_start_waits_for_line(
-                    "start switch", "ignition", "starter")
+            cut_ready = (spool >= starter_cut or elapsed >= 8.0) \
+                and self._engine_start_waits_for_line(
+                    "start switch", "ignition", "starter",
+                    engine=engine, positive=False)
             if cut_ready:
                 d.starter(False, engine)
             if cut_ready:

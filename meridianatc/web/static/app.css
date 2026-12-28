@@ -3368,6 +3368,7 @@ optgroup option { color: var(--ink); font-weight: 500; }
 .cl-btn[aria-current="page"] { border-color: var(--accent); background: color-mix(in oklch, var(--accent) 16%, var(--wash)); }
 .cl-badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--wash-2, rgba(255,255,255,0.08)); color: var(--muted); }
 .cl-badge.done { color: #67e8a9; }
+.cl-badge.open { color: #fbbf24; }
 .cl-badge.run { color: var(--accent); font-weight: 700; }
 .cl-items { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .cl-item {

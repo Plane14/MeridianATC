@@ -5343,11 +5343,14 @@ function renderChecklists(snap) {
     lbl.textContent = card.title || card.name;
     btn.appendChild(lbl);
     if (card.active || card.done) {
+      const openCount = (card.open || []).length;
       const badge = document.createElement("span");
-      badge.className = "cl-badge " + (card.active ? "run" : "done");
+      badge.className = "cl-badge " + (card.active ? "run" : (openCount ? "open" : "done"));
       badge.textContent = card.active
         ? t("checklists.badge_active", "ACTIVE")
-        : t("checklists.badge_done", "DONE");
+        : (openCount
+          ? t("checklists.badge_open", "OPEN")
+          : t("checklists.badge_done", "DONE"));
       btn.appendChild(badge);
     }
     btn.addEventListener("click", () => {

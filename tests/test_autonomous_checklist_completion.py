@@ -450,6 +450,9 @@ def test_strict_verification_missing_data_is_open_not_agreement():
     runner.tick(state)
     assert "before_start" in runner.done
     assert runner.open_items["before_start"] == ["Battery"]
+    snap = runner.snapshot(state)
+    assert snap["open_items"]["before_start"] == ["Battery"]
+    assert snap["checklists"][0]["open"] == ["Battery"]
 
     fo = _Harness()
     fo.state = AutonomousState()
@@ -628,3 +631,34 @@ def test_shutdown_cooldown_line_is_a_timed_hold_not_an_instant_answer():
     item = Item({"en": "Engine Cooldown"}, {"en": "1 minute at idle"})
     assert fo._shutdown_cooldown_pending(runner, item, 130.0)
     assert not fo._shutdown_cooldown_pending(runner, item, 161.0)
+
+
+def test_engine_start_condition_line_waits_for_its_turbine_threshold():
+    runner = SimpleNamespace(running="engine_start")
+    item = Item(
+        {"en": "Right Condition Lever"},
+        {"en": "low idle at 12% turbine rpm"},
+        checks=(Check("eng2_condition_pct", "near", 50, 15, engine=2),))
+    low = SimpleNamespace(eng2_n1_pct=5.0, eng2_combustion=False)
+    motoring = SimpleNamespace(eng2_n1_pct=12.5, eng2_combustion=False)
+    fo = _Harness()
+    assert fo._engine_start_condition_pending(runner, item, low)
+    assert not fo._engine_start_condition_pending(runner, item, motoring)
+
+
+def test_engine_start_starter_cut_and_generator_wait_for_their_procedure_time():
+    runner = SimpleNamespace(running="engine_start")
+    cutoff = Item(
+        {"en": "Right Ignition and Engine Start Switch"},
+        {"en": "off at 51% n1"},
+        checks=(Check("eng2_ignition_on", "eq", False, engine=2),))
+    generator = Item(
+        {"en": "Right Generator"}, {"en": "on"},
+        checks=(Check("eng2_generator_on", "eq", True, engine=2),))
+    motoring = SimpleNamespace(eng2_n1_pct=20.0, eng2_combustion=False)
+    running = SimpleNamespace(eng2_n1_pct=52.0, eng2_combustion=True)
+    fo = _Harness()
+    assert fo._engine_start_condition_pending(runner, cutoff, motoring)
+    assert fo._engine_start_condition_pending(runner, generator, motoring)
+    assert not fo._engine_start_condition_pending(runner, cutoff, running)
+    assert not fo._engine_start_condition_pending(runner, generator, running)

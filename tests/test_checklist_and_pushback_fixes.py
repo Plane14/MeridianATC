@@ -438,9 +438,12 @@ def test_xplane_engine_and_fuel_selector_checks_use_correct_engines():
     kingair = checklist_files.load("turboprop_twin", "BE9L",
                                    title="King Air C90B", simulator="xplane")
     right_cond = next(it for it in kingair.checklists["engine_start"].items
-                      if _words_en(it.challenge).startswith(
-                          "At twelve percent turbine RPM, right"))
+                      if _words_en(it.challenge) == "Right Condition Lever")
     assert [c.var for c in right_cond.checks] == ["eng2_condition_pct"]
+    challenges = [_words_en(it.challenge).lower()
+                  for it in kingair.checklists["engine_start"].items]
+    assert not any(ch.startswith("at twelve percent turbine rpm")
+                   for ch in challenges)
 
 
 def test_rotorcraft_and_turbine_emergency_procedures_are_type_correct():
@@ -743,10 +746,11 @@ def test_reference_engine_start_sequences_are_not_before_start_circular_gates():
                                    title="King Air C90B", simulator="xplane")
     before_text = " ".join(_words_en(it.challenge)
                            for it in kingair.checklists["before_start"].items)
-    start_text = " ".join(_words_en(it.challenge)
-                          for it in kingair.checklists["engine_start"].items)
+    start_text = " ".join(
+        _words_en(it.challenge) + " " + _words_en(it.response)
+        for it in kingair.checklists["engine_start"].items)
     assert "twelve percent turbine" not in before_text.lower()
-    assert "twelve percent turbine" in start_text.lower()
+    assert "12% turbine rpm" in start_text.lower()
 
 
 def test_challenger_650_has_a_type_card_and_zibo_matches_zibo_titles():
@@ -785,3 +789,99 @@ def test_engine_tagged_check_verifies_only_that_engine_strictly():
     verdict, _actual, _expected, _fresh, _check = runner._verify(
         item, SimpleNamespace(value=None))
     assert verdict is True
+
+
+def test_engine_start_line_sync_distinguishes_direction_side_and_position():
+    class H(PushbackHelpersMixin):
+        pass
+
+    book = checklist_files.load("turboprop_twin", "BE9L",
+                                title="King Air C90B", simulator="xplane")
+    card = book.checklists["engine_start"]
+
+    def waits(index, words, positive, engine=2):
+        item = card.items[index]
+        run = SimpleNamespace(index=index)
+        runner = SimpleNamespace(
+            running="engine_start", rules="vfr", _run=run,
+            book=SimpleNamespace(for_rules=lambda rules: {"engine_start": card}),
+            pending=lambda: (item, "waiting"))
+        h = H()
+        h.crew = SimpleNamespace(checklists=runner)
+        h._checklist_active = "engine_start"
+        return h._engine_start_waits_for_line(
+            *words, engine=engine, positive=positive)
+
+    ignition = ("ignition", "starter", "start switch")
+    cranking = ("starter", "start switch", "engine start")
+    fuel = ("condition lever", "fuel control", "fuel lever")
+    # Before the right start-switch line the procedure waits; the auto-
+    # ignition arming line alone does not engage the starter.
+    assert waits(0, cranking, True) is False
+    assert waits(1, cranking, True) is False
+    assert waits(2, cranking, True) is True
+    assert waits(2, ignition, True) is True
+    # At the right condition line fuel may be introduced when N1 reaches 12%.
+    assert waits(3, fuel, True) is True
+    # A retry after that line is not deadlocked by the earlier ON lines or the
+    # later OFF line, and the opposite engine's lines do not count.
+    assert waits(3, ignition, True) is True
+    # Before the right starter-cut line the cutoff waits; on the line it cuts.
+    assert waits(3, ignition, False) is False
+    assert waits(7, ignition, False) is True
+
+
+def test_xplane_c90_auto_ignition_arm_is_not_misverified_as_the_start_switch():
+    kingair = checklist_files.load("turboprop_twin", "BE9L",
+                                   title="King Air C90B", simulator="xplane")
+    arms = [it for it in kingair.checklists["engine_start"].items
+            if "auto ignition arm" in _words_en(it.challenge).lower()]
+    assert len(arms) == 2
+    assert all(not it.checks and it.execution == "manual" for it in arms)
+
+
+def test_turboprop_start_sequence_waits_for_start_switch_then_condition_line():
+    class H(PushbackHelpersMixin, ChecklistsMixin):
+        pass
+
+    book = checklist_files.load("turboprop_twin", "BE9L",
+                                title="King Air C90B", simulator="xplane")
+    card = book.checklists["engine_start"]
+    h = H()
+    h.director = Mock()
+    h.director.write.return_value = True
+    h.director.starter.return_value = True
+    h.state = AutonomousState()
+    h._engine_start_procedure = None
+    state = SimpleNamespace(
+        engines_running=False, eng2_combustion=False,
+        eng2_n1_pct=0.0, eng2_n2_pct=0.0, eng2_rpm=0.0,
+        type_code="BE9L", title="King Air C90B")
+
+    def line(index):
+        item = card.items[index]
+        run = SimpleNamespace(index=index)
+        h.crew = SimpleNamespace(checklists=SimpleNamespace(
+            running="engine_start", rules="vfr", _run=run,
+            book=SimpleNamespace(for_rules=lambda rules: {"engine_start": card}),
+            pending=lambda: (item, "waiting")))
+        h._checklist_active = "engine_start"
+
+    line(1)  # Auto ignition arm is not yet the cranking line.
+    assert h._start_turboprop_procedural(state, 2)
+    proc = h._engine_start_procedure
+    proc["at"] -= 2.0
+    assert h._start_turboprop_procedural(state, 2)
+    assert proc["stage"] == "prepare"
+
+    line(2)  # Right ignition/engine-start switch arms cranking.
+    assert h._start_turboprop_procedural(state, 2)
+    assert proc["stage"] == "crank"
+
+    line(3)  # At the condition-lever line, 12% N1 introduces fuel.
+    state.eng2_n1_pct = 13.0
+    proc["at"] -= 2.0
+    assert h._start_turboprop_procedural(state, 2)
+    assert proc["stage"] == "lightoff"
+    h.director.write.assert_any_call(
+        "TURB ENG CONDITION LEVER POSITION:2", 1.0, unit="Enum")

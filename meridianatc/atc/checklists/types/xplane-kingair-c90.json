@@ -434,13 +434,8 @@
             "on",
             "set"
           ],
-          "check": {
-            "var": "eng2_ignition_on",
-            "op": "eq",
-            "value": true,
-            "engine": 2
-          },
-          "execution": "verified"
+          "execution": "manual",
+          "note": "X-Plane publishes only the shared ignition actuator/annunciator, not a separate per-engine auto-ignition arming switch."
         },
         {
           "challenge": "Right Ignition and Engine Start Switch",
@@ -548,13 +543,8 @@
             "on",
             "set"
           ],
-          "check": {
-            "var": "ignition_on",
-            "op": "eq",
-            "value": true,
-            "engine": 1
-          },
-          "execution": "verified"
+          "execution": "manual",
+          "note": "X-Plane publishes only the shared ignition actuator/annunciator, not a separate per-engine auto-ignition arming switch."
         },
         {
           "challenge": "Left Ignition and Engine Start Switch",
@@ -661,57 +651,6 @@
           ],
           "note": "C90B POH item. Type certificate warning: stabilized ground operation within the propeller restricted RPM range can fatigue the propeller.",
           "execution": "manual"
-        },
-        {
-          "challenge": "At twelve percent turbine RPM, right condition lever",
-          "response": "low idle",
-          "accept": [
-            "set",
-            "check"
-          ],
-          "check": {
-            "var": "eng2_condition_pct",
-            "op": "near",
-            "value": 50,
-            "tolerance": 15,
-            "engine": 2
-          }
-        },
-        {
-          "challenge": "Right engine oil pressure and turbine RPM",
-          "response": "check",
-          "accept": [
-            "check",
-            "green"
-          ],
-          "check": {
-            "var": "eng2_oil_pressure_psi",
-            "op": "min",
-            "value": 10,
-            "engine": 2
-          }
-        },
-        {
-          "challenge": "Right ignition and engine start switch",
-          "response": "off at fifty-one percent N-one",
-          "accept": [
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "eng2_ignition_on",
-            "op": "eq",
-            "value": false,
-            "engine": 2
-          }
-        },
-        {
-          "challenge": "At twelve percent turbine RPM, left condition lever",
-          "response": "low idle",
-          "accept": [
-            "set",
-            "check"
-          ]
         }
       ]
     },

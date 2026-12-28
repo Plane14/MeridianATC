@@ -637,6 +637,7 @@ class ChecklistRunner:
                     "title": cl.title_in(self.language),
                     "origin": cl.origin,
                     "done": name in self.done,
+                    "open": list(self.open_items.get(name, ())),
                     "active": self._run is not None and self._run.checklist.name == name,
                     "items": items_out,
                 })
@@ -667,6 +668,8 @@ class ChecklistRunner:
                 "files": list(book.files) if book else [],
                 "unchecked": sorted(book.unchecked) if book else [],
                 "done": sorted(self.done),
+                "open_items": {name: list(items)
+                               for name, items in self.open_items.items()},
                 "offering": self.offering,
                 "active": active_out,
                 "checklists": checklists_out,
