@@ -994,7 +994,8 @@ class SharedHelpersMixin:
                              vs_fpm: float = 0.0, heading: float = -1.0,
                              speed_kt: float = 0.0,
                              prefer_vs: bool = False,
-                             max_sink_fpm: float = 0.0) -> None:
+                             max_sink_fpm: float = 0.0,
+                             arm_capture: bool = True) -> None:
         """Put the assigned numbers on the autopilot, managed or direct.
 
         ``heading`` < 0 means "not commanded"; ``vs_fpm`` nonzero means a
@@ -1100,7 +1101,16 @@ class SharedHelpersMixin:
             # pitch answer follows a ramp instead of a stair.
             vs_fpm = self._vs_slew(state, vs_fpm, now)
             d.vertical_speed(vs_fpm)
-            if self.state.ap_alt_mode:
+            alt_status = None
+            sim = getattr(d, "sim", None)
+            read_mode = getattr(sim, "value", None)
+            if callable(read_mode):
+                try:
+                    alt_status = read_mode("control:altitude_hold_status")
+                except Exception:
+                    alt_status = None
+            armed_or_held = alt_status is not None                 and float(alt_status or 0.0) > 0.0
+            if self.state.ap_alt_mode or (not arm_capture and armed_or_held):
                 # A vertical-speed or level-change demand and a held
                 # level are exclusive vertical modes. Resuming the climb
                 # or descent after a level segment leaves the hold
@@ -1108,7 +1118,11 @@ class SharedHelpersMixin:
                 # over the speed bug -- the aeroplane levels off under
                 # its own clearance and never makes the level. Clear it
                 # before engaging the rate mode so X-Plane's pitch_sync
-                # never cancels the vertical mode just engaged.
+                # never cancels the vertical mode just engaged. On a
+                # visual final the selected field altitude is only a
+                # keep-it-out-of-the-way bug: even its armed capture must
+                # be released, or the capture begins hundreds of feet
+                # early and the aeroplane floats high down the runway.
                 d.alt_hold(False)
                 self.state.ap_alt_mode = False
             if self._ap_mode == "managed" and self.state.phase in (
@@ -1125,7 +1139,7 @@ class SharedHelpersMixin:
             vs_want = flc is False
             vs_ok = d.vs_hold(vs_want)
             self.state.ap_vs_mode = bool(vs_want and vs_ok is not False)
-            if altitude:
+            if altitude and arm_capture:
                 # A rate/level-change leg climbs through the selected level
                 # forever unless capture is armed while that vertical mode owns
                 # the pitch. MSFS panels generally arm it implicitly; X-Plane's

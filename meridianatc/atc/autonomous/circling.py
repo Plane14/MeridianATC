@@ -619,6 +619,15 @@ class CirclingMixin:
             if offset is not None and getattr(state, "has_position", False):
                 to_go_m = state.distance_to(
                     self.state.runway_lat, self.state.runway_lon) * 1852.0
+                try:
+                    frame = auto_nav.align(
+                        state.latitude, state.longitude,
+                        self.state.runway_lat, self.state.runway_lon,
+                        self.state.runway_heading)
+                    path_to_go_m = max(0.0, -float(
+                        frame.get("along_m", 0.0) or 0.0))
+                except Exception:
+                    path_to_go_m = to_go_m
                 line_limit = max(25.0, to_go_m * 0.05)
                 on_line = abs(offset) < line_limit
                 if not on_line and not getattr(self.session, "ifr", True):
@@ -642,10 +651,24 @@ class CirclingMixin:
                     - self._field_elevation(state)
                 if above <= 0.0:
                     above = state.altitude_agl_ft or 0.0
-                on_path = approach_flight.TCH_FT                     + to_go_m / 1852.0 * approach_flight.FT_PER_NM
+                recipe = getattr(self.state, "approach_recipe", None)
+                glide_angle = float(getattr(recipe, "glide_angle_deg", 0.0)
+                                    or 0.0) or 3.0
+                on_path = approach_flight.TCH_FT \
+                    + path_to_go_m / 1852.0 \
+                    * approach_flight.ft_per_nm(glide_angle)
+                # The high side narrows with the runway: the old constant
+                # slack still called a jet "on path" three hundred feet
+                # over the numbers, which is exactly the energy that
+                # floats half the runway away. Forty feet at the threshold
+                # widening with height is the visual/ILS deviation a crew
+                # would correct, not a cleared landing gate. The low side
+                # stays generous: a shallow visual final can be recovered
+                # without inventing a climb back to the slope.
+                high_slack = max(40.0, on_path * 0.15)
                 aligned = aligned \
                     and on_path * 0.75 - 100.0 < above \
-                    < on_path * 1.4 + 250.0
+                    < on_path + high_slack
         bank_max = self.performance.max_bank_deg or 25.0
         # The low side of the speed band loosens with the flare: below a
         # hundred feet the speed is supposed to be bleeding through the
@@ -946,14 +969,25 @@ class CirclingMixin:
             if 200.0 < height_above_field < gate                     and not self.state.stabilized                     and not visual_segment                     and not gear_up_committed:
                 return self._mark_go_around(
                     "approach not stabilized by the gate")
-        # Over the threshold still hundreds of feet up is not a landing
-        # at all: the glideslope puts the wheels at about fifty feet
-        # there. The no-sim Brussels run crossed the runway at 1,600 ft
-        # and simply flew out the other side because every unstable-
-        # approach gate below waited for the aeroplane to get low first.
+        # Over the threshold still a hundred feet up is not a landing:
+        # the glideslope puts the wheels at about fifty feet there, and
+        # twice that is energy the runway pays for in float. The no-sim
+        # Brussels run crossed at 1,600 ft and the live LECO King Air
+        # crossed at about 130; both must be go-arounds, not landings
+        # waiting for the aeroplane to get low first.
         # Only a final-aligned aeroplane trips this; crossing the field
         # downwind or on a base is not a missed approach by itself.
-        if agl > 250.0 and self.state.runway_heading > 0                 and getattr(state, "has_position", False)                 and state.on_ground is False:
+        try:
+            field_elevation = self._field_elevation(state)
+        except Exception:
+            field_elevation = 0.0
+        height_over_field = (getattr(state, "altitude_ft", 0.0) or 0.0) \
+            - field_elevation
+        if field_elevation <= 0.0 or height_over_field <= 0.0:
+            height_over_field = agl
+        if height_over_field > 100.0 and self.state.runway_heading > 0 \
+                and getattr(state, "has_position", False) \
+                and state.on_ground is False:
             where = auto_nav.align(
                 state.latitude, state.longitude, self.state.runway_lat,
                 self.state.runway_lon, self.state.runway_heading)
@@ -968,7 +1002,7 @@ class CirclingMixin:
                     and abs(where["offset_m"]) < 300.0
                     and off_course <= 45.0):
                 return self._mark_go_around(
-                    "over the threshold still hundreds of feet up")
+                    "over the threshold still too high to land")
 
         # A before-landing card still being worked below a thousand feet
         # is an unstable approach in the procedural sense, even when the

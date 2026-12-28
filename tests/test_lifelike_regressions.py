@@ -4051,6 +4051,34 @@ def test_a_converging_visual_offset_is_not_an_instantaneous_localizer_goaround()
     assert flight.state.stabilized is True
 
 
+def test_a_high_overflight_past_the_threshold_is_not_stabilized():
+    """LECO live/C90: 140 ft above the field after the numbers was still
+    inside the old constant path slack, so the landing phase inherited a
+    high, powered final and floated down the runway."""
+    flight = _flight()
+    flight.session = SimpleNamespace(ifr=True)
+    flight._perf = SimpleNamespace(max_bank_deg=25.0)
+    flight.state.runway_heading = 31.0
+    flight.state.runway_lat = 43.29169845581055
+    flight.state.runway_lon = -8.385761260986328
+    flight._find_runway = lambda state: None
+    flight._centreline_offset_m = lambda state: 2.0
+    flight._field_elevation = lambda state: 326.0
+    flight._vapp = lambda state: 100.0
+    flight._emit = lambda *a, **k: None
+    flight.state.stable_since = time.monotonic() - 3.1
+    state = SimpleNamespace(
+        altitude_agl_ft=150.0, vertical_speed_fpm=-300.0,
+        indicated_airspeed_kt=100.0, bank_deg=2.0,
+        track_true=31.0, heading_true=31.0, on_ground=False,
+        has_position=True, latitude=43.29502, longitude=-8.38308,
+        altitude_ft=468.0,
+        distance_to=lambda lat, lon: 0.3)
+
+    flight._check_stabilized(state)
+    assert flight.state.stabilized is False
+
+
 def test_a_diverging_visual_offset_is_still_unstable():
     flight = _flight()
     flight.session = SimpleNamespace(ifr=False)

@@ -262,6 +262,21 @@ def test_switches_arm_mach_throttle_and_unknown_inputs(xp):
     assert not source._controls.pending
 
 
+def test_armed_altitude_capture_is_released_before_a_vs_path(xp):
+    peer, source = xp
+    peer.values[AP + "altitude_hold_status"] = 1
+    eventually(lambda: source._values["control:altitude_hold_status"] == 1)
+
+    assert source._send("AP_ALT_HOLD_OFF", 0)
+    eventually(lambda: "sim/autopilot/pitch_sync" in peer.commands)
+
+    peer.values[AP + "altitude_hold_status"] = 0
+    eventually(lambda: source._values["control:altitude_hold_status"] == 0)
+    count = peer.commands.count("sim/autopilot/pitch_sync")
+    assert source._send("AP_ALT_HOLD_OFF", 0)
+    assert peer.commands.count("sim/autopilot/pitch_sync") == count
+
+
 def test_altitude_capture_does_not_let_stale_vs_pending_cancel_alt_hold(xp):
     peer, source = xp
     assert source._send("AP_VS_ON", 0)

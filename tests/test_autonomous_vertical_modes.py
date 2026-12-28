@@ -55,6 +55,25 @@ def test_vertical_rate_arms_altitude_capture_after_releasing_alt_hold():
     director.altitude_arm.assert_called_with()
 
 
+def test_visual_path_releases_capture_and_does_not_rearm_it():
+    fo = _shared_fo()
+    director = Mock()
+    director.vs_hold.return_value = True
+    director.sim = SimpleNamespace(
+        value=lambda key: {"control:altitude_hold_status": 1.0}.get(key))
+    fo.director = director
+    state = SimpleNamespace(
+        altitude_ft=950.0, vertical_speed_fpm=-500.0,
+        autopilot=True, autothrottle=False, altitude_agl_ft=600.0)
+
+    fo._apply_flight_director(
+        state, altitude=1.0, vs_fpm=-500.0, arm_capture=False)
+
+    director.alt_hold.assert_called_with(False)
+    director.altitude_arm.assert_not_called()
+    assert fo.state.ap_alt_mode is False
+
+
 def test_level_capture_waits_for_xplane_capture_not_mere_proximity():
     fo = _shared_fo()
     status = {"control:altitude_hold_status": 1.0}

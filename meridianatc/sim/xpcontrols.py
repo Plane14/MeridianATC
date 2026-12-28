@@ -1193,6 +1193,28 @@ class XPlaneControls:
             return value in (0, 1) and source.set_variable(SWITCHES[name], value)
         for root, mode in MODES.items():
             if name in (root + "_ON", root + "_OFF"):
+                if name == "AP_ALT_HOLD_OFF":
+                    # Altitude hold is unusual: 1 is only armed, while the
+                    # generic mode threshold treats anything under 2 as off.
+                    # An armed capture still owns the future of the pitch
+                    # axis -- on a visual final it levels the aeroplane high
+                    # over the runway -- so both 1 and 2 need pitch-sync to
+                    # release the axis before VS can fly the path.
+                    with source._lock:
+                        status = source._values.get("control:altitude_hold_status")
+                    if status is None:
+                        return False
+                    if float(status or 0.0) <= 0.0:
+                        self.pending.pop("alt_hold_release", None)
+                        return True
+                    now = time.monotonic()
+                    pending = self.pending.get("alt_hold_release")
+                    if pending is not None and now < pending:
+                        return True
+                    if not source._command("sim/autopilot/pitch_sync"):
+                        return False
+                    self.pending["alt_hold_release"] = now + 1.0
+                    return True
                 return self._mode(mode, name.endswith("_ON"))
         for root, variable in LIGHTS.items():
             if name in (root + "_ON", root + "_OFF"):

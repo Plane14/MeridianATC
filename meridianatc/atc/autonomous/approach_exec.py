@@ -516,9 +516,13 @@ class ApproachExecMixin:
         # the published legs and reached the visual manoeuvre a hundred
         # feet over the ground. Until the manoeuvre is complete the
         # aeroplane levels at the MDA and stays there.
+        floor_capture = False
+        selector = self._final_alt_bug(recipe.field_elev_ft)
         if getattr(recipe, "circling", False)                 and not getattr(self.state, "circle_done", False):
             floor = recipe.field_elev_ft + float(
                 recipe.circle_minima_ft or recipe.minima_ft or 200.0)
+            selector = max(selector, floor)
+            floor_capture = True
             alt = float(state.altitude_ft or 0.0)
             if alt <= floor + 80.0:
                 vs = max(vs, min(400.0, (floor - alt) * 1.5))
@@ -536,10 +540,11 @@ class ApproachExecMixin:
                          getattr(self.state, "circle_done", False),
                          getattr(self.state, "circling", False))
         self._apply_flight_director(
-            state, altitude=self._final_alt_bug(recipe.field_elev_ft),
+            state, altitude=selector,
             vs_fpm=vs,
             speed_kt=self._approach_speed(state),
-            max_sink_fpm=1800.0)
+            max_sink_fpm=1800.0,
+            arm_capture=floor_capture)
 
     def _established_on_final(self, state, recipe) -> bool:
         """Close on the final's course and centreline, strictly enough
@@ -674,12 +679,18 @@ class ApproachExecMixin:
                 vs = max(vs, limited)
                 if vs >= 0.0:
                     vs = limited
+        floor_capture = bool(floor) or (
+            getattr(recipe, "circling", False)
+            and not getattr(self.state, "circle_done", False))
         self._apply_flight_director(
             state, altitude=altitude,
             vs_fpm=vs,
             heading=self._magnetic(heading, state),
             speed_kt=self._approach_speed(state),
-            max_sink_fpm=1800.0)
+            max_sink_fpm=1800.0,
+            # A stepdown/MDA selector is a real level to capture; the low
+            # runway selector after it is not.
+            arm_capture=floor_capture)
 
     def _fly_visual_final(self, state) -> bool:
         """The final with no procedure behind it: the extended centreline
@@ -852,7 +863,11 @@ class ApproachExecMixin:
             # the final is joined high; the envelope clamp was trimming
             # it back to five hundred the pass after, which is the
             # relax-then-go-around the live LECO final kept showing.
-            max_sink_fpm=1800.0)
+            max_sink_fpm=1800.0,
+            # The field-height altitude bug is deliberately below the
+            # descent path, not a level to capture. Arming it lets the
+            # capture start hundreds of feet early and float the runway.
+            arm_capture=False)
         return True
 
     def _final_lookahead_m(self, state) -> float:
@@ -1352,8 +1367,11 @@ class ApproachExecMixin:
     @staticmethod
     def _final_alt_bug(elev_ft: float) -> float:
         """Where the altitude selector sits while a path is flown down:
-        under the aeroplane, at the field. Left at the altitude the
-        final was joined from, the autopilot's capture holds the
-        aeroplane there and the path's vertical speed is never flown."""
-        return max(1.0, float(int(max(0.0, elev_ft) / 100.0) * 100))
+        far enough under the runway that capture cannot own the flare.
+        Left at the altitude the final was joined from, the autopilot's
+        capture holds the aeroplane there and the path's vertical speed is
+        never flown. A selector merely at field elevation is still a
+        capture target: X-Plane begins that capture hundreds of feet early,
+        which is exactly the high float a visual final must not have."""
+        return max(1.0, float(elev_ft or 0.0) - 1000.0)
 
