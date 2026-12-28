@@ -358,7 +358,42 @@
             "off",
             "check"
           ],
-          "execution": "manual"
+          "note": "The exterior inspection's high-intensity light test does not leave the landing, taxi or strobe lights burning; navigation and beacon lights remain as required.",
+          "check": [
+            {
+              "var": "landing_light",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "taxi_light",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "strobe_light",
+              "op": "eq",
+              "value": false
+            }
+          ],
+          "action": [
+            {
+              "var": "landing_light",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "taxi_light",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "strobe_light",
+              "op": "eq",
+              "value": false
+            }
+          ],
+          "execution": "verified"
         },
         {
           "challenge": "Battery Switch",

@@ -755,6 +755,18 @@ def test_reference_engine_start_sequences_are_not_before_start_circular_gates():
     assert "12% turbine rpm" in start_text.lower()
 
 
+def test_kingair_all_switches_off_retracts_inspection_light_test():
+    kingair = checklist_files.load("turboprop_twin", "BE9L",
+                                   title="King Air C90B", simulator="xplane")
+    item = next(it for it in kingair.checklists["before_start"].items
+                if _words_en(it.challenge) == "All Switches")
+    expected = {("landing_light", False), ("taxi_light", False),
+                ("strobe_light", False)}
+    assert item.execution == "verified"
+    assert {(check.var, check.value) for check in item.checks} == expected
+    assert {(check.var, check.value) for check in item.actions} == expected
+
+
 def test_challenger_650_has_a_type_card_and_zibo_matches_zibo_titles():
     assert "xplane-challenger-650.json" in [
         p.name for p in checklist_files._add_ons("Challenger 650", "CL60", "xplane")]
