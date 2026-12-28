@@ -884,3 +884,10 @@ def test_turb_eng_ignition_switch_drives_igniter_and_command(xp):
     assert not source.set_variable("TURB ENG IGNITION SWITCH:1", -1.0)
     assert not source.set_variable("TURB ENG IGNITION SWITCH:1", 3.0)
     assert (len(peer.writes), len(peer.commands)) == before
+
+
+def test_robinson_cyclic_friction_writes_its_custom_dataref(xp):
+    peer, source = xp
+    assert source.set_variable("ROTOR CYCLIC FRICTION RATIO", 0.01)
+    eventually(lambda: any(path == "laminar/r22/cyclic_friction_ratio" and value == pytest.approx(0.01)
+                       for path, value in peer.writes))

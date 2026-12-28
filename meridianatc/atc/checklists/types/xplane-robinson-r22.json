@@ -214,16 +214,42 @@
             "on",
             "set"
           ],
-          "execution": "manual"
+          "execution": "verified",
+          "note": "R22 POH Before Starting Engine. The model animates its fuel-selector knob from X-Plane fuel selector ALL.",
+          "check": {
+            "var": "fuel_selector",
+            "op": "in",
+            "value": [
+              1
+            ]
+          },
+          "action": {
+            "var": "fuel_selector",
+            "op": "in",
+            "value": [
+              1
+            ]
+          }
         },
         {
-          "challenge": "Cyclic Friction",
+          "challenge": "Cyclic/Collective Friction",
           "response": "off",
           "accept": [
             "off",
             "set"
           ],
-          "execution": "manual"
+          "execution": "verified",
+          "note": "R22 POH Before Starting Engine: cyclic/collective friction OFF. The X-Plane model publishes only cyclic friction; collective friction is not modelled.",
+          "check": {
+            "var": "rotor_cyclic_friction_ratio",
+            "op": "max",
+            "value": 0.02
+          },
+          "action": {
+            "var": "rotor_cyclic_friction_ratio",
+            "op": "max",
+            "value": 0.02
+          }
         },
         {
           "challenge": "Cyclic, Collective, Pedals",
@@ -256,17 +282,37 @@
             "on",
             "down"
           ],
-          "note": "POH Before Starting Engine.",
-          "execution": "manual"
+          "note": "R22 POH Before Starting Engine. The X-Plane model does not publish or implement a collective-friction control; the physical collective is held full down.",
+          "execution": "verified",
+          "check": {
+            "var": "rotor_collective_ratio",
+            "op": "max",
+            "value": 0.1
+          },
+          "action": {
+            "var": "collective_position",
+            "op": "max",
+            "value": 10
+          }
         },
         {
           "challenge": "Cyclic and Pedals",
-          "response": "neutral",
+          "response": "neutral, cyclic friction on",
           "accept": [
             "check"
           ],
-          "note": "POH: cyclic neutral with friction on, pedals neutral.",
-          "execution": "manual"
+          "note": "R22 POH Before Starting Engine: cyclic neutral with friction ON, pedals neutral. Neutral input positions remain pilot-observed; the cyclic friction control is physical.",
+          "execution": "verified",
+          "check": {
+            "var": "rotor_cyclic_friction_ratio",
+            "op": "min",
+            "value": 0.98
+          },
+          "action": {
+            "var": "rotor_cyclic_friction_ratio",
+            "op": "min",
+            "value": 0.98
+          }
         },
         {
           "challenge": "Governor",
@@ -596,8 +642,18 @@
           "accept": [
             "off"
           ],
-          "note": "POH Starting Engine and Run-Up.",
-          "execution": "manual"
+          "note": "R22 POH engine-start/warm-up sequence: cyclic and collective friction OFF before governor ON. The X-Plane model publishes only cyclic friction.",
+          "execution": "verified",
+          "check": {
+            "var": "rotor_cyclic_friction_ratio",
+            "op": "max",
+            "value": 0.02
+          },
+          "action": {
+            "var": "rotor_cyclic_friction_ratio",
+            "op": "max",
+            "value": 0.02
+          }
         },
         {
           "challenge": "Governor",
@@ -900,8 +956,18 @@
             "on",
             "down"
           ],
-          "note": "POH Shutdown Procedure.",
-          "execution": "manual"
+          "note": "R22 POH shutdown. Collective friction is not implemented by the X-Plane model; collective position is verified at the rotor.",
+          "execution": "verified",
+          "check": {
+            "var": "rotor_collective_ratio",
+            "op": "max",
+            "value": 0.1
+          },
+          "action": {
+            "var": "collective_position",
+            "op": "max",
+            "value": 10
+          }
         },
         {
           "challenge": "Engine RPM",
@@ -919,8 +985,18 @@
             "on",
             "set"
           ],
-          "note": "POH: cyclic and pedals neutral, friction on.",
-          "execution": "manual"
+          "note": "R22 POH shutdown: cyclic friction ON.",
+          "execution": "verified",
+          "check": {
+            "var": "rotor_cyclic_friction_ratio",
+            "op": "min",
+            "value": 0.98
+          },
+          "action": {
+            "var": "rotor_cyclic_friction_ratio",
+            "op": "min",
+            "value": 0.98
+          }
         },
         {
           "challenge": "Governor",

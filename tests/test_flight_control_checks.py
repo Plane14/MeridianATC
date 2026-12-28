@@ -109,3 +109,16 @@ def test_surface_readbacks_are_mapped_in_both_simulators():
     assert "RUDDER_PEDAL_POSITION" in SimConnectSource.OUR_VARIABLES
     assert SimConnectSource._convert(16383, "axis16k", "control_roll_ratio") == 1.0
     assert SimConnectSource._convert(-16383, "axis16k", "control_roll_ratio") == -1.0
+
+
+def test_piston_rotorcraft_check_includes_throttle_full_travel():
+    steps = ChecklistsMixin._control_check_steps(True, piston=True)
+    names = [step[0] for step in steps]
+    assert names[-3:] == ["throttle_open", "throttle_closed", "centre"]
+    assert "throttle_open" not in [
+        step[0] for step in ChecklistsMixin._control_check_steps(True, piston=False)]
+
+
+def test_robinson_friction_and_collective_readbacks_are_mapped():
+    assert DATAREFS["rotor_cyclic_friction_ratio"][0] == "laminar/r22/cyclic_friction_ratio"
+    assert DATAREFS["rotor_collective_ratio"][0] == "laminar/r22/rotor_collective_ratio"

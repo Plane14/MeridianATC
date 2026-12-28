@@ -454,7 +454,7 @@ class ChecklistsMixin(GroundControlMixin):
                 and not any(word in text for word in ("lock", "gust")))
 
     @staticmethod
-    def _control_check_steps(rotorcraft: bool):
+    def _control_check_steps(rotorcraft: bool, piston: bool = False):
         if rotorcraft:
             return (
                 ("collective_up", {"collective": 100.0}, "collective_up"),
@@ -465,6 +465,13 @@ class ChecklistsMixin(GroundControlMixin):
                 ("cyclic_forward", {"elevator": -1.0}, "pitch_down"),
                 ("pedal_right", {"rudder": 1.0}, "yaw_right"),
                 ("pedal_left", {"rudder": -1.0}, "yaw_left"),
+            ) + ((
+                # Piston rotorcraft prove the twist-grip throttle through
+                # full travel before start; turbine throttle detents are
+                # mode controls and are not swept.
+                ("throttle_open", {"throttle": 1.0}, "throttle_open"),
+                ("throttle_closed", {"throttle": 0.0}, "throttle_closed"),
+            ) if piston else ()) + (
                 ("centre", {}, None),
             )
         return (
@@ -489,6 +496,7 @@ class ChecklistsMixin(GroundControlMixin):
             "control_pitch": float(getattr(state, "control_pitch_ratio", 0.0) or 0.0),
             "control_yaw": float(getattr(state, "control_yaw_ratio", 0.0) or 0.0),
             "collective": float(getattr(state, "collective_position", 0.0) or 0.0),
+            "throttle": float(getattr(state, "throttle_pct", 0.0) or 0.0),
         }
 
     def _control_direction_correct(self, kind: str, positions, baseline,
@@ -514,6 +522,8 @@ class ChecklistsMixin(GroundControlMixin):
                 "yaw_left": positions["control_yaw"] <= -limit,
                 "collective_up": positions["collective"] >= 80.0,
                 "collective_down": positions["collective"] <= 20.0,
+                "throttle_open": positions["throttle"] >= 80.0,
+                "throttle_closed": positions["throttle"] <= 20.0,
             }.get(kind, True)
         threshold = 5.0
         dl = positions["left"] - baseline.get("left", 0.0)
@@ -540,6 +550,8 @@ class ChecklistsMixin(GroundControlMixin):
         if "collective" in commands:
             send_collective(d.send, float(commands["collective"]),
                             xplane=source_is_xplane(self, state))
+        if "throttle" in commands:
+            d.throttle(float(commands["throttle"]))
 
     def _flight_control_check_pending(self, state, item, card: str,
                                       now: float) -> bool:
@@ -567,7 +579,8 @@ class ChecklistsMixin(GroundControlMixin):
         if check.get("done"):
             self._flight_control_check_active = False
             return False
-        steps = self._control_check_steps(rotorcraft)
+        steps = self._control_check_steps(
+            rotorcraft, piston=rotorcraft and state.engine_type == 0)
         index = int(check.get("step", 0))
         if index >= len(steps):
             check["done"] = True
@@ -857,6 +870,9 @@ class ChecklistsMixin(GroundControlMixin):
                 b"ROTOR_CLUTCH_SWITCH_SET", 1 if want_on else 0),
             "rotor_governor_on": lambda: d.send(
                 b"ROTOR_GOV_SWITCH_ON" if want_on else b"ROTOR_GOV_SWITCH_OFF", 0),
+            "rotor_cyclic_friction_ratio": lambda: d.write(
+                "ROTOR CYCLIC FRICTION RATIO",
+                1.0 if want_on else 0.01),
             "engines_running": lambda: (
                 (want_on or parked)
                 and self._engines_for_checklist(want_on, state)),

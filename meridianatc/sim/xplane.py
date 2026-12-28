@@ -372,6 +372,8 @@ DATAREFS = {
     "right_aileron_deflection_deg": ("sim/flightmodel2/wing/aileron1_deg[1]", 1),
     "elevator_deflection_deg": ("sim/flightmodel2/wing/elevator1_deg[8]", 1),
     "rudder_deflection_deg": ("sim/flightmodel2/wing/rudder1_deg[10]", 1),
+    "rotor_cyclic_friction_ratio": ("laminar/r22/cyclic_friction_ratio", 1),
+    "rotor_collective_ratio": ("laminar/r22/rotor_collective_ratio", 1),
     "control_roll_ratio": ("sim/cockpit2/controls/yoke_roll_ratio", 1),
     "control_pitch_ratio": ("sim/cockpit2/controls/yoke_pitch_ratio", 1),
     "fuel_selector": ("sim/cockpit2/fuel/fuel_tank_selector", 1),
@@ -2157,6 +2159,8 @@ class XPlaneSource:
             value = float(value)
             if not math.isfinite(value):
                 return False
+            if name == "ROTOR CYCLIC FRICTION RATIO":
+                return self._dref("laminar/r22/cyclic_friction_ratio", value)
             # The add-on watches its own dataref for this switch, not
             # the stock actuator the WRITABLE table names.
             if (path := XP_WRITE_ALIASES.get(self._model,

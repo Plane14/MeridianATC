@@ -456,6 +456,11 @@ class AircraftState(_ExtraEngines):
     # the governor was last demanding. None means the sim never said.
     rotor_governor_on: bool | None = None
     rotor_gov_target_pct: float = 0.0
+    # Robinson's own control-friction and true rotor-collective ratios
+    # where the model publishes them. None means unpublished; these are
+    # not substitutes for the generic lever channels on other aircraft.
+    rotor_cyclic_friction_ratio: float | None = None
+    rotor_collective_ratio: float | None = None
     # The rest of the cockpit the checklists name, engine one first like
     # engines_running. Every one of them is None until the simulator has
     # said -- and stays None on a sim or model that never publishes it --
