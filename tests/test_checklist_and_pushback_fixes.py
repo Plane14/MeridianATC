@@ -1244,3 +1244,15 @@ def test_turboprop_start_does_not_finish_before_the_starter_cut_line():
     assert h._engine_start_procedure is None
     h.director.starter.assert_any_call(False, 2)
     h.director.write.assert_any_call("TURB ENG IGNITION SWITCH:2", 0.0, unit=None)
+
+
+def test_airbus_a330_apu_master_rows_check_the_apu_not_the_battery():
+    import json
+    from pathlib import Path
+
+    data = json.loads((Path("meridianatc/atc/checklists/types/airbus-a330.json")).read_text())
+    rows = [item for card in data["checklists"].values()
+            for item in card.get("items", ())
+            if item.get("challenge") == "APU Master Switch"]
+    assert rows
+    assert {row["check"]["var"] for row in rows} == {"apu_on"}

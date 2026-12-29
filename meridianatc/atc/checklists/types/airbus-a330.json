@@ -191,7 +191,7 @@
           ],
           "note": "APU Start (iniBuilds manual p. 114)",
           "check": {
-            "var": "battery_master",
+            "var": "apu_on",
             "op": "eq",
             "value": true
           },
@@ -1967,7 +1967,7 @@
             "off"
           ],
           "check": {
-            "var": "battery_master",
+            "var": "apu_on",
             "op": "eq",
             "value": false
           },
@@ -4831,7 +4831,7 @@
             "off"
           ],
           "check": {
-            "var": "battery_master",
+            "var": "apu_on",
             "op": "eq",
             "value": false
           },
