@@ -10,7 +10,7 @@ import pytest
 from meridianatc.atc import aircraft_class, checklist_files
 from meridianatc.atc import interphone as ip
 from meridianatc.atc import profile as flight_profile
-from meridianatc.atc.autonomous import AutonomousState
+from meridianatc.atc.autonomous import AutonomousPhase, AutonomousState
 from meridianatc.atc.autonomous.checklists import ChecklistsMixin
 from meridianatc.atc.checklist import ChecklistRunner
 from meridianatc.atc.checklist_files import Book, Check, Checklist, Item
@@ -840,3 +840,18 @@ def test_manual_threshold_does_not_deadlock_after_the_procedure_is_done():
     fo = _Harness()
     assert not fo._engine_start_condition_pending(
         runner, item, SimpleNamespace(eng2_n2_pct=None))
+
+
+def test_the_takeoff_autopilot_line_waits_for_the_climb_handover():
+    """The card's AP line is not a 300-foot licence to capture a transient."""
+    fo = _Harness()
+    fo.state = AutonomousState()
+    fo.state.phase = AutonomousPhase.TAKEOFF
+    runner = SimpleNamespace(running="takeoff")
+    item = Item({"en": "Autopilot 1"}, {"en": "on"},
+                checks=(Check("autopilot", "eq", True),))
+    state = SimpleNamespace(on_ground=False, altitude_agl_ft=500.0)
+
+    assert fo._phase_condition_pending(runner, item, state)
+    fo.state.phase = AutonomousPhase.CLIMB
+    assert not fo._phase_condition_pending(runner, item, state)

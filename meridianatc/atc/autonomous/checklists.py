@@ -8,6 +8,7 @@ from contextlib import suppress
 from ...sim.adapters.rotorcraft import send_collective, source_is_xplane
 from ...sim.state import combustion
 from ._shared import (
+    AutonomousPhase,
     _reported_slots,
     engine_number_from_text,
     holds,
@@ -407,8 +408,7 @@ class ChecklistsMixin(GroundControlMixin):
         since = float(getattr(self, "_checklist_item_since", now) or now)
         return now - since < amount
 
-    @staticmethod
-    def _phase_condition_pending(runner, item, state) -> bool:
+    def _phase_condition_pending(self, runner, item, state) -> bool:
         """A verified line whose procedure time has not arrived yet."""
         expected_of = getattr(runner, "_expected", None)
         on_ground = bool(getattr(state, "on_ground", False))
@@ -442,6 +442,20 @@ class ChecklistsMixin(GroundControlMixin):
                 ap_agl = 400.0 if "400" in text else 100.0 if "100" in text else 300.0
                 if on_ground or agl < ap_agl:
                     return True
+                if running in {"takeoff", "after_takeoff"}:
+                    # The takeoff card's autopilot line is the end of the
+                    # hand-flown initial climb, not a 300-foot interrupt in
+                    # the middle of it. The initial-climb controller owns a
+                    # continuous-hold stability gate and engages the AP when
+                    # it hands the aeroplane over; answering the line merely
+                    # because the height window opened captures a transient
+                    # zero rate/speed and leaves the simple plant level while
+                    # the phase machine is still waiting for the handover.
+                    if getattr(self.state, "phase", None) in (
+                            AutonomousPhase.TAKEOFF,
+                            AutonomousPhase.LINE_UP,
+                            AutonomousPhase.HOLDING_SHORT):
+                        return True
         return False
 
     @staticmethod

@@ -292,7 +292,7 @@ def test_a_climb_under_the_transport_gate_still_comes_clean():
     assert plant.flaps == 0
     # A jet's gate is untouched: the transport schedule still wants
     # V2+20 before the flap moves.
-    fo._perf = replace(fo._perf, climb_kt=165.0)
+    fo._perf = replace(fo._perf, climb_kt=165.0, cruise_kt=430.0)
     fo.state.vr_kt, fo.state.v2_kt = 132.0, 141.0
     assert fo._flap_up_kt() == 161.0
     # A slow ultralight whose inherited class climb figure is faster than

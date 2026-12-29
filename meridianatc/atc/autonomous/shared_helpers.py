@@ -814,10 +814,10 @@ class SharedHelpersMixin:
         cruise = float(getattr(self.performance, "cruise_kt", 0.0) or 0.0)
         # A generic class climb figure can exceed a slow type's real cruise
         # (the 75 kt Hawk Arrow inherits an ordinary piston-single climb).
-        # Use the lower positive figure: a retract gate above the speed the
-        # airframe can ever reach is a permanent dirty-wing energy trap.
+        # Use the lower positive figure: a retract gate at or above the speed
+        # the airframe can ever reach is a permanent dirty-wing energy trap.
         reference = min(x for x in (climb, cruise) if x > 0.0)             if climb > 0.0 or cruise > 0.0 else 0.0
-        if reference and gate > reference:
+        if reference and gate >= reference:
             gate = max((self.state.vr_kt or 0.0) + 5.0, reference - 15.0)
         return gate
 
