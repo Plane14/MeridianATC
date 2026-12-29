@@ -1256,3 +1256,17 @@ def test_airbus_a330_apu_master_rows_check_the_apu_not_the_battery():
             if item.get("challenge") == "APU Master Switch"]
     assert rows
     assert {row["check"]["var"] for row in rows} == {"apu_on"}
+
+
+def test_c208_engine_start_does_not_run_the_external_power_alternative():
+    import json
+    from pathlib import Path
+
+    data = json.loads((Path(
+        "meridianatc/atc/checklists/types/cessna-208-caravan.json")).read_text())
+    rows = data["checklists"]["engine_start"]["items"]
+    assert rows
+    assert not any(row.get("challenge") == "Auxiliary Power Unit"
+                   for row in rows)
+    assert not any(row.get("challenge") == "Battery Switch"
+                   and row.get("response") == "off" for row in rows)
