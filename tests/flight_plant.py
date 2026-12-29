@@ -190,7 +190,10 @@ class Plant:
                 eng["n2"] = eng["n1"]
                 eng["rpm"] = eng["n1"] * 20.0
             elif self.propulsion in ("jet", "electric"):
-                fuel_on = (eng["mixture"] >= 50.0 or eng["fuel_valve"]) \
+                # In a jet the mixture/start lever is the fuel control
+                # lever. A separate tank/spar valve left open upstream
+                # must not keep combustion alive after that lever is cut.
+                fuel_on = eng["mixture"] >= 50.0 \
                     and (self.fuel_capacity_gal <= 0.0 or self.fuel_total_gal > 0.0)
                 if self.propulsion == "electric":
                     fuel_on = bool(self.systems.get("battery_master"))
