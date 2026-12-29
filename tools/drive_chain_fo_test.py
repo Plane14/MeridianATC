@@ -1125,6 +1125,12 @@ def main():
     start_elev = float(getattr(airport, "elev_ft", 0.0) or 0.0)
     start_heading = 0.0
     start_layout = ground_layouts.get(first["origin"])
+    if catalog_profile.flight_mode == "powered_lift":
+        # VTOL ground taxi is not modelled: a stand spawn at a towered
+        # field deadlocks the departure behind an unanswerable taxi
+        # instruction, so the chain starts where a positioned VTOL
+        # aircraft would -- clear of the pavement, near the field.
+        start_layout = None
     if start_layout is not None and start_layout.stands:
         # The airport reference point is often grass or a runway at a large
         # field. A validation departure starts where the live simulator
