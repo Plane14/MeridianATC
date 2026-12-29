@@ -1225,6 +1225,7 @@ class RotorcraftFlight:
         self._side_want_kt = 0.0
         if stage != "landing":
             self._spot_nearest_nm = 99.0
+        self._approach_speed_cap = None
         if not (preserve_capture and stage == "hover"):
             self.state.stage_entered_at = time.monotonic()
         for pid in getattr(self, "_pids", {}).values():
@@ -3954,6 +3955,14 @@ class RotorcraftFlight:
         from .trajectory import stopping_speed_kt
         speed = stopping_speed_kt(dist, final_kt=12.0, decel_kt_s=0.9167,
                                   cap_kt=self.state.ias_approach_kt)
+        # The deceleration is monotonic. Once the spot has been overshot
+        # or the bearing swings, distance grows again; recomputing the
+        # stopping speed from the larger distance otherwise commands the
+        # helicopter back up toward approach speed and turns the final
+        # into a powered orbit.
+        cap = getattr(self, "_approach_speed_cap", None)
+        speed = min(speed, cap) if cap is not None else speed
+        self._approach_speed_cap = speed
         # The rate the line asks for at this groundspeed, never more
         # than the profile's descent onto a spot allows near the ground.
         vs = -gs * 101.3 * (APPROACH_FT_PER_NM / 6076.0) \
