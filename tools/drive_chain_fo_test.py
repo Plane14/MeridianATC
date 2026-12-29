@@ -641,6 +641,100 @@ class SimAdapter:
         return _log
 
 
+def _runway_frames(navdb, ident: str, airport):
+    """Simple runway rectangles used only to avoid spawning on pavement."""
+    try:
+        rows = navdb.runways(ident)
+    except Exception:
+        rows = []
+    frames = []
+    for row in rows or []:
+        try:
+            length_m = float(row.length_ft or 0.0) * 0.3048
+            width_m = float(row.width_ft or 100.0) * 0.3048
+        except Exception:
+            continue
+        if length_m <= 0.0:
+            continue
+        le_lat, le_lon = getattr(row, "le_lat", None), getattr(row, "le_lon", None)
+        he_lat, he_lon = getattr(row, "he_lat", None), getattr(row, "he_lon", None)
+        course = None
+        if le_lat is not None and le_lon is not None \
+                and he_lat is not None and he_lon is not None:
+            from meridianatc.navdata.build import bearing_deg
+            course = bearing_deg(float(le_lat), float(le_lon),
+                                 float(he_lat), float(he_lon))
+            start = (float(le_lat), float(le_lon))
+        else:
+            course = getattr(row, "le_heading", None) \
+                or getattr(row, "he_heading", None)
+            if course is None:
+                continue
+            from meridianatc.navdata.build import project
+            # Endpoint coordinates are absent for many small fields. Their
+            # database row is still centred on the airport reference, so
+            # synthesise the low-end threshold from the published length.
+            start = project(float(getattr(airport, "lat", 0.0) or 0.0),
+                            float(getattr(airport, "lon", 0.0) or 0.0),
+                            (float(course) + 180.0) % 360.0,
+                            length_m / 2.0 / 1852.0)
+        frames.append((start[0], start[1], float(course),
+                       length_m, width_m))
+    return frames
+
+
+def _runway_lateral_margin(lat: float, lon: float, frames,
+                           edge_pad_m: float = 60.0,
+                           end_pad_m: float = 100.0) -> float:
+    """Metres beyond the padded edge of the most constraining runway."""
+    from meridianatc.atc import auto_nav
+    margin = float("inf")
+    for rwy_lat, rwy_lon, course, length_m, width_m in frames:
+        frame = auto_nav.align(lat, lon, rwy_lat, rwy_lon, course)
+        if -end_pad_m <= frame["along_m"] <= length_m + end_pad_m:
+            margin = min(margin, abs(frame["offset_m"])
+                         - (width_m * 0.5 + edge_pad_m))
+    return margin
+
+
+def _inside_runway(lat: float, lon: float, frames,
+                   edge_pad_m: float = 60.0,
+                   end_pad_m: float = 100.0) -> bool:
+    return _runway_lateral_margin(
+        lat, lon, frames, edge_pad_m, end_pad_m) <= 0.0
+
+
+def _off_pavement_start(navdb, airport, lat: float, lon: float):
+    """Move a ramp-less spawn off any runway rectangle it happens to occupy.
+
+    OurAirports' reference point is the centre of the field, which at many
+    airports is literally between or on parallel runways. Starting the
+    scripted aircraft there manufactures a runway incursion before the first
+    taxi write. Real stand coordinates come from simulator ground data when
+    available; this geometric fallback is only the no-sim ramp substitute.
+    """
+    frames = _runway_frames(navdb, getattr(airport, "ident", ""), airport)
+    if not frames or not _inside_runway(lat, lon, frames):
+        return lat, lon, False
+    from meridianatc.navdata.build import project
+    best = None
+    for dist_m in (100.0, 150.0, 220.0, 320.0, 450.0, 650.0):
+        for bearing in range(0, 360, 15):
+            cand_lat, cand_lon = project(lat, lon, float(bearing),
+                                         dist_m / 1852.0)
+            if _inside_runway(cand_lat, cand_lon, frames):
+                continue
+            # Prefer lateral margin, then nearness. The bearing itself is
+            # irrelevant; real apron side information is unavailable here.
+            margin = _runway_lateral_margin(cand_lat, cand_lon, frames)
+            score = min(120.0, margin) * 4.0 - dist_m
+            if best is None or score > best[0]:
+                best = (score, cand_lat, cand_lon)
+        if best is not None:
+            return best[1], best[2], True
+    return lat, lon, False
+
+
 def sync_state(source, p, engines: int = 2):
     st = p.state()
     values = {field.name: getattr(st, field.name)
@@ -741,7 +835,7 @@ def arguments():
                         help="simulator aircraft title used for exact stock/add-on checklist matching")
     parser.add_argument("--timeout", type=float, default=3600.0)
     parser.add_argument("--label", default="")
-    parser.add_argument("--start-offset-nm", type=float, default=0.5,
+    parser.add_argument("--start-offset-nm", type=float, default=0.0,
                         help="place the no-sim stand this far northeast of the airport reference")
     parser.add_argument("--live-traffic", action="store_true",
                         help="keep online/simulator-observed traffic enabled")
@@ -885,6 +979,12 @@ def main():
         from meridianatc.navdata.build import project
         start_lat, start_lon = project(start_lat, start_lon, 45.0,
                                        args.start_offset_nm)
+    else:
+        start_lat, start_lon, moved = _off_pavement_start(
+            navdb, airport, start_lat, start_lon)
+        if moved:
+            note(f"airport reference is runway pavement; start moved clear "
+                 f"to {start_lat:.5f},{start_lon:.5f}")
     engine_count, propulsion = powerplant_for(type_code)
     engine_count = args.engine_count or engine_count
     propulsion = args.propulsion or propulsion
