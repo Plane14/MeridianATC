@@ -438,6 +438,9 @@ class FlightSession:
     # Whether the pilot named the side themselves ("left traffic"), which
     # wins over the published side for the rest of the circuit.
     pattern_direction_said: bool = False
+    # The side a departing VFR pilot asked to leave the circuit on
+    # ("right downwind"), approved with the takeoff clearance.
+    vfr_turnout: str = ""
     pattern_leg: str = ""
     # Staying in the circuit: touch-and-goes, the option, closed traffic.
     pattern_work: bool = False

@@ -42,6 +42,13 @@ class DispatchMixin:
         self._hear_procedure(parsed, session)
         self._current_runway_heard(parsed, session, station)
 
+        # A VFR departure asking for the side it leaves the circuit on --
+        # said with the taxi call or to the tower when ready, and approved
+        # with the takeoff clearance either way.
+        turnout = getattr(parsed, "values", {}).get("departure_turnout")
+        if turnout and not session.ifr:
+            session.vfr_turnout = turnout
+
         # An aerodrome traffic frequency has nobody on it, so nothing is said
         # on it -- including "say again". Answering only the transmissions it
         # failed to parse was the worst of both: silence when the pilot got it

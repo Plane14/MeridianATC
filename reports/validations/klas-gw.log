@@ -3590,3 +3590,715 @@ LOG meridianatc.atc.autonomous._shared: telem: lat 36.08287 lon -115.16475 hdg 3
 LOG meridianatc.engine._shared: state trace: 55 parameter changes
 LOG meridianatc.atc.autonomous._shared: telem: lat 36.08287 lon -115.16475 hdg 346 trk 0 gs 0.0 ias 0 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
 LOG meridianatc.engine._shared: state trace: 4 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08287 lon -115.16475 hdg 346 trk 0 gs 0.0 ias 0 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 4 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08287 lon -115.16475 hdg 346 trk 0 gs 0.0 ias 0 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+  .. holding_short/ pos=36.0829,-115.1647 ias=0 alt=2181 vs=0 hdg=-14 lever=0.00 brake=0.00 park=True blk=False inb=False contacts=0 cto=True rej=False sph=takeoff aligned=False eng=True pend=True/False elev=0.00 pitch=0.0 card=- open=- defr=0 act=- writes=60245 chk=//:- idx=? obj=?/? since=18.1/21.7 done=['after_start', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,24.1,24.1) e2=(None,-1.0,-1.0) xpdr=4
+  [pilot] cleared for takeoff runway 1 left, at taxiway Uniform, Beeline eight Kilo Alpha.
+LOG meridianatc.atc.autonomous._shared: Autonomous phase: holding_short -> line_up (deterministic)
+  [info] Autonomous: line_up
+=== phase line_up sub= t=1074s pos=36.0829,-115.1647 alt=2181 ias=0 hdg=-14
+LOG meridianatc.atc.autonomous._shared: lineup walk: n 4 synth False hdg 350.9716033101753 xt 40.6 done False along 973 endalong 1193 ld False
+LOG meridianatc.atc.autonomous._shared: steer: hdg 346 want 351 err +5 rate +0.0 pedal +0.09 gs 0.0->10.0 kt at 36.08287 -115.16475 thr 0
+LOG meridianatc.atc.autonomous._shared: lineup gate unmet: off 106.1 need<4.0 along 973.1 need>-40 hdg_err 39.1 need<4 swing 0.0 need<2 gs 0.0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 346 want 351 err +5 rate +0.0 pedal +0.09 gs 0.4->10.0 kt at 36.08287 -115.16475 thr 18
+LOG meridianatc.engine._shared: state trace: 51 parameter changes
+LOG meridianatc.atc.autonomous._shared: steer: hdg 346 want 351 err +5 rate +1.2 pedal +0.09 gs 1.0->10.0 kt at 36.08287 -115.16475 thr 23
+LOG meridianatc.atc.autonomous._shared: steer: hdg 347 want 351 err +4 rate +1.7 pedal +0.08 gs 1.6->10.0 kt at 36.08287 -115.16475 thr 27
+LOG meridianatc.atc.autonomous._shared: steer: hdg 347 want 351 err +4 rate +1.8 pedal +0.06 gs 2.3->10.0 kt at 36.08287 -115.16475 thr 29
+LOG meridianatc.atc.autonomous._shared: steer: hdg 348 want 351 err +3 rate +1.8 pedal +0.05 gs 2.9->10.0 kt at 36.08288 -115.16475 thr 25
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08288 lon -115.16475 hdg 348 trk 348 gs 3.4 ias 3 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 21% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 348 want 351 err +3 rate +1.6 pedal +0.05 gs 3.4->10.0 kt at 36.08288 -115.16475 thr 21
+LOG meridianatc.atc.autonomous._shared: steer: hdg 349 want 351 err +3 rate +1.5 pedal -0.00 gs 3.8->10.0 kt at 36.08288 -115.16475 thr 20
+LOG meridianatc.atc.autonomous._shared: steer: hdg 349 want 351 err +2 rate +1.7 pedal -0.01 gs 4.4->10.0 kt at 36.08289 -115.16475 thr 20
+LOG meridianatc.atc.autonomous._shared: steer: hdg 349 want 352 err +2 rate +1.4 pedal -0.00 gs 4.9->10.0 kt at 36.08290 -115.16475 thr 20
+LOG meridianatc.atc.autonomous._shared: steer: hdg 350 want 352 err +2 rate +1.2 pedal -0.00 gs 5.3->10.0 kt at 36.08290 -115.16476 thr 20
+LOG meridianatc.atc.autonomous._shared: steer: hdg 350 want 352 err +2 rate +1.1 pedal -0.00 gs 5.7->10.0 kt at 36.08291 -115.16476 thr 20
+LOG meridianatc.atc.autonomous._shared: steer: hdg 350 want 352 err +2 rate +1.0 pedal +0.03 gs 6.1->10.0 kt at 36.08292 -115.16476 thr 20
+LOG meridianatc.atc.autonomous._shared: steer: hdg 350 want 352 err +2 rate +0.9 pedal +0.03 gs 6.6->10.0 kt at 36.08292 -115.16476 thr 20
+LOG meridianatc.atc.autonomous._shared: steer: hdg 350 want 352 err +2 rate +0.8 pedal +0.03 gs 7.0->10.0 kt at 36.08293 -115.16476 thr 20
+LOG meridianatc.atc.autonomous._shared: steer: hdg 351 want 352 err +2 rate +0.8 pedal +0.02 gs 7.4->10.0 kt at 36.08294 -115.16476 thr 20
+LOG meridianatc.atc.autonomous._shared: steer: hdg 351 want 352 err +1 rate +0.9 pedal +0.00 gs 7.9->10.0 kt at 36.08295 -115.16477 thr 20
+LOG meridianatc.atc.autonomous._shared: steer: hdg 351 want 353 err +1 rate +0.8 pedal +0.00 gs 8.3->10.0 kt at 36.08296 -115.16477 thr 19
+LOG meridianatc.atc.autonomous._shared: steer: hdg 351 want 353 err +1 rate +0.7 pedal +0.00 gs 8.6->10.0 kt at 36.08297 -115.16477 thr 18
+LOG meridianatc.atc.autonomous._shared: steer: hdg 351 want 353 err +1 rate +0.7 pedal +0.00 gs 9.0->10.0 kt at 36.08298 -115.16477 thr 18
+LOG meridianatc.atc.autonomous._shared: steer: hdg 352 want 353 err +1 rate +0.7 pedal +0.00 gs 9.3->10.0 kt at 36.08299 -115.16477 thr 18
+LOG meridianatc.atc.autonomous._shared: steer: hdg 352 want 353 err +1 rate +0.6 pedal +0.00 gs 9.6->10.0 kt at 36.08300 -115.16478 thr 18
+LOG meridianatc.engine._shared: state trace: 16 parameter changes
+LOG meridianatc.atc.autonomous._shared: steer: hdg 352 want 353 err +1 rate +0.6 pedal +0.00 gs 9.9->10.0 kt at 36.08301 -115.16478 thr 18
+LOG meridianatc.atc.autonomous._shared: steer: hdg 352 want 353 err +1 rate +0.6 pedal +0.00 gs 10.2->10.0 kt at 36.08302 -115.16478 thr 18
+LOG meridianatc.atc.autonomous._shared: steer: hdg 352 want 354 err +1 rate +0.6 pedal +0.00 gs 10.5->10.0 kt at 36.08303 -115.16478 thr 18
+LOG meridianatc.atc.autonomous._shared: chain: phase=line_up sub= gs=10.8kt lat=36.08305 lon=-115.16478 parkbrake=False trap=None thr=0.18
+LOG meridianatc.atc.autonomous._shared: steer: hdg 352 want 354 err +1 rate +0.7 pedal +0.00 gs 11.0->10.0 kt at 36.08305 -115.16478 thr 18
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08305 lon -115.16478 hdg 352 trk 352 gs 11.0 ias 11 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 18% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 353 want 354 err +1 rate +0.7 pedal +0.00 gs 11.3->10.0 kt at 36.08306 -115.16479 thr 18
+LOG meridianatc.atc.autonomous._shared: steer: hdg 353 want 354 err +1 rate +0.6 pedal +0.00 gs 11.5->10.0 kt at 36.08308 -115.16479 thr 16
+LOG meridianatc.atc.autonomous._shared: steer: hdg 353 want 354 err +1 rate +0.6 pedal +0.00 gs 11.7->10.0 kt at 36.08309 -115.16479 thr 15
+LOG meridianatc.atc.autonomous._shared: steer: hdg 353 want 354 err +1 rate +0.6 pedal +0.00 gs 12.0->10.0 kt at 36.08310 -115.16479 thr 15
+LOG meridianatc.atc.autonomous._shared: steer: hdg 353 want 354 err +1 rate +0.6 pedal +0.00 gs 11.8->10.0 kt at 36.08312 -115.16479 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 353 want 355 err +1 rate +0.6 pedal +0.00 gs 11.7->10.0 kt at 36.08313 -115.16480 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 353 want 355 err +1 rate +0.6 pedal +0.00 gs 11.5->10.0 kt at 36.08314 -115.16480 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 354 want 355 err +1 rate +0.7 pedal +0.00 gs 11.3->10.0 kt at 36.08316 -115.16480 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 354 want 355 err +1 rate +0.6 pedal +0.00 gs 11.2->10.0 kt at 36.08317 -115.16480 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 354 want 355 err +1 rate +0.6 pedal +0.00 gs 11.0->10.0 kt at 36.08319 -115.16480 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 354 want 355 err +1 rate +0.6 pedal +0.00 gs 10.9->10.0 kt at 36.08320 -115.16481 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 354 want 355 err +1 rate +0.5 pedal +0.00 gs 10.8->10.0 kt at 36.08321 -115.16481 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 354 want 355 err +1 rate +0.5 pedal +0.00 gs 10.7->10.0 kt at 36.08322 -115.16481 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 355 want 356 err +1 rate +0.6 pedal +0.00 gs 10.5->10.0 kt at 36.08324 -115.16481 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 355 want 356 err +1 rate +0.5 pedal +0.00 gs 10.3->10.0 kt at 36.08325 -115.16481 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 355 want 356 err +1 rate +0.5 pedal +0.00 gs 10.2->10.0 kt at 36.08326 -115.16481 thr 0
+LOG meridianatc.engine._shared: state trace: 14 parameter changes
+LOG meridianatc.atc.autonomous._shared: steer: hdg 355 want 356 err +1 rate +0.5 pedal +0.00 gs 10.1->10.0 kt at 36.08328 -115.16481 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 355 want 356 err +1 rate +0.5 pedal +0.00 gs 10.0->10.0 kt at 36.08329 -115.16482 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 355 want 356 err +1 rate +0.4 pedal +0.00 gs 9.8->10.0 kt at 36.08330 -115.16482 thr 0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08330 lon -115.16482 hdg 355 trk 355 gs 9.8 ias 10 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 355 want 356 err +1 rate +0.4 pedal +0.00 gs 9.7->10.0 kt at 36.08331 -115.16482 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 355 want 356 err +1 rate +0.5 pedal +0.00 gs 9.5->10.0 kt at 36.08332 -115.16482 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 355 want 356 err +1 rate +0.4 pedal +0.00 gs 9.4->10.0 kt at 36.08333 -115.16482 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 356 want 356 err +1 rate +0.4 pedal +0.00 gs 9.3->10.0 kt at 36.08335 -115.16482 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 356 want 356 err +1 rate +0.4 pedal +0.00 gs 9.2->10.0 kt at 36.08336 -115.16482 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 356 want 356 err +1 rate +0.4 pedal +0.00 gs 9.1->10.0 kt at 36.08337 -115.16482 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 356 want 357 err +1 rate +0.3 pedal +0.00 gs 9.0->10.0 kt at 36.08338 -115.16482 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 356 want 357 err +1 rate +0.3 pedal +0.00 gs 8.9->10.0 kt at 36.08339 -115.16483 thr 1
+LOG meridianatc.atc.autonomous._shared: steer: hdg 356 want 357 err +1 rate +0.4 pedal +0.00 gs 8.8->10.0 kt at 36.08340 -115.16483 thr 2
+LOG meridianatc.atc.autonomous._shared: steer: hdg 356 want 357 err +1 rate +0.3 pedal +0.00 gs 8.7->10.0 kt at 36.08341 -115.16483 thr 2
+LOG meridianatc.atc.autonomous._shared: steer: hdg 356 want 357 err +1 rate +0.3 pedal +0.00 gs 8.7->10.0 kt at 36.08342 -115.16483 thr 2
+  .. line_up/ pos=36.0834,-115.1648 ias=9 alt=2181 vs=0 hdg=-4 lever=0.03 brake=0.00 park=False blk=False inb=False contacts=0 cto=True rej=False sph=takeoff aligned=False eng=True pend=None/None elev=0.00 pitch=0.0 card=- open=- defr=0 act=- writes=61369 chk=//:- idx=? obj=?/? since=33.2/36.7 done=['after_start', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,24.9,24.9) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 356 want 357 err +1 rate +0.3 pedal +0.00 gs 8.6->10.0 kt at 36.08343 -115.16483 thr 3
+LOG meridianatc.atc.autonomous._shared: steer: hdg 356 want 357 err +1 rate +0.3 pedal +0.00 gs 8.6->10.0 kt at 36.08344 -115.16483 thr 3
+LOG meridianatc.atc.autonomous._shared: steer: hdg 356 want 357 err +1 rate +0.3 pedal +0.00 gs 8.6->10.0 kt at 36.08345 -115.16483 thr 3
+LOG meridianatc.atc.autonomous._shared: steer: hdg 356 want 357 err +1 rate +0.2 pedal +0.00 gs 8.6->10.0 kt at 36.08346 -115.16483 thr 4
+LOG meridianatc.atc.autonomous._shared: lineup gate unmet: off 71.7 need<4.0 along 1029.4 need>-40 hdg_err 28.4 need<4 swing 0.1 need<2 gs 8.6
+LOG meridianatc.atc.autonomous._shared: steer: hdg 356 want 357 err +0 rate +0.2 pedal +0.00 gs 8.6->10.0 kt at 36.08347 -115.16483 thr 4
+LOG meridianatc.engine._shared: state trace: 14 parameter changes
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 357 err +0 rate +0.3 pedal +0.00 gs 8.6->10.0 kt at 36.08348 -115.16483 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 357 err +0 rate +0.2 pedal +0.00 gs 8.6->10.0 kt at 36.08349 -115.16483 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 357 err +0 rate +0.2 pedal +0.00 gs 8.6->10.0 kt at 36.08350 -115.16483 thr 5
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08351 lon -115.16484 hdg 357 trk 357 gs 8.6 ias 9 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 5% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 357 err +0 rate +0.2 pedal +0.00 gs 8.6->10.0 kt at 36.08351 -115.16484 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 357 err +0 rate +0.2 pedal +0.00 gs 8.7->10.0 kt at 36.08352 -115.16484 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 357 err +0 rate +0.2 pedal +0.00 gs 8.7->10.0 kt at 36.08353 -115.16484 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 357 err +0 rate +0.2 pedal +0.00 gs 8.7->10.0 kt at 36.08354 -115.16484 thr 6
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 357 err +0 rate +0.2 pedal +0.00 gs 8.8->10.0 kt at 36.08356 -115.16484 thr 6
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 357 err +0 rate +0.2 pedal +0.00 gs 8.8->10.0 kt at 36.08356 -115.16484 thr 6
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 357 err +0 rate +0.2 pedal +0.00 gs 8.8->10.0 kt at 36.08357 -115.16484 thr 6
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 357 err +0 rate +0.2 pedal +0.00 gs 8.9->10.0 kt at 36.08358 -115.16484 thr 6
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 357 err +0 rate +0.2 pedal +0.00 gs 8.9->10.0 kt at 36.08359 -115.16484 thr 6
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 358 err +0 rate +0.2 pedal +0.00 gs 8.9->10.0 kt at 36.08360 -115.16484 thr 6
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 358 err +0 rate +0.2 pedal +0.00 gs 9.0->10.0 kt at 36.08361 -115.16484 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 358 err +0 rate +0.2 pedal +0.00 gs 9.0->10.0 kt at 36.08362 -115.16484 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 358 err +0 rate +0.2 pedal +0.00 gs 9.0->10.0 kt at 36.08364 -115.16484 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 358 err +0 rate +0.2 pedal +0.00 gs 9.0->10.0 kt at 36.08365 -115.16484 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 358 err +0 rate +0.2 pedal +0.00 gs 9.0->10.0 kt at 36.08366 -115.16484 thr 6
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08367 -115.16485 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08368 -115.16485 thr 4
+LOG meridianatc.engine._shared: state trace: 14 parameter changes
+LOG meridianatc.atc.autonomous._shared: steer: hdg 357 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08369 -115.16485 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08370 -115.16485 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.2 pedal +0.00 gs 9.0->10.0 kt at 36.08372 -115.16485 thr 6
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08372 lon -115.16485 hdg 358 trk 358 gs 9.0 ias 9 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 6% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08373 -115.16485 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08374 -115.16485 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08375 -115.16485 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08376 -115.16485 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08377 -115.16485 thr 6
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08378 -115.16485 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08379 -115.16485 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08380 -115.16485 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08381 -115.16485 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08382 -115.16485 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08383 -115.16485 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08384 -115.16485 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08385 -115.16485 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08386 -115.16485 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08388 -115.16486 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08389 -115.16486 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08390 -115.16486 thr 4
+LOG meridianatc.engine._shared: state trace: 14 parameter changes
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08391 -115.16486 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08392 -115.16486 thr 4
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08392 lon -115.16486 hdg 358 trk 358 gs 9.0 ias 9 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 4% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08393 -115.16486 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08394 -115.16486 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08395 -115.16486 thr 4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08396 -115.16486 thr 6
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08397 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08399 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08400 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08401 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08402 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08403 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08404 -115.16486 thr 5
+  .. line_up/ pos=36.0840,-115.1649 ias=9 alt=2181 vs=0 hdg=-2 lever=0.05 brake=0.00 park=False blk=False inb=False contacts=0 cto=True rej=False sph=takeoff aligned=False eng=True pend=None/None elev=0.00 pitch=0.0 card=- open=- defr=0 act=- writes=62531 chk=//:- idx=? obj=?/? since=48.2/51.7 done=['after_start', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,27.3,27.3) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08405 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08406 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08407 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08408 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: lineup gate unmet: off 39.9 need<4.0 along 1091.3 need>-40 hdg_err 26.5 need<4 swing 0.0 need<2 gs 9.0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.0->10.0 kt at 36.08409 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.1->10.0 kt at 36.08410 -115.16486 thr 5
+LOG meridianatc.engine._shared: state trace: 15 parameter changes
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 358 err +0 rate +0.1 pedal +0.00 gs 9.1->10.0 kt at 36.08411 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 358 want 7 err +9 rate +0.0 pedal +0.10 gs 9.1->10.0 kt at 36.08412 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08413 lon -115.16487 hdg 359 trk 359 gs 9.1 ias 9 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 5% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 359 want 7 err +8 rate +2.0 pedal +0.10 gs 9.1->10.0 kt at 36.08414 -115.16487 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 0 want 7 err +7 rate +2.8 pedal +0.10 gs 9.1->10.0 kt at 36.08415 -115.16487 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 1 want 8 err +6 rate +3.0 pedal +0.10 gs 9.1->10.0 kt at 36.08416 -115.16487 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 2 want 8 err +6 rate +3.0 pedal +0.09 gs 9.1->10.0 kt at 36.08417 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 3 want 8 err +5 rate +2.8 pedal +0.08 gs 9.1->9.9 kt at 36.08418 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 3 want 8 err +5 rate +2.6 pedal -0.00 gs 9.1->9.7 kt at 36.08419 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 4 want 8 err +4 rate +2.3 pedal -0.00 gs 9.1->9.6 kt at 36.08420 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 4 want 8 err +4 rate +2.1 pedal -0.00 gs 9.1->9.5 kt at 36.08421 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 5 want 8 err +3 rate +2.3 pedal -0.01 gs 9.1->9.3 kt at 36.08423 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 5 want 8 err +3 rate +1.9 pedal -0.01 gs 9.1->9.2 kt at 36.08424 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 6 want 8 err +3 rate +1.6 pedal -0.00 gs 9.1->9.1 kt at 36.08425 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 6 want 8 err +2 rate +1.4 pedal -0.00 gs 9.1->9.0 kt at 36.08426 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 6 want 8 err +2 rate +1.2 pedal -0.00 gs 9.1->8.9 kt at 36.08427 -115.16486 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 6 want 8 err +2 rate +1.1 pedal -0.00 gs 9.1->8.8 kt at 36.08428 -115.16485 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 7 want 8 err +2 rate +1.1 pedal -0.01 gs 9.1->8.6 kt at 36.08429 -115.16485 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 7 want 8 err +1 rate +0.9 pedal +0.00 gs 9.1->8.5 kt at 36.08430 -115.16485 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 7 want 8 err +1 rate +0.8 pedal +0.00 gs 9.1->8.4 kt at 36.08431 -115.16485 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 7 want 8 err +1 rate +0.7 pedal +0.00 gs 9.1->8.3 kt at 36.08432 -115.16485 thr 5
+LOG meridianatc.engine._shared: state trace: 13 parameter changes
+LOG meridianatc.atc.autonomous._shared: steer: hdg 7 want 8 err +1 rate +0.6 pedal +0.00 gs 9.1->8.2 kt at 36.08433 -115.16485 thr 5
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08435 lon -115.16484 hdg 8 trk 8 gs 9.1 ias 9 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 5% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err +1 rate +0.6 pedal +0.00 gs 9.1->8.0 kt at 36.08435 -115.16484 thr 5
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err +1 rate +0.5 pedal +0.00 gs 9.0->7.9 kt at 36.08436 -115.16484 thr 3
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err +1 rate +0.4 pedal +0.00 gs 9.0->7.8 kt at 36.08437 -115.16484 thr 3
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err +1 rate +0.3 pedal +0.00 gs 9.0->7.6 kt at 36.08438 -115.16484 thr 3
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err +0 rate +0.3 pedal +0.00 gs 8.9->7.5 kt at 36.08439 -115.16484 thr 2
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err +0 rate +0.3 pedal +0.00 gs 8.8->7.4 kt at 36.08440 -115.16483 thr 2
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err +0 rate +0.2 pedal +0.00 gs 8.8->7.3 kt at 36.08441 -115.16483 thr 1
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err +0 rate +0.2 pedal +0.00 gs 8.7->7.2 kt at 36.08442 -115.16483 thr 1
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err +0 rate +0.2 pedal +0.00 gs 8.6->7.0 kt at 36.08443 -115.16483 thr 1
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err +0 rate +0.1 pedal +0.00 gs 8.5->6.9 kt at 36.08444 -115.16483 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err +0 rate +0.1 pedal +0.00 gs 8.4->6.8 kt at 36.08445 -115.16483 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err +0 rate +0.1 pedal +0.00 gs 8.3->6.7 kt at 36.08446 -115.16482 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err +0 rate +0.1 pedal +0.00 gs 8.2->6.6 kt at 36.08447 -115.16482 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err +0 rate +0.1 pedal +0.00 gs 8.1->6.5 kt at 36.08448 -115.16482 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err +0 rate +0.0 pedal +0.00 gs 8.0->6.4 kt at 36.08449 -115.16482 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err +0 rate +0.0 pedal +0.00 gs 7.8->6.3 kt at 36.08450 -115.16482 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err +0 rate +0.0 pedal +0.00 gs 7.7->6.2 kt at 36.08451 -115.16482 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err +0 rate +0.0 pedal +0.00 gs 7.6->6.1 kt at 36.08452 -115.16481 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err -0 rate +0.0 pedal +0.00 gs 7.5->6.0 kt at 36.08453 -115.16481 thr 0
+LOG meridianatc.engine._shared: state trace: 14 parameter changes
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err -0 rate +0.0 pedal +0.00 gs 7.4->6.0 kt at 36.08453 -115.16481 thr 0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08454 lon -115.16481 hdg 8 trk 8 gs 7.4 ias 7 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err -0 rate -0.0 pedal +0.00 gs 7.4->6.0 kt at 36.08454 -115.16481 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err -0 rate -0.0 pedal +0.00 gs 7.3->6.0 kt at 36.08455 -115.16481 thr 0
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err -0 rate -0.0 pedal +0.00 gs 7.2->6.0 kt at 36.08456 -115.16481 thr 1
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err -0 rate -0.0 pedal +0.00 gs 7.1->6.0 kt at 36.08457 -115.16480 thr 1
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err -0 rate -0.0 pedal +0.00 gs 7.0->6.0 kt at 36.08458 -115.16480 thr 1
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err -0 rate -0.0 pedal +0.00 gs 7.0->6.0 kt at 36.08459 -115.16480 thr 1
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err -0 rate -0.0 pedal +0.00 gs 6.9->6.0 kt at 36.08459 -115.16480 thr 2
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err -0 rate -0.0 pedal +0.00 gs 6.9->6.0 kt at 36.08460 -115.16480 thr 2
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err -0 rate -0.0 pedal +0.00 gs 6.9->6.0 kt at 36.08461 -115.16480 thr 2
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err -0 rate -0.0 pedal +0.00 gs 6.8->6.0 kt at 36.08462 -115.16480 thr 2
+  .. line_up/ pos=36.0846,-115.1648 ias=7 alt=2181 vs=0 hdg=8 lever=0.02 brake=0.00 park=False blk=False inb=False contacts=0 cto=True rej=False sph=takeoff aligned=False eng=True pend=None/None elev=0.00 pitch=0.0 card=- open=- defr=0 act=- writes=63671 chk=//:- idx=? obj=?/? since=63.2/66.8 done=['after_start', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,25.1,25.1) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err -0 rate -0.0 pedal +0.00 gs 6.8->6.0 kt at 36.08463 -115.16479 thr 2
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err -0 rate -0.0 pedal +0.00 gs 6.8->6.0 kt at 36.08464 -115.16479 thr 2
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err -0 rate -0.0 pedal +0.00 gs 6.8->6.0 kt at 36.08465 -115.16479 thr 2
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err -0 rate -0.0 pedal +0.00 gs 6.7->6.0 kt at 36.08465 -115.16479 thr 2
+LOG meridianatc.atc.autonomous._shared: steer: hdg 8 want 8 err -0 rate -0.0 pedal +0.00 gs 6.7->6.0 kt at 36.08466 -115.16479 thr 2
+LOG meridianatc.atc.autonomous._shared: lineup gate unmet: off 19.1 need<4.0 along 1152.4 need>-40 hdg_err 16.8 need<4 swing 0.0 need<2 gs 6.7
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 8 want 8 err -0 rate -0.0 pedal +0.00 gs 6.7 corr -17
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 8 want 8 err -0 rate -0.1 pedal +0.00 gs 6.4 corr -17
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 8 want 8 err +0 rate -0.1 pedal +0.00 gs 6.5 corr -17
+LOG meridianatc.engine._shared: state trace: 16 parameter changes
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 8 want 8 err +0 rate -0.0 pedal +0.00 gs 6.6 corr -16
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08469 lon -115.16478 hdg 8 trk 8 gs 6.6 ias 7 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 18% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 8 want 9 err +1 rate +0.1 pedal +0.00 gs 6.6 corr -16
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 8 want 9 err +1 rate +0.2 pedal +0.00 gs 6.6 corr -16
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 8 want 9 err +1 rate +0.2 pedal +0.00 gs 6.6 corr -16
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 8 want 9 err +1 rate +0.3 pedal +0.00 gs 6.6 corr -16
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 8 want 9 err +1 rate +0.3 pedal +0.00 gs 6.7 corr -16
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 9 want 10 err +1 rate +0.4 pedal +0.00 gs 6.7 corr -15
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 9 want 10 err +1 rate +0.4 pedal +0.00 gs 6.7 corr -15
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 9 want 10 err +1 rate +0.5 pedal +0.00 gs 6.7 corr -15
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 9 want 10 err +1 rate +0.5 pedal +0.00 gs 6.7 corr -15
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 9 want 10 err +1 rate +0.5 pedal +0.00 gs 6.7 corr -15
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 9 want 10 err +1 rate +0.5 pedal +0.00 gs 6.7 corr -14
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 9 want 11 err +1 rate +0.5 pedal +0.00 gs 6.7 corr -14
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 10 want 11 err +1 rate +0.6 pedal +0.00 gs 6.8 corr -14
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 10 want 11 err +1 rate +0.6 pedal +0.00 gs 6.8 corr -14
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 10 want 11 err +1 rate +0.6 pedal +0.00 gs 6.8 corr -14
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 10 want 11 err +1 rate +0.5 pedal +0.00 gs 6.8 corr -14
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 10 want 11 err +1 rate +0.5 pedal +0.00 gs 6.7 corr -14
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 10 want 11 err +1 rate +0.5 pedal +0.00 gs 6.7 corr -13
+LOG meridianatc.engine._shared: state trace: 15 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08485 lon -115.16475 hdg 10 trk 10 gs 6.8 ias 7 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 18% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 10 want 12 err +1 rate +0.6 pedal -0.00 gs 6.8 corr -13
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 11 want 12 err +1 rate +0.6 pedal +0.00 gs 6.8 corr -13
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 11 want 12 err +1 rate +0.6 pedal +0.00 gs 6.8 corr -13
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 11 want 12 err +1 rate +0.6 pedal +0.00 gs 6.8 corr -13
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 11 want 12 err +1 rate +0.7 pedal -0.00 gs 6.8 corr -13
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 11 want 12 err +1 rate +0.6 pedal +0.00 gs 6.8 corr -12
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 11 want 13 err +1 rate +0.6 pedal +0.00 gs 6.8 corr -12
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 12 want 13 err +1 rate +0.6 pedal +0.00 gs 6.8 corr -12
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 12 want 13 err +1 rate +0.6 pedal +0.00 gs 6.8 corr -12
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 12 want 13 err +1 rate +0.6 pedal +0.00 gs 6.7 corr -12
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 12 want 13 err +1 rate +0.7 pedal -0.00 gs 6.8 corr -12
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 12 want 13 err +1 rate +0.6 pedal -0.00 gs 6.8 corr -11
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 12 want 14 err +1 rate +0.6 pedal +0.00 gs 6.8 corr -11
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 12 want 14 err +1 rate +0.6 pedal +0.00 gs 6.8 corr -11
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 13 want 14 err +1 rate +0.6 pedal +0.00 gs 6.7 corr -11
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 13 want 14 err +1 rate +0.5 pedal +0.00 gs 6.7 corr -11
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 13 want 14 err +1 rate +0.5 pedal +0.00 gs 6.7 corr -11
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 13 want 14 err +1 rate +0.7 pedal -0.00 gs 6.8 corr -11
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 13 want 14 err +1 rate +0.6 pedal +0.00 gs 6.8 corr -10
+LOG meridianatc.engine._shared: state trace: 17 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08500 lon -115.16471 hdg 13 trk 13 gs 6.8 ias 7 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 18% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 13 want 15 err +1 rate +0.6 pedal +0.00 gs 6.8 corr -10
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 13 want 15 err +1 rate +0.6 pedal +0.00 gs 6.7 corr -10
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 14 want 15 err +1 rate +0.6 pedal +0.00 gs 6.7 corr -10
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 14 want 15 err +1 rate +0.5 pedal +0.00 gs 6.7 corr -10
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 14 want 15 err +1 rate +0.5 pedal +0.00 gs 6.7 corr -10
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 14 want 15 err +1 rate +0.5 pedal +0.00 gs 6.7 corr -10
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 14 want 15 err +1 rate +0.6 pedal +0.00 gs 6.8 corr -9
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 14 want 16 err +1 rate +0.6 pedal +0.00 gs 6.8 corr -9
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 15 want 16 err +1 rate +0.6 pedal +0.00 gs 6.7 corr -9
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 15 want 16 err +1 rate +0.5 pedal +0.00 gs 6.7 corr -9
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 15 want 16 err +1 rate +0.5 pedal +0.00 gs 6.7 corr -9
+  .. line_up/ pos=36.0851,-115.1647 ias=7 alt=2181 vs=0 hdg=15 lever=0.18 brake=0.16 park=False blk=False inb=False contacts=0 cto=True rej=False sph=takeoff aligned=False eng=True pend=None/None elev=0.00 pitch=0.0 card=- open=- defr=0 act=- writes=64813 chk=//:- idx=? obj=?/? since=78.3/81.9 done=['after_start', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,36.7,36.7) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 15 want 16 err +1 rate +0.5 pedal +0.00 gs 6.7 corr -9
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 15 want 16 err +1 rate +0.5 pedal +0.00 gs 6.3 corr -9
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 15 want 16 err +1 rate +0.5 pedal +0.00 gs 5.9 corr -8
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 15 want 16 err +1 rate +0.5 pedal +0.00 gs 5.3 corr -8
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 15 want 17 err +1 rate +0.5 pedal +0.00 gs 4.8 corr -8
+LOG meridianatc.atc.autonomous._shared: lineup gate unmet: off 7.1 need<4.0 along 1202.2 need>-40 hdg_err 9.4 need<4 swing 0.2 need<2 gs 4.8
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 16 want 17 err +1 rate +0.6 pedal +0.00 gs 4.3 corr -8
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 16 want 17 err +1 rate +0.5 pedal +0.00 gs 4.5 corr -8
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 16 want 17 err +1 rate +0.5 pedal +0.00 gs 4.5 corr -8
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 16 want 17 err +1 rate +0.4 pedal +0.00 gs 4.9 corr -8
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08514 lon -115.16467 hdg 16 trk 16 gs 4.8 ias 5 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 18% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 17 parameter changes
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 16 want 17 err +1 rate +0.4 pedal +0.00 gs 4.9 corr -8
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 16 want 17 err +1 rate +0.4 pedal +0.00 gs 4.9 corr -8
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 16 want 17 err +1 rate +0.4 pedal +0.00 gs 4.9 corr -8
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 16 want 17 err +1 rate +0.5 pedal +0.00 gs 4.9 corr -8
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 17 want 17 err +1 rate +0.4 pedal +0.00 gs 4.9 corr -7
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 17 want 17 err +1 rate +0.4 pedal +0.00 gs 4.9 corr -7
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 17 want 18 err +1 rate +0.4 pedal +0.00 gs 4.9 corr -7
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 17 want 18 err +1 rate +0.4 pedal +0.00 gs 4.9 corr -7
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 17 want 18 err +1 rate +0.4 pedal +0.00 gs 4.9 corr -7
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 17 want 18 err +1 rate +0.4 pedal +0.00 gs 5.0 corr -7
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 17 want 18 err +1 rate +0.3 pedal +0.00 gs 5.0 corr -7
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 17 want 18 err +1 rate +0.4 pedal +0.00 gs 5.0 corr -7
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 17 want 18 err +1 rate +0.4 pedal +0.00 gs 5.0 corr -7
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 17 want 18 err +1 rate +0.4 pedal +0.00 gs 5.0 corr -7
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 17 want 18 err +1 rate +0.4 pedal +0.00 gs 5.0 corr -7
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 18 want 18 err +1 rate +0.4 pedal +0.00 gs 4.9 corr -7
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 18 want 18 err +1 rate +0.3 pedal +0.00 gs 4.9 corr -6
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 18 want 19 err +1 rate +0.4 pedal +0.00 gs 5.0 corr -6
+LOG meridianatc.atc.autonomous._shared: chain: phase=line_up sub= gs=5.0kt lat=36.08524 lon=-115.16463 parkbrake=False trap=None thr=0.18
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 18 want 19 err +1 rate +0.4 pedal +0.00 gs 4.8 corr -6
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08525 lon -115.16463 hdg 18 trk 18 gs 4.7 ias 5 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 13% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 18 want 19 err +1 rate +0.4 pedal +0.00 gs 4.6 corr -6
+LOG meridianatc.engine._shared: state trace: 15 parameter changes
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 18 want 19 err +1 rate +0.3 pedal +0.00 gs 4.7 corr -6
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 18 want 19 err +1 rate +0.3 pedal +0.00 gs 4.7 corr -6
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 18 want 19 err +1 rate +0.3 pedal +0.00 gs 4.7 corr -6
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 18 want 19 err +1 rate +0.3 pedal +0.00 gs 4.7 corr -6
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 18 want 19 err +1 rate +0.3 pedal +0.00 gs 4.7 corr -6
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 18 want 19 err +1 rate +0.4 pedal +0.00 gs 4.8 corr -6
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 19 want 19 err +1 rate +0.3 pedal +0.00 gs 4.8 corr -6
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 19 want 19 err +1 rate +0.3 pedal +0.00 gs 4.8 corr -6
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 19 want 19 err +1 rate +0.3 pedal +0.00 gs 4.8 corr -5
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 19 want 19 err +1 rate +0.3 pedal +0.00 gs 4.8 corr -5
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 19 want 19 err +1 rate +0.3 pedal +0.00 gs 4.8 corr -5
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 19 want 20 err +1 rate +0.3 pedal +0.00 gs 4.8 corr -5
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 19 want 20 err +1 rate +0.3 pedal +0.00 gs 4.9 corr -5
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 19 want 20 err +1 rate +0.3 pedal +0.00 gs 4.9 corr -5
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 19 want 20 err +1 rate +0.3 pedal +0.00 gs 4.9 corr -5
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 19 want 20 err +1 rate +0.3 pedal +0.00 gs 4.9 corr -5
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 19 want 20 err +1 rate +0.3 pedal +0.00 gs 4.9 corr -5
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 19 want 20 err +1 rate +0.3 pedal +0.00 gs 4.9 corr -5
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 19 want 20 err +1 rate +0.3 pedal +0.00 gs 4.9 corr -5
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08535 lon -115.16458 hdg 20 trk 20 gs 4.9 ias 5 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 18% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 20 want 20 err +1 rate +0.3 pedal +0.00 gs 4.9 corr -5
+LOG meridianatc.engine._shared: state trace: 15 parameter changes
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 20 want 20 err +1 rate +0.3 pedal +0.00 gs 5.0 corr -5
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 20 want 20 err +1 rate +0.3 pedal +0.00 gs 5.0 corr -5
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 20 want 20 err +1 rate +0.3 pedal +0.00 gs 5.0 corr -4
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 20 want 20 err +1 rate +0.3 pedal +0.00 gs 5.0 corr -4
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 20 want 20 err +1 rate +0.3 pedal +0.00 gs 5.0 corr -4
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 20 want 21 err +1 rate +0.3 pedal +0.00 gs 4.9 corr -4
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 20 want 21 err +1 rate +0.3 pedal +0.00 gs 4.9 corr -4
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 20 want 21 err +1 rate +0.3 pedal +0.00 gs 5.0 corr -4
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 20 want 21 err +1 rate +0.3 pedal +0.00 gs 4.8 corr -4
+  .. line_up/ pos=36.0854,-115.1646 ias=5 alt=2181 vs=0 hdg=20 lever=0.13 brake=0.16 park=False blk=False inb=False contacts=0 cto=True rej=False sph=takeoff aligned=False eng=True pend=None/None elev=0.00 pitch=0.0 card=- open=- defr=0 act=- writes=65975 chk=//:- idx=? obj=?/? since=93.4/96.9 done=['after_start', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,35.6,35.6) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 20 want 21 err +1 rate +0.3 pedal +0.00 gs 4.6 corr -4
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 20 want 21 err +1 rate +0.3 pedal +0.00 gs 4.7 corr -4
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 20 want 21 err +1 rate +0.2 pedal +0.00 gs 4.7 corr -4
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 20 want 21 err +1 rate +0.2 pedal +0.00 gs 4.7 corr -4
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 21 want 21 err +1 rate +0.2 pedal +0.00 gs 4.7 corr -4
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 21 want 21 err +1 rate +0.3 pedal +0.00 gs 4.8 corr -4
+LOG meridianatc.atc.autonomous._shared: lineup gate unmet: off 2.7 need<4.0 along 1240.3 need>-40 hdg_err 4.2 need<4 swing 0.2 need<2 gs 4.8
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 21 want 21 err +0 rate +0.3 pedal +0.00 gs 4.8 corr -4
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 21 want 21 err +0 rate +0.2 pedal +0.00 gs 4.8 corr -4
+LOG meridianatc.atc.autonomous._shared: lineup steer: hdg 21 want 21 err +0 rate +0.2 pedal +0.00 gs 4.8 corr -4
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08546 lon -115.16453 hdg 21 trk 21 gs 4.8 ias 5 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 18% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 17 parameter changes
+  [info] Lined up on runway
+  [ctrl] flaps 0.33 -> detent 1
+LOG meridianatc.atc.autonomous._shared: Autonomous phase: line_up -> takeoff (deterministic)
+  [info] Autonomous: takeoff
+=== phase takeoff sub= t=1155s pos=36.0855,-115.1645 alt=2181 ias=0 hdg=21
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08547 lon -115.16453 hdg 21 trk 0 gs 0.0 ias 0 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 27 parameter changes
+LOG meridianatc.atc.autonomous._shared: roll trace: gs 0 hdg 20.9 want 24.1 off 2.5 pedal 0.08 err 3.1 rate 0.0
+LOG meridianatc.atc.autonomous._shared: roll: ias 0.0 gs 0.0 pitch +0.0 vs +0 rotate 55 along 0 m left 1735 m pedal +0.08 actual +0.00 hdg 21 err +3.1 rate +0.0
+LOG meridianatc.atc.autonomous._shared: roll: ias 0.6 gs 0.6 pitch +0.0 vs +0 rotate 55 along 0 m left 1735 m pedal +0.10 actual +0.00 hdg 21 err +3.1 rate +0.1
+LOG meridianatc.atc.autonomous._shared: roll: ias 1.4 gs 1.4 pitch +0.0 vs +0 rotate 55 along 0 m left 1734 m pedal +0.11 actual +0.00 hdg 21 err +3.1 rate +0.2
+LOG meridianatc.atc.autonomous._shared: roll: ias 2.2 gs 2.2 pitch +0.0 vs +0 rotate 55 along 0 m left 1734 m pedal +0.12 actual +0.00 hdg 21 err +3.1 rate +0.4
+LOG meridianatc.atc.autonomous._shared: roll trace: gs 3 hdg 21.3 want 24.2 off 2.5 pedal 0.12 err 3.0 rate 0.6
+LOG meridianatc.atc.autonomous._shared: roll: ias 3.3 gs 3.3 pitch +0.0 vs +0 rotate 55 along 1 m left 1734 m pedal +0.12 actual +0.00 hdg 21 err +3.0 rate +0.6
+LOG meridianatc.atc.autonomous._shared: roll: ias 4.5 gs 4.5 pitch +0.0 vs +0 rotate 55 along 1 m left 1733 m pedal +0.13 actual +0.00 hdg 21 err +2.8 rate +0.9
+LOG meridianatc.atc.autonomous._shared: roll: ias 5.7 gs 5.7 pitch +0.0 vs +0 rotate 55 along 2 m left 1733 m pedal +0.13 actual +0.00 hdg 22 err +2.6 rate +1.1
+LOG meridianatc.atc.autonomous._shared: roll: ias 7.8 gs 7.8 pitch +0.0 vs +0 rotate 55 along 3 m left 1731 m pedal +0.10 actual +0.00 hdg 22 err +2.1 rate +2.1
+LOG meridianatc.atc.autonomous._shared: roll trace: gs 9 hdg 22.8 want 24.4 off 2.3 pedal 0.11 err 1.6 rate 1.7
+LOG meridianatc.atc.autonomous._shared: roll: ias 9.4 gs 9.4 pitch +0.0 vs +0 rotate 55 along 4 m left 1730 m pedal +0.11 actual +0.00 hdg 23 err +1.6 rate +1.7
+LOG meridianatc.atc.autonomous._shared: roll: ias 11.2 gs 11.2 pitch +0.0 vs +0 rotate 55 along 6 m left 1729 m pedal +0.10 actual +0.00 hdg 23 err +1.1 rate +1.9
+LOG meridianatc.atc.autonomous._shared: roll: ias 13.0 gs 13.0 pitch +0.0 vs +0 rotate 55 along 7 m left 1727 m pedal +0.09 actual +0.00 hdg 24 err +0.6 rate +1.7
+LOG meridianatc.atc.autonomous._shared: roll: ias 15.0 gs 15.0 pitch +0.0 vs +0 rotate 55 along 9 m left 1725 m pedal +0.08 actual +0.00 hdg 24 err +0.2 rate +1.7
+LOG meridianatc.atc.autonomous._shared: roll trace: gs 17 hdg 24.6 want 24.3 off 2.2 pedal 0.08 err -0.3 rate 1.5
+LOG meridianatc.atc.autonomous._shared: roll: ias 17.2 gs 17.2 pitch +0.0 vs +0 rotate 55 along 11 m left 1723 m pedal +0.08 actual +0.00 hdg 25 err -0.3 rate +1.5
+LOG meridianatc.atc.autonomous._shared: roll: ias 19.3 gs 19.3 pitch +0.0 vs +0 rotate 55 along 14 m left 1721 m pedal +0.06 actual +0.00 hdg 25 err -0.8 rate +1.5
+LOG meridianatc.atc.autonomous._shared: roll: ias 22.6 gs 22.6 pitch +0.0 vs +0 rotate 55 along 18 m left 1717 m pedal +0.03 actual +0.00 hdg 25 err -1.5 rate +1.8
+LOG meridianatc.atc.autonomous._shared: roll: ias 24.7 gs 24.7 pitch +0.0 vs +0 rotate 55 along 21 m left 1714 m pedal +0.05 actual +0.00 hdg 26 err -1.7 rate +0.8
+LOG meridianatc.atc.autonomous._shared: roll trace: gs 27 hdg 25.8 want 23.8 off 2.3 pedal 0.03 err -2.0 rate 0.8
+LOG meridianatc.atc.autonomous._shared: roll: ias 26.8 gs 26.8 pitch +0.0 vs +0 rotate 55 along 24 m left 1711 m pedal +0.03 actual +0.00 hdg 26 err -2.0 rate +0.8
+LOG meridianatc.atc.autonomous._shared: roll: ias 28.9 gs 28.9 pitch +0.0 vs +0 rotate 55 along 27 m left 1707 m pedal +0.02 actual +0.00 hdg 26 err -2.2 rate +0.5
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08570 lon -115.16440 hdg 26 trk 26 gs 29.9 ias 30 vs +0 alt 2181 agl 0 pitch +0.0 bank +0.0 thr 100% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.atc.autonomous._shared: roll: ias 31.0 gs 31.0 pitch +0.0 vs +0 rotate 55 along 31 m left 1703 m pedal +0.01 actual +0.00 hdg 26 err -2.4 rate +0.4
+LOG meridianatc.atc.crew._shared: crew: airspeed_alive queued 1 line(s)
+LOG meridianatc.atc.autonomous._shared: roll: ias 33.0 gs 33.0 pitch +0.0 vs +0 rotate 55 along 35 m left 1699 m pedal -0.00 actual +0.00 hdg 26 err -2.5 rate +0.2
+LOG meridianatc.engine._shared: state trace: 24 parameter changes
+LOG meridianatc.atc.autonomous._shared: roll trace: gs 35 hdg 26.0 want 23.4 off 2.6 pedal -0.01 err -2.6 rate 0.0
+LOG meridianatc.atc.autonomous._shared: roll: ias 35.0 gs 35.0 pitch +0.0 vs +0 rotate 55 along 40 m left 1695 m pedal -0.01 actual +0.00 hdg 26 err -2.6 rate +0.0
+LOG meridianatc.atc.autonomous._shared: roll: ias 37.0 gs 37.0 pitch +0.0 vs +0 rotate 55 along 44 m left 1691 m pedal -0.02 actual +0.00 hdg 26 err -2.7 rate -0.1
+LOG meridianatc.atc.autonomous._shared: roll: ias 40.0 gs 40.0 pitch +0.0 vs +0 rotate 55 along 51 m left 1683 m pedal -0.04 actual +0.00 hdg 26 err -3.0 rate -0.3
+LOG meridianatc.atc.autonomous._shared: roll: ias 41.9 gs 41.9 pitch +0.0 vs +0 rotate 55 along 57 m left 1678 m pedal -0.03 actual +0.00 hdg 26 err -2.5 rate -0.4
+LOG meridianatc.atc.autonomous._shared: roll trace: gs 44 hdg 25.7 want 23.3 off 3.0 pedal -0.04 err -2.4 rate -0.4
+LOG meridianatc.atc.autonomous._shared: roll: ias 43.8 gs 43.8 pitch +0.0 vs +0 rotate 55 along 62 m left 1673 m pedal -0.04 actual +0.00 hdg 26 err -2.4 rate -0.4
+LOG meridianatc.atc.autonomous._shared: roll: ias 45.7 gs 45.7 pitch +0.0 vs +0 rotate 55 along 68 m left 1667 m pedal -0.05 actual +0.00 hdg 26 err -2.2 rate -0.5
+LOG meridianatc.atc.autonomous._shared: roll: ias 47.6 gs 47.6 pitch +0.0 vs +0 rotate 55 along 73 m left 1661 m pedal -0.05 actual +0.00 hdg 25 err -2.0 rate -0.5
+LOG meridianatc.atc.autonomous._shared: roll: ias 49.4 gs 49.4 pitch +0.0 vs +0 rotate 55 along 79 m left 1655 m pedal -0.05 actual +0.00 hdg 25 err -1.8 rate -0.5
+LOG meridianatc.atc.autonomous._shared: roll trace: gs 51 hdg 25.1 want 23.6 off 3.3 pedal -0.06 err -1.6 rate -0.6
+LOG meridianatc.atc.autonomous._shared: roll: ias 51.2 gs 51.2 pitch +0.0 vs +0 rotate 55 along 86 m left 1649 m pedal -0.06 actual +0.00 hdg 25 err -1.6 rate -0.6
+  .. takeoff/roll pos=36.0862,-115.1641 ias=52 alt=2181 vs=0 hdg=25 lever=1.00 brake=0.00 park=False blk=False inb=False contacts=0 cto=True rej=False sph=takeoff aligned=True eng=True pend=None/None elev=0.00 pitch=0.0 card=takeoff open=- defr=0 act=takeoff writes=67124 chk=takeoff/takeoff/waiting:{'en': 'Flaps'} idx=0 obj=False/False since=0.0/0.0 done=['after_start', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,91.9,91.9) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.atc.autonomous._shared: roll: ias 53.0 gs 53.0 pitch +0.0 vs +0 rotate 55 along 92 m left 1642 m pedal -0.06 actual +0.00 hdg 25 err -1.3 rate -0.6
+LOG meridianatc.atc.autonomous._shared: roll: ias 55.7 gs 55.7 pitch +0.0 vs +0 rotate 55 along 103 m left 1632 m pedal -0.05 actual +0.00 hdg 25 err -1.0 rate -0.8
+LOG meridianatc.atc.crew._shared: crew: rotate queued 1 line(s)
+LOG meridianatc.atc.autonomous._shared: rotate: ias 57.4 gs 57.4 pitch +0.0 vs +0 rotate 55 along 110 m left 1625 m pedal -0.05 actual +0.00 hdg 25 err -0.8 rate -0.5
+LOG meridianatc.atc.autonomous._shared: rotate: ias 58.7 gs 57.1 pitch +7.4 vs +513 rotate 55 along 110 m left 1625 m pedal -0.05 actual +0.00 hdg 25 err -0.8 rate -0.5
+LOG meridianatc.atc.autonomous._shared: rotate: ias 59.5 gs 57.9 pitch +7.0 vs +468 rotate 55 along 110 m left 1625 m pedal -0.05 actual +0.00 hdg 24 err -0.8 rate -0.5
+LOG meridianatc.atc.autonomous._shared: rotate: ias 60.3 gs 58.7 pitch +6.1 vs +381 rotate 55 along 110 m left 1625 m pedal -0.05 actual +0.00 hdg 24 err -0.8 rate -0.5
+LOG meridianatc.atc.autonomous._shared: rotate: ias 61.2 gs 59.6 pitch +5.3 vs +306 rotate 55 along 110 m left 1625 m pedal -0.05 actual +0.00 hdg 24 err -0.8 rate -0.5
+LOG meridianatc.atc.arrival: tower clearance held: visual-circuit awaiting a leg report (Callsign(written='BEL8KA', spoken_full='Beeline eight Kilo Alpha', spoken_short='Beeline eight Kilo Alpha', telephony='Beeline', is_airline=True))
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08673 lon -115.16382 hdg 24 trk 22 gs 61.3 ias 63 vs +192 alt 2189 agl 8 pitch +4.2 bank +0.0 thr 100% v 24.0 gnd 0 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 44 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08825 lon -115.16307 hdg 24 trk 22 gs 76.1 ias 78 vs +430 alt 2204 agl 23 pitch +5.6 bank +0.0 thr 100% v 24.0 gnd 0 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 20 parameter changes
+LOG meridianatc.atc.crew._shared: crew: positive_rate queued 1 line(s)
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08995 lon -115.16222 hdg 24 trk 22 gs 83.0 ias 85 vs +579 alt 2250 agl 69 pitch +6.4 bank +0.0 thr 100% v 24.0 gnd 0 ap 0 wind 0@0
+LOG meridianatc.atc.autonomous._shared: Pitch trim is winding on its own: another autopilot or an autotrim system is fighting for the pitch axis -- disengage it or the aeroplane is being trimmed against the autopilot flying it
+LOG meridianatc.engine._shared: state trace: 20 parameter changes
+  .. takeoff/initial_climb pos=36.0910,-115.1617 ias=87 alt=2277 vs=587 hdg=24 lever=1.00 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.34 pitch=6.3 card=takeoff open=- defr=0 act=takeoff writes=68016 chk=takeoff/takeoff/waiting:{'en': 'Flaps'} idx=0 obj=False/False since=0.0/0.0 done=['after_start', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,94.4,94.4) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.09181 lon -115.16128 hdg 24 trk 22 gs 87.2 ias 89 vs +592 alt 2300 agl 119 pitch +6.3 bank +0.0 thr 100% v 24.0 gnd 0 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 20 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.09370 lon -115.16033 hdg 24 trk 22 gs 89.6 ias 91 vs +598 alt 2349 agl 168 pitch +6.2 bank +0.0 thr 100% v 24.0 gnd 0 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 20 parameter changes
+LOG meridianatc.atc.crew._shared: crew: gear_up queued 1 line(s)
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.09568 lon -115.15933 hdg 24 trk 22 gs 91.6 ias 93 vs +603 alt 2400 agl 219 pitch +6.2 bank +0.0 thr 100% v 24.0 gnd 0 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 21 parameter changes
+  .. takeoff/initial_climb pos=36.0967,-115.1588 ias=94 alt=2427 vs=606 hdg=24 lever=1.00 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.34 pitch=6.1 card=takeoff open=- defr=0 act=takeoff writes=69022 chk=takeoff/takeoff/queued:{'en': 'Flaps'} idx=0 obj=False/False since=0.0/0.0 done=['after_start', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,94.4,94.4) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.09765 lon -115.15833 hdg 24 trk 22 gs 93.6 ias 95 vs +608 alt 2450 agl 269 pitch +6.1 bank +0.0 thr 100% v 24.0 gnd 0 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 21 parameter changes
+LOG meridianatc.atc.autonomous._shared: chain: phase=takeoff sub=initial_climb gs=94.8kt lat=36.09945 lon=-115.15741 parkbrake=False trap=None thr=1.00
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.09965 lon -115.15731 hdg 24 trk 22 gs 94.8 ias 96 vs +611 alt 2500 agl 319 pitch +6.1 bank +0.0 thr 100% v 24.0 gnd 0 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: full snapshot
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.10172 lon -115.15626 hdg 24 trk 22 gs 95.6 ias 97 vs +613 alt 2552 agl 371 pitch +6.1 bank +0.0 thr 100% v 24.0 gnd 0 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 19 parameter changes
+  .. takeoff/initial_climb pos=36.1028,-115.1557 ias=97 alt=2580 vs=614 hdg=24 lever=1.00 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.35 pitch=6.1 card=takeoff open=- defr=0 act=takeoff writes=70010 chk=takeoff/takeoff/queued:{'en': 'Flaps'} idx=0 obj=False/False since=0.0/0.0 done=['after_start', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,94.4,94.4) e2=(None,-1.0,-1.0) xpdr=4
+  [ctrl] flap handle index 0
+  [ctrl] flaps 0.00 -> detent 0
+  [ctrl] flap handle index 0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase TAKEOFF/initial_climb tgt 93.5 ias 98.9 lever 0.97 cmd 1.00 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: Autonomous phase: takeoff -> climb (deterministic)
+  [info] Autonomous: climb
+=== phase climb sub= t=1211s pos=36.1036,-115.1553 alt=2598 ias=99 hdg=24
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.10381 lon -115.15519 hdg 24 trk 22 gs 95.2 ias 97 vs +616 alt 2604 agl 423 pitch +6.1 bank +0.7 thr 26% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 2608 tgt 4500 ias 95.7 spd 74.0 vs +616 vsc +616 pitch +6.1 lever 0.32 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.9 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.engine._shared: state trace: 50 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 74.0 ias 78.9 lever 0.97 cmd 0.31 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.10561 lon -115.15427 hdg 25 trk 23 gs 76.1 ias 78 vs +692 alt 2660 agl 479 pitch +7.5 bank +0.3 thr 25% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 2665 tgt 4500 ias 76.8 spd 74.0 vs +694 vsc +700 pitch +7.6 lever 0.30 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.2 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.atc.crew._shared: crew: five_hundred_up queued 1 line(s)
+LOG meridianatc.engine._shared: state trace: 24 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 74.0 ias 73.0 lever 0.97 cmd 0.62 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.10715 lon -115.15346 hdg 25 trk 23 gs 71.2 ias 73 vs +699 alt 2717 agl 536 pitch +7.9 bank -0.0 thr 50% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 2726 tgt 4500 ias 72.7 spd 74.0 vs +700 vsc +700 pitch +8.0 lever 0.51 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank -0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.engine._shared: state trace: 32 parameter changes
+  .. climb/ pos=36.1080,-115.1530 ias=72 alt=2748 vs=700 hdg=25 lever=0.53 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=8.0 card=after_takeoff open=takeoff:1 defr=0 act=after_takeoff writes=70930 chk=after_takeoff/after_takeoff/queued:{'en': 'Airspeed'} idx=0 obj=False/False since=0.7/0.7 done=['after_start', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={'takeoff': ['Throttle']} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,63.6,63.6) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 74.0 ias 72.2 lever 0.97 cmd 0.66 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.10869 lon -115.15266 hdg 25 trk 23 gs 70.5 ias 72 vs +700 alt 2776 agl 595 pitch +8.0 bank -0.0 thr 54% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 2785 tgt 4500 ias 72.1 spd 74.0 vs +700 vsc +700 pitch +8.0 lever 0.54 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank -0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.engine._shared: state trace: 23 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 74.0 ias 72.0 lever 0.97 cmd 0.67 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.11021 lon -115.15187 hdg 25 trk 23 gs 70.4 ias 72 vs +700 alt 2836 agl 655 pitch +8.0 bank +0.0 thr 55% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 2845 tgt 4500 ias 72.0 spd 74.0 vs +700 vsc +700 pitch +8.0 lever 0.55 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.engine._shared: state trace: 23 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 74.0 ias 72.0 lever 0.97 cmd 0.67 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.11169 lon -115.15110 hdg 25 trk 23 gs 70.3 ias 72 vs +700 alt 2893 agl 712 pitch +8.0 bank +0.0 thr 55% v 24.0 gnd 0 ap 1 wind 0@0
+  [atc] Beeline eight Kilo Alpha, contact Las Vegas Departure 125.900. So long.
+  [pilot] contact Las Vegas Departure 125.900, good day, Beeline eight Kilo Alpha.
+  [info] COM1 to Las Vegas Departure 125.900
+LOG meridianatc.engine._shared: COM1 125.900 at 36.11, -115.15: Harry Reid Tower -> Las Vegas Departure
+  [info] 125.900 - Las Vegas Departure (KLAS, 2 NM).
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 2905 tgt 4500 ias 72.0 spd 74.0 vs +700 vsc +700 pitch +8.0 lever 0.55 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+  .. climb/ pos=36.1125,-115.1507 ias=72 alt=2924 vs=700 hdg=25 lever=0.55 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=8.0 card=- open=takeoff:1,after_takeoff:1 defr=0 act=- writes=71765 chk=//:- idx=? obj=?/? since=0.5/4.0 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={'takeoff': ['Throttle'], 'after_takeoff': ['Throttle']} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,66.8,66.8) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.engine._shared: state trace: 52 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.11322 lon -115.15031 hdg 25 trk 23 gs 70.3 ias 72 vs +700 alt 2953 agl 772 pitch +8.0 bank -0.0 thr 55% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 74.0 ias 72.0 lever 0.97 cmd 0.67 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 2964 tgt 4500 ias 72.0 spd 74.0 vs +700 vsc +700 pitch +8.0 lever 0.55 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank -0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.engine._shared: state trace: 23 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.11470 lon -115.14953 hdg 25 trk 23 gs 70.3 ias 72 vs +700 alt 3010 agl 829 pitch +8.0 bank +0.0 thr 55% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 74.0 ias 72.0 lever 0.97 cmd 0.67 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 3023 tgt 4500 ias 72.0 spd 74.0 vs +700 vsc +700 pitch +8.0 lever 0.55 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.engine._shared: state trace: 24 parameter changes
+  [pilot] Las Vegas Departure, Beeline eight Kilo Alpha, good morning, climbing 3000.
+  [atc] Beeline eight Kilo Alpha, Las Vegas Departure, radar contact, maintain VFR at or below 4500.
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.11620 lon -115.14876 hdg 25 trk 23 gs 70.3 ias 72 vs +700 alt 3068 agl 887 pitch +8.0 bank +0.0 thr 55% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 74.0 ias 72.0 lever 0.97 cmd 0.67 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 3084 tgt 4500 ias 72.0 spd 74.0 vs +700 vsc +700 pitch +8.0 lever 0.55 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+  .. climb/ pos=36.1170,-115.1483 ias=72 alt=3099 vs=700 hdg=25 lever=0.55 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=8.0 card=- open=takeoff:1,after_takeoff:1 defr=0 act=- writes=71986 chk=//:- idx=? obj=?/? since=15.5/19.0 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={'takeoff': ['Throttle'], 'after_takeoff': ['Throttle']} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,65.3,65.3) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.engine._shared: state trace: 50 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.11772 lon -115.14796 hdg 25 trk 23 gs 70.3 ias 72 vs +700 alt 3128 agl 947 pitch +8.0 bank -0.0 thr 55% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 74.0 ias 72.0 lever 0.97 cmd 0.67 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 3143 tgt 4500 ias 72.0 spd 74.0 vs +700 vsc +700 pitch +8.0 lever 0.55 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank -0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.engine._shared: state trace: 23 parameter changes
+LOG meridianatc.atc.autonomous._shared: chain: phase=climb sub= gs=70.3kt lat=36.11899 lon=-115.14730 parkbrake=False trap=None thr=0.55
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.11921 lon -115.14719 hdg 25 trk 23 gs 70.3 ias 72 vs +700 alt 3186 agl 1005 pitch +8.0 bank -0.0 thr 55% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 74.0 ias 72.0 lever 0.97 cmd 0.67 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+  [info] Mixture leaned for altitude
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 3204 tgt 4500 ias 72.0 spd 74.0 vs +700 vsc +700 pitch +8.0 lever 0.55 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +17.2 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.engine._shared: state trace: 26 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.12056 lon -115.14609 hdg 51 trk 50 gs 69.4 ias 72 vs +700 alt 3245 agl 1064 pitch +8.0 bank +24.8 thr 55% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 74.0 ias 72.0 lever 0.97 cmd 0.67 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 3263 tgt 4500 ias 72.0 spd 74.0 vs +700 vsc +700 pitch +8.0 lever 0.55 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +25.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+  .. climb/ pos=36.1210,-115.1452 ias=72 alt=3276 vs=700 hdg=70 lever=0.67 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=8.0 card=- open=takeoff:1,after_takeoff:1 defr=0 act=- writes=72203 chk=//:- idx=? obj=?/? since=30.6/34.1 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={'takeoff': ['Throttle'], 'after_takeoff': ['Throttle']} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,63.7,63.7) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.engine._shared: state trace: 25 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.12114 lon -115.14430 hdg 86 trk 86 gs 69.0 ias 72 vs +700 alt 3303 agl 1122 pitch +8.0 bank +25.0 thr 55% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 74.0 ias 72.0 lever 0.97 cmd 0.67 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 3322 tgt 4500 ias 72.0 spd 74.0 vs +700 vsc +700 pitch +8.0 lever 0.55 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +25.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.engine._shared: state trace: 22 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.12072 lon -115.14239 hdg 122 trk 123 gs 69.8 ias 72 vs +700 alt 3362 agl 1181 pitch +8.0 bank +25.0 thr 55% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 74.0 ias 72.0 lever 0.97 cmd 0.67 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 3381 tgt 4500 ias 72.0 spd 74.0 vs +700 vsc +700 pitch +8.0 lever 0.55 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +25.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.engine._shared: state trace: 22 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.11949 lon -115.14113 hdg 151 trk 153 gs 71.1 ias 72 vs +700 alt 3420 agl 1239 pitch +8.0 bank +9.6 thr 55% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 74.0 ias 72.0 lever 0.97 cmd 0.67 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 3441 tgt 4500 ias 72.0 spd 74.0 vs +700 vsc +700 pitch +8.0 lever 0.55 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +2.5 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+  .. climb/ pos=36.1187,-115.1407 ias=72 alt=3452 vs=700 hdg=154 lever=0.55 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=8.0 card=- open=takeoff:1,after_takeoff:1 defr=0 act=- writes=72387 chk=//:- idx=? obj=?/? since=45.7/49.2 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={'takeoff': ['Throttle'], 'after_takeoff': ['Throttle']} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,63.6,63.6) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.engine._shared: state trace: 21 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.11796 lon -115.14028 hdg 154 trk 156 gs 71.2 ias 72 vs +700 alt 3479 agl 1298 pitch +8.0 bank -0.3 thr 55% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 74.0 ias 72.0 lever 0.97 cmd 0.67 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 3501 tgt 4500 ias 72.0 spd 74.0 vs +700 vsc +700 pitch +8.0 lever 0.55 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank -0.2 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.engine._shared: state trace: 22 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.11643 lon -115.13944 hdg 154 trk 156 gs 71.2 ias 72 vs +700 alt 3538 agl 1357 pitch +8.0 bank -0.0 thr 55% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 74.0 ias 72.0 lever 0.97 cmd 0.67 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 3561 tgt 4500 ias 72.0 spd 74.0 vs +700 vsc +700 pitch +8.0 lever 0.55 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank -0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.engine._shared: state trace: 21 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.11494 lon -115.13861 hdg 154 trk 156 gs 71.2 ias 72 vs +700 alt 3596 agl 1415 pitch +8.0 bank +0.0 thr 55% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 74.0 ias 72.0 lever 0.97 cmd 0.67 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 3620 tgt 4500 ias 72.0 spd 74.0 vs +700 vsc +700 pitch +8.0 lever 0.55 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+  .. climb/ pos=36.1141,-115.1382 ias=72 alt=3627 vs=700 hdg=154 lever=0.55 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=8.0 card=- open=takeoff:1,after_takeoff:1 defr=0 act=- writes=72572 chk=//:- idx=? obj=?/? since=60.7/64.2 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={'takeoff': ['Throttle'], 'after_takeoff': ['Throttle']} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,64.0,64.0) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.engine._shared: state trace: 22 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.11341 lon -115.13776 hdg 154 trk 156 gs 71.2 ias 72 vs +700 alt 3655 agl 1474 pitch +8.0 bank +0.0 thr 55% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 74.0 ias 72.0 lever 0.97 cmd 0.67 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 3681 tgt 4500 ias 72.0 spd 74.0 vs +700 vsc +700 pitch +8.0 lever 0.55 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank -0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+  [info] Climb rate reduced: 75 kt is below the 87 kt target at full power
+LOG meridianatc.engine._shared: state trace: 25 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.11190 lon -115.13692 hdg 154 trk 156 gs 76.0 ias 77 vs +577 alt 3712 agl 1531 pitch +6.8 bank -0.0 thr 96% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 86.6 ias 79.1 lever 0.97 cmd 0.95 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 3731 tgt 4500 ias 80.4 spd 86.6 vs +497 vsc +499 pitch +6.0 lever 0.77 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank -0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.engine._shared: state trace: 23 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.11024 lon -115.13599 hdg 154 trk 156 gs 81.2 ias 82 vs +648 alt 3758 agl 1577 pitch +7.0 bank +0.0 thr 68% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 86.6 ias 82.2 lever 0.97 cmd 0.79 pid 0.96 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 3785 tgt 4500 ias 82.3 spd 86.6 vs +685 vsc +700 pitch +7.2 lever 0.67 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+  .. climb/ pos=36.1093,-115.1355 ias=82 alt=3788 vs=687 hdg=154 lever=0.66 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=7.2 card=- open=- defr=0 act=- writes=72748 chk=//:- idx=? obj=?/? since=75.7/79.2 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,73.3,73.3) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.engine._shared: state trace: 23 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.10850 lon -115.13502 hdg 154 trk 156 gs 81.6 ias 82 vs +696 alt 3816 agl 1635 pitch +7.3 bank +0.0 thr 66% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 86.6 ias 82.4 lever 0.97 cmd 0.78 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 3844 tgt 4500 ias 82.4 spd 86.6 vs +699 vsc +700 pitch +7.3 lever 0.66 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.atc.autonomous._shared: chain: phase=climb sub= gs=81.6kt lat=36.10713 lon=-115.13425 parkbrake=False trap=None thr=0.66
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.10679 lon -115.13406 hdg 154 trk 156 gs 81.6 ias 82 vs +700 alt 3874 agl 1693 pitch +7.3 bank +0.0 thr 66% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 22 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 86.6 ias 82.4 lever 0.97 cmd 0.78 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 3903 tgt 4500 ias 82.4 spd 86.6 vs +700 vsc +700 pitch +7.3 lever 0.66 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank -0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.10504 lon -115.13308 hdg 154 trk 156 gs 81.6 ias 82 vs +700 alt 3933 agl 1752 pitch +7.3 bank -0.0 thr 66% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 22 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 86.6 ias 82.4 lever 0.97 cmd 0.78 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 3962 tgt 4500 ias 82.4 spd 86.6 vs +700 vsc +700 pitch +7.3 lever 0.66 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank -0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+  .. climb/ pos=36.1041,-115.1326 ias=82 alt=3964 vs=700 hdg=154 lever=0.78 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=7.3 card=- open=- defr=0 act=- writes=72919 chk=//:- idx=? obj=?/? since=90.8/94.3 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,71.3,71.3) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.10334 lon -115.13212 hdg 154 trk 156 gs 81.6 ias 82 vs +700 alt 3991 agl 1810 pitch +7.3 bank -0.0 thr 66% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 22 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 86.6 ias 82.4 lever 0.97 cmd 0.78 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 4023 tgt 4500 ias 82.4 spd 86.6 vs +700 vsc +700 pitch +7.3 lever 0.66 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.10160 lon -115.13114 hdg 154 trk 156 gs 81.6 ias 82 vs +700 alt 4050 agl 1869 pitch +7.3 bank +0.0 thr 66% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 23 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 86.6 ias 82.4 lever 0.97 cmd 0.78 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 4082 tgt 4500 ias 82.4 spd 86.6 vs +700 vsc +700 pitch +7.3 lever 0.66 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.09985 lon -115.13017 hdg 154 trk 156 gs 81.6 ias 82 vs +700 alt 4109 agl 1928 pitch +7.3 bank +0.0 thr 66% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 22 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 86.6 ias 82.4 lever 0.97 cmd 0.78 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+  .. climb/ pos=36.0989,-115.1297 ias=82 alt=4140 vs=700 hdg=154 lever=0.66 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=7.3 card=- open=- defr=0 act=- writes=73079 chk=//:- idx=? obj=?/? since=105.9/109.5 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,71.4,71.4) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 4143 tgt 4500 ias 82.4 spd 86.6 vs +700 vsc +700 pitch +7.3 lever 0.66 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.09815 lon -115.12921 hdg 154 trk 156 gs 81.6 ias 82 vs +700 alt 4167 agl 1986 pitch +7.3 bank +0.0 thr 66% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 20 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 86.6 ias 82.4 lever 0.97 cmd 0.78 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 4202 tgt 4500 ias 82.4 spd 86.6 vs +700 vsc +700 pitch +7.3 lever 0.66 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.09640 lon -115.12823 hdg 154 trk 156 gs 81.6 ias 82 vs +700 alt 4226 agl 2045 pitch +7.3 bank +0.0 thr 66% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 21 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 86.6 ias 82.4 lever 0.97 cmd 0.78 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 4261 tgt 4500 ias 82.4 spd 86.6 vs +700 vsc +700 pitch +7.3 lever 0.66 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.09468 lon -115.12727 hdg 154 trk 156 gs 81.6 ias 82 vs +693 alt 4284 agl 2103 pitch +7.3 bank +0.0 thr 66% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 21 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 86.6 ias 82.5 lever 0.97 cmd 0.78 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+  .. climb/ pos=36.0938,-115.1267 ias=83 alt=4314 vs=630 hdg=154 lever=0.65 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=6.8 card=- open=- defr=0 act=- writes=73248 chk=//:- idx=? obj=?/? since=121.0/124.5 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,71.4,71.4) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 4319 tgt 4500 ias 82.6 spd 86.6 vs +618 vsc +577 pitch +6.7 lever 0.65 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.09294 lon -115.12629 hdg 154 trk 156 gs 81.9 ias 83 vs +560 alt 4338 agl 2157 pitch +6.3 bank +0.0 thr 64% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 21 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 86.6 ias 83.0 lever 0.97 cmd 0.75 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 4365 tgt 4500 ias 83.1 spd 86.6 vs +469 vsc +430 pitch +5.7 lever 0.62 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.09122 lon -115.12532 hdg 154 trk 156 gs 82.5 ias 83 vs +424 alt 4378 agl 2197 pitch +5.4 bank +0.0 thr 61% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 21 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 86.6 ias 83.6 lever 0.97 cmd 0.72 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 4400 tgt 4500 ias 83.7 spd 86.6 vs +350 vsc +318 pitch +4.9 lever 0.60 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08945 lon -115.12433 hdg 154 trk 156 gs 83.1 ias 84 vs +317 alt 4409 agl 2228 pitch +4.6 bank +0.0 thr 59% v 24.0 gnd 0 ap 1 wind 0@0
+  [atc] Beeline eight Kilo Alpha, low altitude alert, check your altitude immediately, the minimum vectoring altitude in your area is 7100.
+LOG meridianatc.engine._shared: state trace: 29 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 86.6 ias 84.1 lever 0.95 cmd 0.70 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+  .. climb/ pos=36.0885,-115.1238 ias=84 alt=4422 vs=272 hdg=154 lever=0.58 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=4.3 card=- open=- defr=0 act=- writes=73419 chk=//:- idx=? obj=?/? since=136.1/139.6 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,66.3,66.3) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 4425 tgt 4500 ias 84.2 spd 86.6 vs +261 vsc +237 pitch +4.3 lever 0.57 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08771 lon -115.12335 hdg 154 trk 156 gs 83.5 ias 84 vs +238 alt 4432 agl 2251 pitch +4.1 bank +0.0 thr 57% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 20 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 86.6 ias 84.4 lever 0.95 cmd 0.68 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 4444 tgt 4500 ias 84.5 spd 86.6 vs +194 vsc +177 pitch +3.8 lever 0.56 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.atc.autonomous._shared: chain: phase=climb sub= gs=83.7kt lat=36.08639 lon=-115.12261 parkbrake=False trap=None thr=0.55
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08592 lon -115.12234 hdg 154 trk 156 gs 83.8 ias 85 vs +177 alt 4449 agl 2268 pitch +3.7 bank +0.0 thr 55% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 21 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 86.6 ias 84.7 lever 0.95 cmd 0.66 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 4459 tgt 4500 ias 84.8 spd 86.6 vs +144 vsc +132 pitch +3.5 lever 0.54 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08417 lon -115.12135 hdg 154 trk 156 gs 84.0 ias 85 vs +133 alt 4462 agl 2281 pitch +3.4 bank +0.0 thr 54% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 20 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CLIMB/- tgt 86.6 ias 84.9 lever 0.94 cmd 0.65 pid 0.93 appcap 0.00 dcaps 0.00 flaps 0.00/0
+  .. climb/ pos=36.0832,-115.1208 ias=85 alt=4467 vs=114 hdg=154 lever=0.65 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=3.3 card=- open=- defr=0 act=- writes=73586 chk=//:- idx=? obj=?/? since=151.1/154.6 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,62.7,62.7) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.atc.autonomous._shared: climb trace: alt 4469 tgt 4500 ias 85.0 spd 86.6 vs +108 vsc +98 pitch +3.2 lever 0.53 ap True athr False av True hst 1.0 vst 1.0 ast 1.0 alm False vsm True flc 1.0 bank +0.0 p +0.0 q +0.0 aoa 0.0 g 1.00 limcap 1.00 fd_mode 1.0 ap_on 1.0 c90_fd None upset False apfb False
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08238 lon -115.12035 hdg 154 trk 156 gs 84.2 ias 85 vs +99 alt 4472 agl 2291 pitch +3.2 bank +0.0 thr 53% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: top-of-climb capture: alt 4473 tgt 4500 short 27 vs +95 ias 85.0 ast 2.0 alm False vsm True
+LOG meridianatc.atc.autonomous._shared: Autonomous phase: climb -> cruise (deterministic)
+  [info] Autonomous: cruise
+=== phase cruise sub= t=1393s pos=36.0821,-115.1202 alt=4473 ias=85 hdg=154
+LOG meridianatc.engine._shared: state trace: 34 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 88.3 lever 0.97 cmd 0.97 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.08055 lon -115.11932 hdg 154 trk 155 gs 92.9 ias 94 vs +11 alt 4475 agl 2294 pitch +2.6 bank +0.0 thr 100% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 17 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 100.0 lever 0.97 cmd 0.97 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.07848 lon -115.11814 hdg 154 trk 155 gs 101.5 ias 102 vs +1 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 84% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 18 parameter changes
+  .. cruise/ pos=36.0773,-115.1175 ias=103 alt=4476 vs=0 hdg=154 lever=0.78 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=2.5 card=cruise open=- defr=0 act=cruise writes=73748 chk=cruise/cruise/queued:{'en': 'RPM'} idx=3 obj=False/False since=0.1/3.6 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,82.6,82.6) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 103.5 lever 0.97 cmd 0.89 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.07634 lon -115.11691 hdg 154 trk 155 gs 103.0 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 76% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 18 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.0 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.07418 lon -115.11568 hdg 154 trk 155 gs 103.2 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 18 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.07198 lon -115.11442 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+  .. cruise/ pos=36.0708,-115.1137 ias=104 alt=4476 vs=0 hdg=154 lever=0.75 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=2.5 card=- open=- defr=0 act=- writes=73913 chk=//:- idx=? obj=?/? since=11.5/15.0 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'cruise', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,77.8,77.8) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.engine._shared: state trace: 18 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.06977 lon -115.11315 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 18 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.06761 lon -115.11192 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 18 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.06546 lon -115.11069 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+  .. cruise/ pos=36.0642,-115.1100 ias=104 alt=4476 vs=0 hdg=154 lever=0.75 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=2.5 card=- open=- defr=0 act=- writes=74069 chk=//:- idx=? obj=?/? since=26.5/30.0 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'cruise', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,77.4,77.4) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.engine._shared: state trace: 18 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.06325 lon -115.10943 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 18 parameter changes
+LOG meridianatc.atc.autonomous._shared: chain: phase=cruise sub= gs=103.3kt lat=36.06168 lon=-115.10853 parkbrake=False trap=None thr=0.75
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.06111 lon -115.10820 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 18 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.05890 lon -115.10694 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+  .. cruise/ pos=36.0577,-115.1062 ias=104 alt=4476 vs=0 hdg=154 lever=0.75 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=2.5 card=- open=- defr=0 act=- writes=74236 chk=//:- idx=? obj=?/? since=41.6/45.2 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'cruise', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,77.5,77.5) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.engine._shared: state trace: 14 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.05669 lon -115.10568 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 14 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.05454 lon -115.10444 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 14 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.05234 lon -115.10318 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+  .. cruise/ pos=36.0512,-115.1025 ias=104 alt=4476 vs=0 hdg=154 lever=0.75 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=2.5 card=- open=- defr=0 act=- writes=74403 chk=//:- idx=? obj=?/? since=56.7/60.2 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'cruise', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,77.8,77.8) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.integrations.xpground: KIFP: 73 stands and 159 taxi nodes from apt.dat
+LOG meridianatc.engine._shared: KIFP: 73 stands and 159 taxi nodes from apt.dat
+LOG meridianatc.engine._shared: state trace: 13 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.05014 lon -115.10192 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 13 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.04798 lon -115.10069 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 13 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.04577 lon -115.09943 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+  .. cruise/ pos=36.0447,-115.0988 ias=104 alt=4476 vs=0 hdg=154 lever=0.75 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=2.5 card=- open=- defr=0 act=- writes=74557 chk=//:- idx=? obj=?/? since=71.7/75.2 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'cruise', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,77.5,77.5) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.engine._shared: state trace: 12 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.04362 lon -115.09820 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 8 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.04142 lon -115.09694 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.engine._shared: state trace: 8 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.03922 lon -115.09568 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+  [atc] Beeline eight Kilo Alpha, low altitude alert, check your altitude immediately, the minimum vectoring altitude in your area is 7100.
+  .. cruise/ pos=36.0381,-115.0951 ias=104 alt=4476 vs=0 hdg=154 lever=0.75 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=2.5 card=- open=- defr=0 act=- writes=74724 chk=//:- idx=? obj=?/? since=86.8/90.3 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'cruise', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,77.7,77.7) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.engine._shared: state trace: 12 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.03707 lon -115.09445 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: chain: phase=cruise sub= gs=103.3kt lat=36.03566 lon=-115.09365 parkbrake=False trap=None thr=0.75
+LOG meridianatc.engine._shared: state trace: 8 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.03487 lon -115.09320 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.engine._shared: state trace: full snapshot
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.03272 lon -115.09197 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+  .. cruise/ pos=36.0316,-115.0913 ias=104 alt=4476 vs=0 hdg=154 lever=0.75 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=2.5 card=- open=- defr=0 act=- writes=74891 chk=//:- idx=? obj=?/? since=101.9/105.4 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'cruise', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,77.8,77.8) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.03052 lon -115.09071 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 12 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.02832 lon -115.08945 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 8 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.02617 lon -115.08822 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 8 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+  .. cruise/ pos=36.0250,-115.0876 ias=104 alt=4476 vs=0 hdg=154 lever=0.75 brake=0.00 park=False blk=False inb=False contacts=0 cto=False rej=False sph=departure aligned=True eng=True pend=None/None elev=0.00 pitch=2.5 card=- open=- defr=0 act=- writes=75047 chk=//:- idx=? obj=?/? since=117.0/120.5 done=['after_start', 'after_takeoff', 'before_start', 'before_takeoff', 'cruise', 'engine_start', 'preflight', 'takeoff', 'taxi'] open={} eo=(0, 1) cls=piston_single proc=None defd=[] e1=(True,77.4,77.4) e2=(None,-1.0,-1.0) xpdr=4
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.02396 lon -115.08696 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 8 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.integrations.gwscenery: gateway: KHND pack installed (114 kb)
+  [info] KHND: 6 frequencies from the simulator.
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.02182 lon -115.08573 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0
+LOG meridianatc.engine._shared: state trace: 9 parameter changes
+LOG meridianatc.atc.autonomous._shared: throttle trace: phase CRUISE/- tgt 110.0 ias 104.1 lever 0.97 cmd 0.87 pid 0.97 appcap 0.00 dcaps 0.00 flaps 0.00/0
+LOG meridianatc.atc.autonomous._shared: telem: lat 36.01962 lon -115.08447 hdg 154 trk 155 gs 103.3 ias 104 vs +0 alt 4476 agl 2295 pitch +2.5 bank +0.0 thr 75% v 24.0 gnd 0 ap 1 wind 0@0

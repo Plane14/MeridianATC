@@ -395,6 +395,7 @@ def _circuit_calls(result: ParsedIntent) -> None:
     elif _FULL_STOP.search(norm):
         result.values["full_stop"] = True
     if (result.intent is Intent.UNKNOWN and "pattern_leg" in result.values
+            and "departure_turnout" not in result.values
             and not _REPORT_WORD.search(norm)):
         result.intent = Intent.POSITION_REPORT
         result.confidence = 0.8 if result.callsign_matched else 0.6
@@ -953,6 +954,7 @@ _RULES: list[tuple[Intent, str]] = [
     (Intent.REQUEST_VFR_DEPARTURE,
      r"\b(vfr (departure|to the)|"
      r"request vfr(?! (advisor|flight following|traffic))|"
+     r"request (left|right) (downwind|crosswind) departure|"
      r"vfr (north|south|east|west)bound)\b"),
     # Before the pushback request: "pushback approved" is the pilot
     # acknowledging one, not asking for it.
@@ -1444,6 +1446,11 @@ class IntentParser:
             values["pattern_direction"] = (
                 "left" if "left traffic" in norm else "right"
             )
+        turnout = re.search(
+            r"\b(left|right) (downwind|crosswind) departure\b", norm)
+        if turnout:
+            values["departure_turnout"] = (
+                f"{turnout.group(1)} {turnout.group(2)}")
         for leg in ("downwind", "base", "final", "upwind", "crosswind"):
             if re.search(rf"\b{leg}\b", norm):
                 values["pattern_leg"] = leg

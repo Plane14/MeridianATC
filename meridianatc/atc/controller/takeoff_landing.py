@@ -545,6 +545,11 @@ class TakeoffLandingMixin:
         runway heading, which departure turns on course with a direct.
         """
         if not session.ifr:
+            # A VFR pilot who asked for the downwind or crosswind side gets
+            # it with the clearance ("right downwind departure approved",
+            # the US form); nothing is said about the way out otherwise.
+            if session.vfr_turnout:
+                return f"{session.vfr_turnout} departure approved"
             return ""
         if not self.realism.ifr_departure:
             return p.RUNWAY_HEADING

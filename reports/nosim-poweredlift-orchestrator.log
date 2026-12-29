@@ -259,3 +259,8 @@
 2026-12-29T18:16:41+00:00 ERROR chain 54 failed: msfs-joby exit=3 result={'altitude_ft': 4770.0, 'checklists_done': ['before_start', 'preflight'], 'checklists_open': {}, 'complete': False, 'error': 'no meaningful no-sim progress for 1200s in preflight/', 'lat': -17.674238, 'leg_count': 2, 'leg_index': 0, 'legs': [], 'lon': 30.742022, 'ok': False, 'phase': 'preflight', 'seconds': 1486.351, 'touchdown_fpm': None, 'writes': 7835}
 2026-12-29T18:16:41+00:00 INFO reserved chain 59: msfs-joby FVIO:FVCE,FVCE:FVCP
 2026-12-29T18:16:41+00:00 INFO launch chain 59: msfs-joby FVIO:FVCE:6270:ifr,FVCE:FVCP:6345:vfr timeout=9175s
+2026-12-29T18:19:31+00:00 INFO coverage 9/72816 airports; reserved=10; legs=6; chains done/failed=0/54
+2026-12-29T18:24:32+00:00 INFO coverage 9/72816 airports; reserved=10; legs=6; chains done/failed=0/54
+2026-12-29T18:26:47+00:00 ERROR chain 56 failed: msfs-midnight exit=3 result={'altitude_ft': 0.0, 'checklists_done': ['before_start', 'preflight'], 'checklists_open': {}, 'complete': False, 'error': 'no meaningful no-sim progress for 1200s in preflight/', 'lat': 25.166077, 'leg_count': 2, 'leg_index': 0, 'legs': [], 'lon': 51.589824, 'ok': False, 'phase': 'preflight', 'seconds': 1485.668, 'touchdown_fpm': None, 'writes': 7877}
+2026-12-29T18:26:52+00:00 INFO reserved chain 60: msfs-midnight QA-0004:QA-0005,QA-0005:QA-0010
+2026-12-29T18:26:52+00:00 INFO launch chain 60: msfs-midnight QA-0004:QA-0005:2500:ifr,QA-0005:QA-0010:2500:vfr timeout=9203s
