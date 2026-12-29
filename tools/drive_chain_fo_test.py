@@ -1426,7 +1426,6 @@ def main():
          f"leg={fo.state.chain_flight_index} "
          f"pos={p.lat:.4f},{p.lon:.4f} alt={p.alt:.0f} "
          f"td_fpm={p.touchdown_fpm} writes={len(adapter.writes)}")
-    import json
     if fo.state.phase == AutonomousPhase.COMPLETE:
         final_index = min(int(fo.state.chain_flight_index), len(legs) - 1)
         emit_leg_result(final_index, time.monotonic())
