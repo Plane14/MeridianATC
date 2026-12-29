@@ -199,8 +199,9 @@ class TaxiMixin:
     def _crossing_strip_position(self, state, runway: str):
         """Distance, half-width, side and lateral extent on a crossing runway."""
         session = self.session
-        airport = (getattr(session, "departure", None)
-                   or self._get_current_airport())
+        airport = (self._get_current_airport()
+                   or getattr(session, "departure", None)
+                   or getattr(session, "destination", None))
         ask = getattr(getattr(self, "brain", None), "ground_layout", None)
         if airport is None or self.navdb is None:
             return None
@@ -295,8 +296,7 @@ class TaxiMixin:
         # A runway crossed on the way, granted or simply met, is strobes
         # on until the far side is behind it.
         self._clearance_strobes(state)
-        if outbound:
-            self._report_crossing_vacated(state)
+        self._report_crossing_vacated(state)
         if getattr(self.session, "hold_position", False):
             # "Hold position" is a stop where you are, not a hold at the
             # route's end: the brakes go on until the next movement
