@@ -528,11 +528,22 @@ class RadiosMixin:
         the frequency you were just released from". Pick the station a crew
         would call next: nearby terminal radar first, then the enroute sector,
         then the nearest usable information/traffic channel.
+
+        The choice is latched. Recomputing it after every retune makes the
+        old frequency eligible again, which oscillates COM1 between the
+        release frequency and the newly chosen one forever.
         """
         last = getattr(session, "last_instruction", None)
         if getattr(last, "kind", "") != "frequency_change":
             return None
-        return self._released_frequency_target(state)
+        key = (getattr(last, "station_key", ""), getattr(last, "text", ""),
+               round(float(getattr(last, "issued_at", 0.0) or 0.0), 3))
+        cached = getattr(self, "_frequency_change_choice", None)
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        target = self._released_frequency_target(state)
+        self._frequency_change_choice = (key, target)
+        return target
 
     def _released_frequency_target(self, state):
         try:

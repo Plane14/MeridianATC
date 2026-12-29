@@ -72,6 +72,17 @@ def test_frequency_change_release_never_reselects_the_active_channel():
     assert fo._frequency_change_claim(state, session) is centre
 
 
+def test_frequency_change_release_choice_is_latched_after_retuning():
+    approach = _station(127.1, "APP")
+    centre = _station(118.275, "CTR", "LECM", "Madrid Control")
+    fo, state, session = _fo({"LEGT": [approach]}, centre, active=127.1)
+
+    assert fo._frequency_change_claim(state, session) is centre
+    state.com1_active = centre.mhz
+
+    assert fo._frequency_change_claim(state, session) is centre
+
+
 def test_other_instructions_do_not_create_a_release_claim():
     approach = _station(127.1, "APP")
     centre = _station(118.275, "CTR", "LECM", "Madrid Control")
