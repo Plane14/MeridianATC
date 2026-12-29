@@ -753,10 +753,11 @@ def main():
     # worker cost several cores while the aeroplane is only being serviced.
     # Keep voice radio/checklist speech on the cheap local Piper path.
     config.voice.engine = "piper"
-    # No-sim weather is clear and deterministic. Fetching live METARs would
-    # refile scripted VFR legs for the real sky even though the plant has no
-    # cloud, visibility or wind model to match those observations.
+    # No-sim weather is clear and deterministic. Fetching live METARs or
+    # external convective hazards would make the scripted leg react to a sky
+    # the plant has no cloud, visibility or wind model to match.
     config.weather.online = False
+    config.immersion.autonomous_weather = False
     config.immersion.cabin = False
     config.immersion.briefings = False
     config.immersion.announcements = False
