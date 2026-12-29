@@ -177,6 +177,19 @@ class PlumbingMixin:
                 aircraft_class=getattr(self, "_aircraft_class", "") or "",
                 declared=declared)
             self._perf_computed = True
+        overrides = getattr(self, "_performance_overrides", None)
+        if isinstance(overrides, dict):
+            # Harnesses and type inventories can carry measured/calibrated
+            # figures the simulator does not publish. Apply them after the
+            # model-specific profile resolution and after every identity-
+            # driven recompute; writing the returned object once is not
+            # enough because adaptation may rebuild the profile mid-start.
+            for key, value in overrides.items():
+                if hasattr(self._perf, key):
+                    try:
+                        setattr(self._perf, key, float(value))
+                    except (TypeError, ValueError):
+                        pass
         self._perf_code = code
         return self._perf
 
