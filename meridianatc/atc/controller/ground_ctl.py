@@ -365,7 +365,7 @@ class GroundControlMixin:
             # Hold short of a runway that is not the assigned one, when the
             # field has more than one. Crossing clearances are issued
             # separately.
-            hold_short = self._hold_short_candidate(airport, runway)
+            hold_short = self._hold_short_candidate(airport, runway, state)
             decision("taxi_route", airport=station.ident, runway=runway,
                      source="invented", route=route, why=why)
         session.taxi_route = route
@@ -470,12 +470,17 @@ class GroundControlMixin:
         )
         return Reply(text, station, instruction=instruction)
 
-    def _hold_short_candidate(self, airport, runway: str) -> str:
+    def _hold_short_candidate(self, airport, runway: str, state=None) -> str:
         """A runway the invented taxi route would plausibly cross.
 
         Only for the invented route. Where the route comes from the
         simulator's taxiways the hold-short is the first runway it really
-        crosses, and a runway it does not cross is never named."""
+        crosses, and a runway it does not cross is never named. The invented
+        route is the crow-line the no-sim aircraft will actually steer, so a
+        parallel strip beside that line is not a crossing merely because the
+        airport has one: at Almaty a start between 05L and 05R otherwise
+        received a clearance across 05R it could never physically make.
+        """
         if airport is None:
             return ""
         ends = self.navdb.runway_ends(airport.ident)
@@ -492,6 +497,7 @@ class GroundControlMixin:
         )
         if not others:
             return ""
+        plausible = []
         for candidate in others:
             # Not a helicopter strip: an "H" end (de Gaulle's 08H/26H, grass,
             # 440 m) is not a runway a jet taxis across, and the readback
@@ -499,8 +505,48 @@ class GroundControlMixin:
             # the LFPG-EGLL reference flight.
             if not candidate[:2].isdigit() or candidate.endswith("H"):
                 continue
-            return candidate
-        return ""
+            plausible.append(candidate)
+        if not plausible:
+            return ""
+        if state is None or not getattr(state, "has_position", False):
+            return plausible[0]
+        try:
+            from ..ground import GroundLayout
+            from .. import taxi as taxiplan
+            layout = GroundLayout(airport.ident, airport.lat, airport.lon,
+                                  [], [], [], [])
+            lines = taxiplan.runway_lines(
+                layout, self.navdb.runways(airport.ident))
+            target_lat = target_lon = None
+            for row in self.navdb.runways(airport.ident):
+                for end_ident, _hdg, lat, lon in row.ends():
+                    if normalize_runway(end_ident) == target \
+                            and lat is not None and lon is not None:
+                        target_lat, target_lon = lat, lon
+                        break
+                if target_lat is not None:
+                    break
+            if target_lat is None or not lines:
+                return ""
+            start = layout.to_xy(state.latitude, state.longitude)
+            goal = layout.to_xy(target_lat, target_lon)
+            for candidate in plausible:
+                line = next((one for one in lines
+                             if candidate in one.ends), None)
+                if line is None:
+                    continue
+                # The straight invented route only owes a crossing where it
+                # meets the strip's pavement. Fifteen metres accounts for the
+                # offside hold point and ordinary taxi-tracking error without
+                # inventing a crossing beside a parallel runway.
+                if taxiplan._segment_gap(start, goal, line.a, line.b) \
+                        <= line.half_width_m + 15.0:
+                    return candidate
+            return ""
+        except Exception:
+            log.debug("could not test invented taxi crossing at %s",
+                      getattr(airport, "ident", ""), exc_info=True)
+            return plausible[0]
 
     # How far short of the runway the crossing question is decided. Holding
     # points sit seventy to a hundred metres off the centreline; inside this

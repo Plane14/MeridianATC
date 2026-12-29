@@ -1064,6 +1064,11 @@ def main():
             fo.performance.cruise_kt = float(args.cruise_kt)
         if args.fuel_flow_pph > 0.0:
             fo.performance.cruise_fuel_pph = float(args.fuel_flow_pph)
+        # ``performance`` otherwise recomputes itself when the type/title
+        # identity settles, silently discarding this deliberate calibration.
+        # The property's own contract treats an unstamped object as caller-
+        # supplied and therefore authoritative.
+        fo._perf_computed = False
     except Exception:
         pass
     # the live ADS-B feed put a real aircraft on the departure runway,
