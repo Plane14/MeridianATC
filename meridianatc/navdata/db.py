@@ -1721,6 +1721,25 @@ class NavDB:
                                     margin_ft=margin_ft)
         if not hits:
             return ""
+        if len(hits) > 1 and heading is not None:
+            # Intersecting strips overlap, so the rectangle test alone
+            # cannot say which one the aeroplane is using -- and at a
+            # crossing the nearest centreline is often the other strip's.
+            # The aeroplane's own heading is the honest vote: the strip
+            # whose centreline it best matches is the one it is standing
+            # on, the way the KLAS numbers for 08L sit inside the 01L/19R
+            # rectangle as well and an aeroplane pointing down 08L is not
+            # incurring on the crossing runway.
+            def alignment(hit):
+                rw = hit[1]
+                le = rw.le_heading
+                if le is None:
+                    le = _heading_from_ident(rw.le_ident) or 0.0
+                apart = abs(((float(heading) - float(le)) + 180.0) % 360.0 - 180.0)
+                # Either end counts: lined up either way down the strip
+                # is still that strip.
+                return min(apart, abs(apart - 180.0))
+            hits = sorted(hits, key=lambda hit: (alignment(hit), hit[0]))
         return _runway_end_ident(hits[0][1], heading)
 
     def at_the_runway(self, ident: str, runway: str,
