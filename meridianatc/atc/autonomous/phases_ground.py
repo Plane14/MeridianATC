@@ -826,17 +826,33 @@ class PhasesGroundMixin:
         # machine's name for "the runway may be taken", and on CTAF the
         # person granting that is the one flying.
         station = getattr(self.session, "current_station", None)
+        airport = getattr(self.session, "departure", None)
+        rows = None
+        try:
+            rows = self.navdb.stations(getattr(airport, "ident", "") or "")
+        except Exception:
+            rows = None
+        if station is None and rows:
+            # The logical handoff can be missing after a chained leg even
+            # though COM1 is still physically on the field's broadcast
+            # channel. Re-resolve the station from the tuned frequency;
+            # otherwise a correct INFO/CTAF channel is mistaken for a
+            # staffed frequency and the departure never releases itself.
+            try:
+                from ...navdata.channels import same_channel
+                active = float(getattr(state, "com1_active", 0.0) or 0.0)
+                station = next((row for row in rows
+                                if active and same_channel(
+                                    active, float(getattr(row, "mhz", 0.0) or 0.0))),
+                               None)
+            except Exception:
+                station = None
         no_published_frequency = False
         if station is None:
             # A field with no published frequency in the navigation data
             # has nobody to wait for and no CTAF the radio can ever tune.
             # Treat the pilot's own collision-avoidance scan as the release
             # rather than fail-closing forever on ``station is None``.
-            airport = getattr(self.session, "departure", None)
-            try:
-                rows = self.navdb.stations(getattr(airport, "ident", "") or "")
-            except Exception:
-                rows = None
             no_published_frequency = rows is not None and not rows
         broadcast = no_published_frequency or getattr(
             station, "position", "") in (
