@@ -279,6 +279,8 @@ class SimAdapter:
             eng["mixture"] = max(0.0, min(100.0, self._percent(v)))
         elif "PROPELLER LEVER" in root:
             eng["prop"] = max(0.0, min(100.0, self._percent(v)))
+        elif "COWL FLAP" in root:
+            eng["cowl"] = max(0.0, min(100.0, self._percent(v)))
         elif "CONDITION LEVER" in root:
             # MSFS/X-Plane condition levers are enum detents (0 cutoff,
             # 1 low idle, 2 high idle), while the shared aircraft state is
@@ -418,7 +420,12 @@ class SimAdapter:
                                          "ROTOR", "COLLECTIVE", "TRANSPONDER")):
             note(f"  [write] {n}={value}")
         v = float(value)
-        if n in ("AP_MASTER_ON", "AUTOPILOT_ON"):
+        if n.startswith("COWLFLAP") and n.endswith("_SET"):
+            digits = "".join(ch for ch in n[len("COWLFLAP"):-len("_SET")] if ch.isdigit())
+            index = int(digits or 1)
+            if hasattr(p, "engine"):
+                p.engine(index)["cowl"] = max(0.0, min(100.0, v / 16383.0 * 100.0))
+        elif n in ("AP_MASTER_ON", "AUTOPILOT_ON"):
             p.ap = True
         elif n in ("AP_MASTER_OFF", "AUTOPILOT_OFF"):
             p.ap = False
