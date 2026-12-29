@@ -602,6 +602,15 @@ class SimAdapter:
     def set_squawk(self, code):
         return self._source.set_squawk(code)
 
+    def _command(self, name):
+        # Add-on adapters probe this before falling back to stock starter
+        # and ignition events. The generic __getattr__ otherwise answers
+        # success for an imaginary command and the real start never happens.
+        return False
+
+    def _dref(self, path, value):
+        return False
+
     def set_nav(self, mhz, radio=1):
         return self._source.set_nav(mhz, radio=radio)
 
