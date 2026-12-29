@@ -245,6 +245,21 @@ class LoopMixin:
             self._specialty.tick(state)
             return
 
+        # In the scripted no-sim plant, ``on_ground`` away from the takeoff
+        # and landing phases is terrain contact, not a weird but flyable
+        # attitude: the harness has no terrain model and treats reaching the
+        # reference elevation as the wheels touching. Without this terminal
+        # check a failed descent can roll across half a continent at full
+        # power while the phase still says cruise or approach.
+        if bool(getattr(state, "on_ground", False)) \
+                and getattr(self.state, "airborne_at", 0.0) \
+                and self.state.phase in (AutonomousPhase.CLIMB,
+                                         AutonomousPhase.CRUISE,
+                                         AutonomousPhase.DESCENT,
+                                         AutonomousPhase.APPROACH):
+            self._set_error("Ground contact away from a landing")
+            return
+
         # Attitude upsets and AP dropouts run on the fast tick for fixed-wing
         # flights and outrank phase handlers and the one-second cadence.
         self._monitor_upset(state, now)
