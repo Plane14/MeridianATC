@@ -429,7 +429,7 @@ class ChecklistsMixin(GroundControlMixin):
         expected = getattr(runner, "_expected", None)
         if not callable(expected):
             return False
-        references = {"$altitude", "$heading", "$runway", "$frequency"}
+        references = {"$altitude", "$heading", "$runway", "$frequency", "$squawk"}
         for check in getattr(item, "checks", ()) or ():
             value = getattr(check, "value", None)
             values = value if isinstance(value, (list, tuple, set, frozenset)) else (value,)

@@ -396,6 +396,9 @@ class FlightSession:
     # transponder watch only asks about a code somebody assigned, never
     # about the 1200 a session happens to start with.
     squawk_assigned: bool = False
+    # The departure field had no clearance position, so an IFR flight leaves
+    # on the broadcast with the VFR conspicuity code until one is issued.
+    clearance_broadcast_departure: bool = False
     # The last altimeter setting a controller gave, as given (hectopascals,
     # or inches of mercury); 0 for none. The first officer checks the
     # altimeter against it.

@@ -166,6 +166,15 @@ class PhasesGroundMixin:
                            "No clearance delivery on this field; "
                            "departing after the announcement",
                            "autonomous.clearance.broadcast")
+                session = getattr(self, "session", None)
+                if session is not None:
+                    departure = getattr(session, "departure", None)
+                    ident = getattr(departure, "ident", "")
+                    code = str(getattr(session, "squawk", "") or "")
+                    if not code or code in ("1200", "1400", "7000"):
+                        from ...navdata.db import vfr_squawk_code
+                        session.squawk = vfr_squawk_code(ident)
+                    session.clearance_broadcast_departure = True
                 self._continue_departure_from_clearance(state)
             return
         if self.state.clearance_asked_at \

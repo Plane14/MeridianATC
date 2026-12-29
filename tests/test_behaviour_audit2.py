@@ -35,6 +35,17 @@ def test_the_checklist_wants_the_vfr_code_the_controller_says():
     assert _crew("CYVR", "4521")._reference("$squawk") == "4521"
 
 
+def test_broadcast_ifr_departure_uses_vfr_code_until_one_is_issued():
+    crew = _crew("OM-0003", "7000")
+    crew._session.ifr = True
+    assert crew._reference("$squawk") is None
+    crew._session.clearance_broadcast_departure = True
+    assert crew._reference("$squawk") == "7000"
+    crew._session.clearance_issued = True
+    crew._session.squawk = "4521"
+    assert crew._reference("$squawk") == "4521"
+
+
 def test_every_language_ends_radar_service_on_the_fields_vfr_code():
     """"Squawk VFR" set 1200 on the session at a Canadian field while
     the French and the phrasebook controllers said 7000."""

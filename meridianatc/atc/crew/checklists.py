@@ -199,7 +199,15 @@ class ChecklistsMixin:
         if name == "$squawk":
             code = str(getattr(session, "squawk", "") or "")
             if session.ifr:
-                return code if session.clearance_issued and code else None
+                if session.clearance_issued and code:
+                    return code
+                # At a broadcast-only field there is no ground IFR
+                # clearance to wait for. The transponder still gets the
+                # field's VFR conspicuity code until a discrete code is
+                # issued after departure.
+                if getattr(session, "clearance_broadcast_departure", False) and code:
+                    return code
+                return None
             if code and code not in ("1200", "1400", "7000"):
                 return code
             # Nothing assigned: the VFR code the controller would say

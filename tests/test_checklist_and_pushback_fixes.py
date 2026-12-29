@@ -574,6 +574,11 @@ def test_reference_unresolved_accepts_in_operator_lists():
     unresolved = SimpleNamespace(_expected=lambda check: None)
     assert ChecklistsMixin._reference_unresolved(unresolved, referenced) is True
 
+    squawked = SimpleNamespace(checks=(
+        checklist.Check(var="transponder_code", op="eq", value="$squawk"),
+    ))
+    assert ChecklistsMixin._reference_unresolved(unresolved, squawked) is True
+
 
 def test_storm_converter_cleans_responses_and_detects_digits():
     from tools import convert_storm_checklists as conv
