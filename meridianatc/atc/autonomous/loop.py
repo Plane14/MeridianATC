@@ -179,6 +179,12 @@ class LoopMixin:
         # bus or model accepted the selector, so altitude reporting is a
         # watch rather than a one-time write.
         self._manage_transponder(state, now)
+        # And pitch trim that keeps winding while the aeroplane is
+        # already flown is the second pilot on the axis: MeridianATC
+        # never writes trim in flight, so continued motion is the sim's
+        # own autopilot or autotrim fighting the elevator -- the live
+        # King Air's stabiliser swinging 43% to -19% on the LECO final.
+        self._watch_trim_fight(state, now)
         # And a turboprop's condition lever is the same kind of watch --
         # the fuel cock and the governor's floor in one handle, lifted
         # off a stop the phase cannot run on before the engine starves
@@ -770,6 +776,54 @@ class LoopMixin:
             agl = state.altitude_agl_ft or 0.0
             if 0.0 < agl < 1500.0:
                 self._transition(AutonomousPhase.APPROACH)
+
+    def _watch_trim_fight(self, state, now: float) -> None:
+        """Warn when pitch trim keeps winding in controlled flight.
+
+        MeridianATC never writes pitch trim in flight: trim that moves
+        monotonically for tens of seconds while the autopilot holds the
+        aeroplane is a second pilot on the pitch axis -- the sim's own
+        autopilot or an autotrim system fighting the elevator. That
+        fight ended the live LECO final with the stabiliser wound
+        through sixty per cent of its range. Said loudly once a minute,
+        not acted on: which system owns the trim is the pilot's call.
+        """
+        trim = getattr(state, "elevator_trim_pct", None)
+        airborne = not getattr(state, "on_ground", True)
+        if trim is None or not airborne:
+            self._trim_fight = None
+            return
+        try:
+            trim = float(trim)
+        except (TypeError, ValueError):
+            return
+        watch = getattr(self, "_trim_fight", None)
+        if watch is None:
+            self._trim_fight = (now, trim, trim, 0.0)
+            return
+        started, ref, last, travelled = watch
+        delta = trim - last
+        # Monotonic accumulation: motion in one direction adds to the
+        # travelled figure, a reversal or a stop drains it. Wandering
+        # trim that goes nowhere says nothing; a runaway of fifteen per
+        # cent of the range in one direction is the fight.
+        if delta * (travelled if travelled else 1.0) >= 0.0:
+            travelled += delta
+        else:
+            travelled = delta
+        if abs(travelled) >= 15.0:
+            if now - getattr(self, "_trim_fight_warned_at", 0.0) >= 60.0:
+                self._trim_fight_warned_at = now
+                self._emit(
+                    "warning",
+                    "Pitch trim is winding on its own: another autopilot "
+                    "or an autotrim system is fighting for the pitch "
+                    "axis -- disengage it or the aeroplane is being "
+                    "trimmed against the autopilot flying it",
+                    "autonomous.trim.fight")
+            self._trim_fight = (now, trim, trim, 0.0)
+            return
+        self._trim_fight = (started, ref, trim, travelled)
 
     def _manage_transponder(self, state, now: float) -> None:
         """Keep altitude reporting selected once the aeroplane is airborne."""
