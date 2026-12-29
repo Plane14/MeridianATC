@@ -896,6 +896,17 @@ def main():
         p.power_scale = 1.0
     p.on_ground = True
     p.type_code = type_code
+    if is_heli:
+        try:
+            from meridianatc.atc.powerplant import limits_for
+            lim = limits_for(type_code)
+            if lim.nr_min_pct and lim.nr_max_pct:
+                # The scripted drivetrain is governed to the type's own Nr
+                # green-band midpoint. A single 102% fixture is right for an
+                # R22 but sits above the Cabri's published 101.9% maximum.
+                p.governed_rotor_pct = (lim.nr_min_pct + lim.nr_max_pct) / 2.0
+        except Exception:
+            pass
     p.title = args.title
     p.pushing = False
     p.parking = True
