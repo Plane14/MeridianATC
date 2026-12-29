@@ -1170,6 +1170,21 @@ class SharedHelpersMixin:
         if self.state.phase == AutonomousPhase.CLIMB \
                 and float(getattr(state, "altitude_agl_ft", 0.0) or 0.0) < 1500.0:
             cap = min(cap, 15.0)
+        if self.state.phase in (AutonomousPhase.APPROACH,
+                                AutonomousPhase.LANDING):
+            # Short final is flown in small corrections: the centerline is
+            # won or lost by hundreds of feet, and a fifteen-degree
+            # correction at four hundred is the wing that drops into the
+            # flare. The live LECO final hunted +/-16 degrees of bank from
+            # 800 ft down and arrived at the flare entry 17 degrees deep --
+            # the sink that bank cost is what the flare could not buy back.
+            # Transport practice is wings essentially level below five
+            # hundred; the cap steps down with height to match.
+            agl_app = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+            if 0.0 < agl_app < 200.0:
+                cap = min(cap, 5.0)
+            elif 0.0 < agl_app < 500.0:
+                cap = min(cap, 8.0)
         own = float(getattr(self.performance, "max_bank_deg", 0.0) or 0.0)
         if own > 0.0:
             cap = min(cap, own)
@@ -1662,8 +1677,21 @@ class SharedHelpersMixin:
             lever = min(lever, external_high)
         if external_low is not None and not overspeed:
             lever = max(lever, external_low)
+        if self.state.phase in (AutonomousPhase.APPROACH,
+                                AutonomousPhase.LANDING):
+            # A hand on final corrects the lever in small continuous
+            # movements: twelve per cent a second is the whole range in
+            # eight, and it is the rate the live LECO King Air's levers
+            # swung 0 to 70 per cent and back five times in the last
+            # eighty seconds of the final it crashed. Halving the rate
+            # damps the bang-bang loop the speed servo and the airframe's
+            # lag otherwise build together. The go-around is exempt by
+            # construction -- this servo does not own the levers there.
+            up_rate, down_rate = 0.06, 0.10
+        else:
+            up_rate, down_rate = 0.12, 0.18
         commanded = self._slew_lever(
-            lever, up_per_s=0.12, down_per_s=0.18)
+            lever, up_per_s=up_rate, down_per_s=down_rate)
         self.director.throttle(commanded)
         self._throttle_at_stop = bool(
             commanded >= 0.95
