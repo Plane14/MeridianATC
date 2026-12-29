@@ -410,11 +410,22 @@ class ReadbackMixin:
         # hundred feet) is not a ceiling.
         if altitude and str(int(float(altitude))) == str(values.get("squawk", "")).lstrip("0"):
             altitude = None
-        if ("vfr_ceiling_ft" in values and altitude
-                and (asked is None or "vfr_ceiling_ft" in asked)
-                and int(float(altitude))
-                != int(float(values["vfr_ceiling_ft"]))):
-            wrong.append("vfr_ceiling_ft")
+        if "vfr_ceiling_ft" in values and altitude \
+                and (asked is None or "vfr_ceiling_ft" in asked):
+            given_ft = float(values["vfr_ceiling_ft"])
+            heard_ft = float(altitude)
+            if p.region == "metric":
+                # The instruction itself is quantized before it is spoken
+                # ("not above 1200 metres"). Compare the spoken metric
+                # level, not the raw internal foot value behind it.
+                ceiling_wrong = (
+                    round(heard_ft * 0.3048 / 50.0)
+                    != round(given_ft * 0.3048 / 50.0)
+                )
+            else:
+                ceiling_wrong = int(heard_ft) != int(given_ft)
+            if ceiling_wrong:
+                wrong.append("vfr_ceiling_ft")
         said_point = None
         if "exit_point" in values and (asked is None or "exit_point" in asked):
             if self._mentions(parsed, values["exit_point"], p):

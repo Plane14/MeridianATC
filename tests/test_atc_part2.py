@@ -22,6 +22,15 @@ def test_cleared_altitude_is_not_the_expected_level(text, value):
     assert intents.extract_altitude(text) == value
 
 
+@pytest.mark.parametrize("text", [
+    "not above 1200 metres",
+    "not above one thousand two hundred metres",
+    "not above one two zero zero metres",
+])
+def test_metric_altitudes_are_converted_back_to_feet(text):
+    assert intents.extract_altitude(text) == 3937
+
+
 @pytest.mark.parametrize("text", ["N1234 ready to taxi", "heading 123", "heading one two three"])
 def test_callsign_is_not_a_prefix_or_numeric_clearance(text):
     assert not intents.IntentParser(["N123"]).parse(text).callsign_matched

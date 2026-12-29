@@ -293,6 +293,38 @@ def test_a_vfr_release_readback_says_the_frequency():
     assert not instruction.mismatches(heard)
 
 
+def test_a_metric_vfr_release_readback_matches_its_spoken_metres():
+    """A 4,000 ft metric ceiling is said as 1,200 metres. Judging the
+    readback as 1,200 feet -- or as exactly 3,937 feet against the raw
+    4,000 -- makes the controller correct its own correct pilot forever."""
+    from meridianatc.atc.controller.readback import ReadbackMixin
+    from meridianatc.atc.copilot import readback
+    from meridianatc.atc.intents import IntentParser
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import Instruction
+    from meridianatc.atc.speech import Callsign
+
+    aircraft = Aircraft(callsign=Callsign(
+        written="NOS0991", spoken_full="moonflower zero niner niner one",
+        spoken_short="moonflower zero niner niner one",
+        telephony="Moonflower", is_airline=True))
+    p = Phraseology("icao")
+    p.region = "metric"
+    instruction = Instruction(
+        kind="vfr_release", station_key="ZLXY:del",
+        values={"squawk": "2054", "frequency": 128.650,
+                "vfr_ceiling_ft": 4000.0, "altimeter": 1013.0})
+    said = readback(instruction, aircraft, p)
+    assert "metres" in said
+    parsed = IntentParser().parse(said, "en")
+    assert parsed.readback_items.get("altitude_ft") == 3937
+    checker = SimpleNamespace(realism=SimpleNamespace(readback_items=True),
+                              navdb=None)
+    station = SimpleNamespace(ident="ZLXY", callsign="ZLXY")
+    assert ReadbackMixin._vfr_items_wrong(
+        checker, parsed, None, instruction, station, p) == []
+
+
 def test_a_taxi_readback_says_the_icao_altimeter():
     """The live ELLX loop: Ground issued QNH with the taxi route, the FO
     omitted it, and ICAO readback rules made the controller correct him

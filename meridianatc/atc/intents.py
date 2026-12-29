@@ -570,6 +570,22 @@ def extract_altitude(text: str) -> int | None:
     text = re.sub(r"\b(?:squawk|squawking|transponder|code)\s+[a-z]+\s+thousand\b", " ",
                   (text or "").lower())
 
+    # Explicit metres are a unit, not a low foot altitude. Metric-region
+    # clearances are spoken in rounded metres ("not above 1200 metres");
+    # read back as feet unconverted they fail their own readback check.
+    m = re.search(
+        r"\b(?:(\d{2,5})|(?:(\d{1,2})\s+thousand(?:\s+(\d)\s+hundred)?)|(?:(\d)\s+hundred))\s+metres?\b",
+        collapsed,
+    )
+    if m:
+        if m.group(1):
+            metres = int(m.group(1))
+        elif m.group(2):
+            metres = int(m.group(2)) * 1000 + int(m.group(3) or 0) * 100
+        else:
+            metres = int(m.group(4)) * 100
+        return int(round(metres * 3.280839895))
+
     m = _RE_FLIGHT_LEVEL.search(collapsed)
     if m:
         return int(m.group(1)) * 100
