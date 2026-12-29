@@ -258,6 +258,11 @@ class Plant:
         pitch_deg = 0.0 if self.on_ground else max(
             -12.0, min(18.0, flight_path_deg + 2.5))
         first = self.engines[0] if self.engines else {}
+
+        def prop_value(engine):
+            value = engine.get("prop", 100.0)
+            return 100.0 if value is None else float(value)
+
         values = dict(
             latitude=self.lat, longitude=self.lon, altitude_ft=self.alt,
             indicated_altitude_ft=self.alt,
@@ -275,7 +280,7 @@ class Plant:
             engine_count=self.engine_count,
             throttle_pct=self.lever * 100.0,
             mixture_pct=float(first.get("mixture", 0.0) or 0.0),
-            prop_pct=float(first.get("prop", 100.0) or 100.0),
+            prop_pct=prop_value(first),
             condition_pct=float(first.get("condition", 0.0) or 0.0),
             eng_n1_pct=float(first.get("n1", 0.0) or 0.0),
             eng_n2_pct=float(first.get("n2", 0.0) or 0.0),
@@ -341,7 +346,7 @@ class Plant:
             values[prefix + "rpm"] = float(eng.get("rpm", 0.0) or 0.0)
             values[prefix + "throttle_pct"] = float(eng.get("throttle", 0.0) or 0.0)
             values[prefix + "mixture_pct"] = float(eng.get("mixture", 0.0) or 0.0)
-            values[prefix + "prop_pct"] = float(eng.get("prop", 100.0) or 100.0)
+            values[prefix + "prop_pct"] = prop_value(eng)
             values[prefix + "condition_pct"] = float(eng.get("condition", 0.0) or 0.0)
             epos = int(eng.get("magneto_pos", 0) or 0)
             if index == 2:
