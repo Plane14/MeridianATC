@@ -969,23 +969,15 @@ class PhasesGroundMixin:
                        "autonomous.taxi_in.unmapped_vacate")
             started = now
         elapsed = now - started
-        self._ground_brake(state, False)
-        self.director.brakes(0.0)
-        if elapsed < 22.0:
-            self.director.throttle(0.18)
-            # Steer through the same published demand the taxi servo uses.
-            # Direct nosewheel writes alone leave the no-sim surface plant
-            # tracking the stale last taxi-heading demand, so the fallback
-            # rolls straight down the runway forever.
-            self._steer_want = float(getattr(
-                self, "_unmapped_vacate_hdg", state.heading_true or 0.0))
-            if hasattr(self.director, "steering"):
-                self.director.steering(0.30)
-        elif elapsed < 42.0:
-            self.director.throttle(0.12)
-            self._steer_want = (state.heading_true or 0.0) % 360.0
-            if hasattr(self.director, "steering"):
-                self.director.steering(0.0)
+        if elapsed < 15.0:
+            # Turn away from the strip through the normal taxi servo. The
+            # servo owns speed as well as nosewheel demand; raw low throttle
+            # plus a fixed steering input merely pivots a heavy aeroplane in
+            # place without ever buying lateral distance.
+            self._steer(state, float(getattr(
+                self, "_unmapped_vacate_hdg", state.heading_true or 0.0)), 4.0)
+        elif elapsed < 55.0:
+            self._steer(state, (state.heading_true or 0.0) % 360.0, 4.0)
         else:
             self._stop(state)
             if hasattr(self.director, "steering"):
