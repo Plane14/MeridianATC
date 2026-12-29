@@ -328,12 +328,16 @@ class SimAdapter:
         elif n == "THROTTLE_FULL":
             p.lever = 1.0
         elif n in ("AXIS_LEFT_BRAKE_SET", "AXIS_RIGHT_BRAKE_SET"):
+            # These are absolute axis positions, not brake-pressure increments.
+            # Ratcheting them with max() makes the first stop permanent: later
+            # full-release writes can never lower the plant's aggregate brake.
             pct = (v + 16383.0) / 32766.0 * 100.0
             if "LEFT" in n:
-                p.brake_left = max(getattr(p, "brake_left", 0.0), pct)
+                p.brake_left = pct
             else:
-                p.brake_right = max(getattr(p, "brake_right", 0.0), pct)
-            p.brake = max(p.brake, pct / 100.0)
+                p.brake_right = pct
+            p.brake = max(float(getattr(p, "brake_left", 0.0) or 0.0),
+                          float(getattr(p, "brake_right", 0.0) or 0.0)) / 100.0
         elif n == "BRAKES":
             p.brake = 1.0
             p.brake_left = max(getattr(p, "brake_left", 0.0), 100.0)
