@@ -39,6 +39,10 @@ class Plant:
         self.aileron_cmd = 0.0
         self.rudder_cmd = 0.0
         self.steer_cmd = 0.0
+        self.collective = 0.0
+        self.collective_used = False
+        self.vector_ratio = 0.0
+        self.powered_lift = False
         self.brake = 0.0
         self.brake_left = 0.0
         self.brake_right = 0.0
@@ -310,6 +314,8 @@ class Plant:
             right_aileron_deflection_deg=-self.aileron_cmd * 20.0,
             elevator_deflection_deg=-self.elev_cmd * 20.0,
             rudder_deflection_deg=self.rudder_cmd * 20.0,
+            collective_position=float(getattr(self, "collective", 0.0) or 0.0),
+            thrust_vector_ratio=float(getattr(self, "vector_ratio", 0.0) or 0.0),
             brake_left_pct=max(self.brake * 100.0, self.brake_left),
             brake_right_pct=max(self.brake * 100.0, self.brake_right),
             control_roll_ratio=self.aileron_cmd,
@@ -322,6 +328,7 @@ class Plant:
                          "glider": 2, "turboprop": 5,
                          "turboshaft": 3}.get(self.propulsion, -1),
             is_electric=self.propulsion == "electric",
+            is_vtol=bool(getattr(self, "powered_lift", False)),
             category="Airplane",
             source=self.source_name,
             connected=True,
@@ -421,13 +428,31 @@ class Plant:
                 target_vs = self.elev_cmd * 2500.0 - 250.0
                 self.vs += (target_vs - self.vs) * min(1.0, dt / 1.5)
                 self.vs = max(-1500.0, min(self.vs, 1500.0))
+            vector = float(getattr(self, "vector_ratio", 0.0) or 0.0)
+            if getattr(self, "powered_lift", False) and vector > 0.02 and not self.ap:
+                # Vectored thrust is lift before it is speed. Around a 52%
+                # collective the type hovers; above it the controller gets
+                # climb, below it descent, with the wing's elevator answer
+                # blended back in as the nacelles rotate forward.
+                if getattr(self, "collective_used", False):
+                    vertical = float(getattr(self, "collective", 0.0) or 0.0) / 100.0
+                else:
+                    vertical = max(0.0, min(1.0, float(self.lever or 0.0)))
+                vectored_vs = max(-1200.0, min(1400.0,
+                                               (vertical - 0.52) * 4200.0))
+                wing_vs = self.elev_cmd * 2500.0 - 250.0
+                target_vs = (1.0 - vector) * wing_vs + vector * vectored_vs
+                self.vs += (target_vs - self.vs) * min(1.0, dt / 1.4)
+                self.vs = max(-1500.0, min(self.vs, 1500.0))
             # A wing flying below its stall speed cannot hold the vertical
             # path the point-mass control law asks for. The autopilot/manual
             # branches still own normal flight; this is the aerodynamic floor
             # that keeps a failed climb from hovering unrealistically at
-            # twenty knots while validation logic waits forever.
+            # twenty knots while validation logic waits forever. Vectored
+            # lift, when present, is what supports the slow end of the
+            # conversion corridor rather than the wing.
             stall = max(1.0, self.stall_kt * (0.88 if self.flaps else 1.0))
-            if self.ias < stall:
+            if self.ias < stall and vector < 0.5:
                 stall_sink = -700.0 - 1800.0 * (stall - self.ias) / stall
                 if self.vs > stall_sink:
                     self.vs += (stall_sink - self.vs) * min(1.0, dt / 0.8)
@@ -444,8 +469,18 @@ class Plant:
             drag = 1.5 * (self.ias / self.vref) ** 2 * (
                 1.0 + 0.25 * self.flaps + (0.1 if self.gear else 0.0))
             power_scale = getattr(self, "power_scale", 1.0)
+            forward_factor = 1.0
+            if getattr(self, "powered_lift", False):
+                forward_factor = max(0.12, 1.0 - 0.88 * vector)
             accel = (4.0 * lever * power_scale * self.power_ratio()
-                     - drag - self.vs / 600.0)
+                     * forward_factor - drag - self.vs / 600.0)
+            if getattr(self, "powered_lift", False) and vector > 0.3                     and not self.on_ground:
+                # In the vertical mode the rotors are the lift and the
+                # attitude is the horizontal control: nose-down tilts the
+                # thrust forward, nose-up is the brake. Without this the
+                # landing controller's flare has no authority at all and
+                # the conversion's last knots carry past the pad.
+                accel += -self.elev_cmd * 6.0 * vector
             self.ias = max(0.0, self.ias + accel * dt)
             self.alt += self.vs / 60.0 * dt
             agl = self.alt - self.elev
@@ -458,7 +493,13 @@ class Plant:
                 self.vs = 0.0
             else:
                 self.min_agl_airborne = min(self.min_agl_airborne, agl)
-                self.min_ias_airborne = min(self.min_ias_airborne, self.ias)
+                # The approach-margin figure is taken outside the flare:
+                # the last hundred feet are supposed to trade speed for
+                # the touchdown, so counting them fails a correct
+                # landing as a stall.
+                if agl > 100.0:
+                    self.min_ias_airborne = min(self.min_ias_airborne,
+                                                self.ias)
         n, e = self.ground_vector()
         gs = math.hypot(n, e)
         if gs > 0.01:
@@ -509,6 +550,41 @@ class PlantDirector:
 
     def vertical_speed(self, fpm):
         self.p.vs_bug = float(fpm)
+        return True
+
+    def thrust_vector(self, ratio):
+        self.p.vector_ratio = max(0.0, min(1.0, float(ratio)))
+        return True
+
+    def collective(self, position_pct):
+        self.p.collective = max(0.0, min(100.0, float(position_pct)))
+        return True
+
+    def send(self, event, value=0):
+        """Map the small event vocabulary the powered-lift controller owns."""
+        try:
+            name = bytes(event).decode("ascii", "ignore").upper()
+        except Exception:
+            name = str(event).upper()
+        try:
+            v = float(value)
+        except (TypeError, ValueError):
+            v = 0.0
+        if "COLLECTIVE" in name:
+            if v < 0.0 or (v > 100.0
+                           and str(getattr(self.p, "source_name", "")) == "xplane"):
+                pct = (v + 16383.0) / 32766.0 * 100.0
+            elif v > 100.0:
+                pct = v / 16384.0 * 100.0
+            else:
+                pct = v
+            self.p.collective = max(0.0, min(100.0, pct))
+            self.p.collective_used = True
+            return True
+        if "THRUST_VECTOR" in name or "NACELLE_TILT" in name:
+            ratio = v / 100.0 if v > 1.0 else v
+            self.p.vector_ratio = max(0.0, min(1.0, ratio))
+            return True
         return True
 
     def vs_hold(self, on=True):

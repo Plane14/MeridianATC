@@ -84,7 +84,7 @@ def _propulsion(code: str, ac_class: str, state=None, title: str = "") -> str:
         k in title for k in ("ask 21", "ask21", "sailplane", "dg-1001", "dg1001", "ls8", "stemme", "s12g", "taurus")
     ):
         return "glider"
-    if code in ("ALIA", "A250", "JAS4", "MDNT", "JBY4", "AMID", "ES30") or any(
+    if code in ("ALIA", "A250", "JAS4", "MDNT", "JBY4", "AMID", "ES30", "VOLO") or any(
         k in title for k in ("alia", "joby", "midnight", "volocity", "volocopter", "jetson", "es-30", "es30")
     ):
         return "electric"
@@ -109,7 +109,7 @@ def _propulsion(code: str, ac_class: str, state=None, title: str = "") -> str:
     if ac_class == ac.POWERED_LIFT:
         if code in ("V22", "A609"):
             return "turboprop"
-        if code in ("HAR", "AV8B", "F35"):
+        if code in ("HAR", "AV8B", "F35", "D031", "DO31"):
             return "jet"
         return "electric"
     return "jet"

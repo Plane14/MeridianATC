@@ -130,7 +130,23 @@ def _start(distance_nm, alt_ft, offset_nm=0.0, heading=RWY_HDG, ias=75.0,
                        distance_nm)
     if offset_nm:
         lat, lon = project(lat, lon, (RWY_HDG + 90.0) % 360.0, offset_nm)
-    return Plant(lat, lon, alt_ft, heading, ias, **kw)
+    plant = Plant(lat, lon, alt_ft, heading, ias, **kw)
+    # An airborne final is a running aeroplane: the plant only makes
+    # thrust from combustion now, so the fixture lights its engine.
+    for eng in plant.engines:
+        eng["combustion"] = True
+        eng["rpm"] = 2000.0
+        # The powerplant model re-checks its own continuity every step:
+        # a lit piston with no fuel or ignition in the fixture is an
+        # engine that quits on the first tick.
+        eng["mixture"] = 100.0
+        eng["magneto_pos"] = 4
+        eng["ignition"] = True
+        eng["fuel_valve"] = True
+        eng["fuel_selector"] = 1
+        eng["condition"] = 100.0
+    plant.engines_running = True
+    return plant
 
 
 def _assert_landed_on_the_runway(plant, max_sink_fpm=600.0):

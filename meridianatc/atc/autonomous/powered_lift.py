@@ -928,16 +928,54 @@ class PoweredLiftFlight:
         self._set_vector(1.0, rate_per_s=0.4, state=state)
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
         vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
-        want_vs = -300.0 if agl > 25.0 else -100.0
-        coll = max(0.15, min(0.85, 0.52 + (want_vs - vs) * 0.0006))
-        self._vertical_thrust(state, coll)
         ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
-        d.elevator(max(-0.2, min(0.2, (ias - 5.0) * 0.005)) if ias > 10.0 else 0.0)
+
+        # The vertical landing is a positioning problem before it is a
+        # descent: the pad is the airport reference, and the aircraft
+        # slows onto it the way a helicopter flies a spot approach --
+        # height held while there is still horizontal business, the
+        # descent only once slow over the spot. Descending regardless,
+        # which the first no-sim proof did, was a twenty-foot skim past
+        # the field that settled in the countryside beyond it.
+        dist_m = self._dist_nm(state)
+        dist_m = dist_m * 1852.0 if dist_m is not None else None
+        brg = self._dest_bearing_true(state)
+        closing = dist_m is not None
+        # Deceleration schedule: thirty knots well out, walking pace over
+        # the pad, zero inside thirty metres.
+        tgt_kt = 0.0
+        if closing:
+            tgt_kt = max(0.0, min(30.0, dist_m / 15.0))
+        over_spot = bool(closing and dist_m < 120.0)
+        slow = ias <= max(8.0, tgt_kt + 5.0)
+        if closing and not over_spot:
+            # Height is the brake's friend: skimming lower while still
+            # fast is the exposure the H-V curve exists for.
+            want_vs = 0.0 if agl > 60.0 else 60.0
+        elif slow or not closing:
+            want_vs = -300.0 if agl > 25.0 else -100.0
+        else:
+            want_vs = 0.0
+        coll = max(0.15, min(0.85, 0.52 + (want_vs - vs) * 0.0006))
+        self._vertical_thrust(state, coll)
+        # Pitch is the horizontal brake and accelerator in the vertical
+        # mode: nose-up bleeds speed, nose-down builds it. The target
+        # comes from the distance still to run, so the aircraft arrives
+        # over the pad at walking pace rather than carrying the
+        # conversion's last forty knots past it.
+        speed_err = ias - tgt_kt
+        elev = max(-0.15, min(0.30, speed_err * 0.012))
+        if ias <= 2.0 and (not closing or dist_m < 30.0):
+            elev = 0.0
+        d.elevator(elev)
         d.aileron(max(-0.2, min(0.2, -bank * 0.03)))
-        if self._land_hdg is None:
-            self._land_hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
-        self._steer_heading_hover(state, self._land_hdg)
+        if closing and brg is not None and dist_m > 60.0:
+            self._steer_heading_hover(state, brg)
+        else:
+            if self._land_hdg is None:
+                self._land_hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
+            self._steer_heading_hover(state, self._land_hdg)
 
     def _shutdown(self, state) -> None:
         d = self._director

@@ -246,7 +246,7 @@ def _jet(code: str, engines: int, airline: bool, said: str) -> AircraftClass:
 
 _POWERED_LIFT_CODES = frozenset({
     "HAR", "AV8B", "ALIA", "A250", "MDNT", "JAS4", "JBY4", "AMID",
-    "ROTO", "PELI",
+    "ROTO", "PELI", "VOLO", "D031", "DO31", "ES30",
 })
 
 # Title fragments for powered-lift aircraft that may carry no Doc 8643
@@ -448,7 +448,8 @@ def min_runway_ft(type_code: str) -> int:
         return 1500
     if code in ("HAR", "AV8B"):
         return 1200
-    if code in ("ALIA", "A250", "JAS4", "MDNT", "A609", "AW69") \
+    if code in ("ALIA", "A250", "JAS4", "MDNT", "A609", "AW69",
+                "VOLO", "JBY4", "AMID", "ES30") \
             or DOC_8643.get(code, "")[:1] == "T":
         # Vertical takeoff / landing capable powered-lift (ALIA-250 / eVTOL / AW609).
         return 500

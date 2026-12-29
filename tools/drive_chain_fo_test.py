@@ -379,6 +379,9 @@ class SimAdapter:
             p.brake_right = max(0.0, min(100.0, self._percent(v)))
             p.brake = max(float(getattr(p, "brake_left", 0.0) or 0.0),
                           float(getattr(p, "brake_right", 0.0) or 0.0)) / 100.0
+        elif "THRUST VECTOR" in root or "NACELLE" in root:
+            ratio = v / 100.0 if v > 1.0 else v
+            p.vector_ratio = max(0.0, min(1.0, ratio))
         elif "ROTOR CYCLIC FRICTION" in root:
             p.systems["rotor_cyclic_friction_ratio"] = max(0.0, min(1.0, v))
         elif "ROTOR GOV" in root or "ROTOR_GOV" in root:
@@ -620,8 +623,14 @@ class SimAdapter:
             else:
                 pct = v / 16384.0 * 100.0
             p.collective = max(0.0, min(100.0, pct))
+            p.collective_used = True
             if hasattr(p, "coll"):
                 p.coll = p.collective
+        elif n in ("THRUST_VECTOR_SET", "NACELLE_TILT_SET",
+                   "AXIS_THRUST_VECTOR_SET", "AXIS_THRUST_VECTOR_HORIZONTAL_SET"):
+            ratio = v / 100.0 if v > 1.0 and v <= 100.0 else \
+                ((v + 16383.0) / 32766.0 if v < 0.0 or v > 100.0 else v)
+            p.vector_ratio = max(0.0, min(1.0, ratio))
         elif n in ("AXIS_HELICOPTER_THROTTLE_SET", "HELICOPTER_THROTTLE_SET"):
             fraction = max(0.0, min(1.0, v / 16384.0))
             p.lever = fraction
@@ -1153,6 +1162,8 @@ def main():
         p = Plant(start_lat, start_lon, start_elev, start_heading, 0.0,
                   field_elev_ft=start_elev, stall_kt=stall_kt, autothrottle=True)
         p.configure_powerplant(engine_count, propulsion)
+        p.powered_lift = catalog_mode == "powered_lift"
+        p.vector_ratio = 1.0 if p.powered_lift else 0.0
     p.vref = vref_kt
     p.fuel_total_gal = max(0.0, float(fuel_gal or 0.0))
     p.fuel_capacity_gal = max(0.0, float(fuel_gal or 0.0))
@@ -1645,6 +1656,9 @@ def main():
                 dt = motion_dt
                 thrust = -p.lever if getattr(p, "reverse", False) else p.lever
                 thrust *= p.power_ratio()
+                if getattr(p, "powered_lift", False):
+                    thrust *= max(0.0, 1.0 - float(
+                        getattr(p, "vector_ratio", 0.0) or 0.0))
                 spoiler_drag = float(getattr(p, "systems", {}).get("speedbrake_pct", 0.0) or 0.0) / 100.0
                 accel = 0.0 if p.parking else (
                     thrust * 10.0 - 0.05 * p.ias - p.brake * 8.0
@@ -1687,11 +1701,26 @@ def main():
                 # past Vr it answers.
                 vr = getattr(fo.state, "rotate_speed_kt", None) \
                     or getattr(fo.state, "vr_kt", None) or 135.0
-                if p.ias >= vr and p.elev_cmd > 0.02 \
+                vertical_liftoff = False
+                if getattr(p, "powered_lift", False):
+                    coll = float(getattr(p, "collective", 0.0) or 0.0)
+                    if not getattr(p, "collective_used", False):
+                        coll = float(getattr(p, "lever", 0.0) or 0.0) * 100.0
+                    vector = float(getattr(p, "vector_ratio", 0.0) or 0.0)
+                    vertical_liftoff = vector >= 0.60 and coll >= 48.0 \
+                        and p.power_ratio() > 0.0
+                if (p.ias >= vr and p.elev_cmd > 0.02 or vertical_liftoff) \
                         and not getattr(p, "landed_once", False):
                     p.on_ground = False
                     p.landed_once = False
-                    p.vs = 500.0
+                    if vertical_liftoff and p.ias < vr:
+                        coll = float(getattr(p, "collective", 0.0) or 0.0)
+                        if not getattr(p, "collective_used", False):
+                            coll = float(getattr(p, "lever", 0.0) or 0.0) * 100.0
+                        p.vs = max(150.0, min(900.0, (coll / 100.0 - 0.48)
+                                               * 3200.0))
+                    else:
+                        p.vs = 500.0
             else:
                 p.step(motion_dt)
             if was_airborne and p.on_ground:
