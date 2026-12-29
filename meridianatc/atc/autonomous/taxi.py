@@ -267,7 +267,7 @@ class TaxiMixin:
                 or not track.get("start") or not extent:
             return
         if side and side != int(track["start"]) \
-                and distance > half_width_m + 15.0:
+                and distance > half_width_m + 25.0:
             if self._fo_say("vacated"):
                 track["reported"] = True
 
