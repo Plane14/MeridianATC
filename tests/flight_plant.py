@@ -381,6 +381,15 @@ class Plant:
             values[prefix + "generator_on"] = bool(eng.get("generator"))
             values[prefix + "alternator_on"] = bool(eng.get("alternator"))
             values[prefix + "fuel_selector"] = int(eng.get("fuel_selector", 1) or 0)
+        # AircraftState carries per-engine slots only through its documented
+        # maximum; a multicopter with more lift motors than the type model
+        # has slots still simulates every motor here, but publishes what the
+        # state surface can hold rather than crashing the harness.
+        try:
+            fields = AircraftState.__dataclass_fields__
+            values = {k: v for k, v in values.items() if k in fields}
+        except Exception:
+            pass
         return AircraftState(**values)
 
     # -- physics ---------------------------------------------------------
