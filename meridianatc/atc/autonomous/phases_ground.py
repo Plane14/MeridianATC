@@ -1084,11 +1084,29 @@ class PhasesGroundMixin:
                 self.state.vacated_call = self._fo_say("vacated")
         sub = self.state.sub or "taxi"
         if sub == "taxi":
+            # The runway-vacate fallback owns the controls once the route
+            # has failed. Running the path taxi servo first in the same tick
+            # re-applied its stop/brake demand after the fallback released
+            # it, which left the no-sim aeroplane turning in place on the
+            # runway but never rolling clear.
+            fallback_blocked = False
+            if (state.ground_speed_kt or 0.0) <= 1.0 \
+                    and self._sub_age() > 90.0:
+                off = self._centreline_offset_m(state)
+                clear_m = self._clear_of_runway_m() if hasattr(
+                    self, "_clear_of_runway_m") else 45.0
+                has_path = bool(getattr(self.session, "taxi_path", None))
+                still_since = float(getattr(
+                    self, "_taxi_in_still_since", 0.0) or 0.0)
+                still_long = bool(still_since) and now - still_since > 240.0
+                fallback_blocked = off is not None and abs(off) <= clear_m \
+                    and (not has_path or still_long)
             # The after-landing flow a pilot runs on the taxi: flaps
             # back up once the rollout is done with them.
             if self._flaps_out(state):
                 self._set_flaps(state, 0.0)
-            self._taxi_along_path(state, outbound=False)
+            if not fallback_blocked:
+                self._taxi_along_path(state, outbound=False)
         elif sub == "park":
             on_water = hasattr(self, "_on_water") and self._on_water(state)
             if on_water:
