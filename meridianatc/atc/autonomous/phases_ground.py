@@ -1331,7 +1331,12 @@ class PhasesGroundMixin:
                 self._emit("info",
                            "No suitable destination found for next flight",
                            "autonomous.chain.no_destination")
-                self._transition(AutonomousPhase.SHUTDOWN)
+                # The turnaround is already cold and dark: with nowhere
+                # left to file, the flight is over, not shut down a
+                # second time. Shutdown here also bounced -- the
+                # powered-lift done stage re-entered chain_next every
+                # tick, and the two phases oscillated forever.
+                self._transition(AutonomousPhase.COMPLETE)
                 return
             self.state.plan_flight = self.state.chain_flights[
                 self.state.chain_flight_index]
