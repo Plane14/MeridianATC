@@ -990,7 +990,10 @@ class PoweredLiftFlight:
             d.throttle(0.0)
             d.throttle_idle()
             self._gov_throttle_set = False
-            self._checklist("shutdown")
+        # Re-asked every tick like the fixed-wing parked phase: the request
+        # is idempotent, and the pump is what restarts the card if it was
+        # deferred behind after-landing at the one-shot entry.
+        self._checklist("shutdown")
         if not self.state.shutdown_sent:
             self.state.shutdown_sent = True
             d.strobes(False)
