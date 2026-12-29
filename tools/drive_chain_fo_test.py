@@ -744,6 +744,10 @@ def main():
     # worker cost several cores while the aeroplane is only being serviced.
     # Keep voice radio/checklist speech on the cheap local Piper path.
     config.voice.engine = "piper"
+    # No-sim weather is clear and deterministic. Fetching live METARs would
+    # refile scripted VFR legs for the real sky even though the plant has no
+    # cloud, visibility or wind model to match those observations.
+    config.weather.online = False
     config.immersion.cabin = False
     config.immersion.briefings = False
     config.immersion.announcements = False
@@ -919,13 +923,17 @@ def main():
         except Exception as exc:
             note(f"  [chk] debug patch failed: {exc}")
 
+    # Engine startup may apply a persisted route before the no-sim scenario
+    # is installed. The leg list is the contract here: pin both the config
+    # and the live session to the first scripted leg rather than whatever
+    # route the application happened to restore.
+    engine.config.flight.ifr = bool(first["ifr"])
     if engine.session is not None:
-        # Engine startup may apply a persisted route before the no-sim
-        # scenario is installed. The leg list is the contract here: pin the
-        # session's operating rules to the first scripted leg rather than
-        # whatever route the application happened to restore.
         engine.session.ifr = bool(first["ifr"])
         engine.session.ifr_setting = bool(first["ifr"])
+    note(f"rules first={'ifr' if first['ifr'] else 'vfr'} "
+         f"config={'ifr' if engine.config.flight.ifr else 'vfr'} "
+         f"session={'ifr' if getattr(engine.session, 'ifr', False) else 'vfr'}")
     ok, msg = engine.engage_autonomous()
     note("engage:", ok, msg or "(ok)")
     if not ok:
