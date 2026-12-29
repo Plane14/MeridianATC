@@ -49,10 +49,11 @@ class ProfiledAdapter(AircraftAdapter):
         return wrote
 
     def _input_event(self, name: str, value: float) -> bool:
-        """An MSFS input event by name, where the bridge carries them."""
-        writer = getattr(self.director, "input_event", None)
-        if not callable(writer):
-            writer = getattr(self._sim, "input_event", None) if self._sim else None
+        """An MSFS 2024 input event (B:) by name, through the source's
+        InputEventBridge where one is attached."""
+        sim = self._sim
+        bridge = getattr(sim, "_input_event_bridge", None) if sim is not None else None
+        writer = getattr(bridge, "write", None)
         if not callable(writer):
             return False
         try:
