@@ -786,6 +786,21 @@ def main():
         config.flight.profile = "general_aviation"
     navdb = NavDB()
     engine = Engine(config, navdb, sink)
+    if os.environ.get("CHAIN_REAL_TTS") != "1":
+        # The campaign validates phraseology, timing and control, not neural
+        # audio rendering. Replace only the backend waveform render with
+        # correctly sized silence: radio cadence and transmission duration
+        # stay real-time while each worker avoids the Piper CPU cost.
+        import numpy as np
+
+        def silent_speech(text, assignment, seed=0, shaped=True):
+            words = max(1, len(str(text).split()))
+            duration = min(24.0, 0.55 + words / 2.35)
+            rate = 8000
+            return np.zeros(max(1, int(duration * rate)), dtype=np.float32), rate
+
+        engine.synth._synthesize = silent_speech
+        engine.synth._cache_size = 32
     engine.warm()
     engine.start(connect_sim=False)
     time.sleep(1.5)
