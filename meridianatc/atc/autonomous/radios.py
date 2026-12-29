@@ -45,7 +45,7 @@ _BROADCAST_POSITIONS = ("CTAF", "INFO")
 _VOLUNTEERED = frozenset({
     "clearance", "vfr", "taxi", "cross_runway", "ready", "pushback",
     "check_in", "weather_deviation", "clear_of_weather", "downwind",
-    "base", "final", "step_climb", "frequency_change",
+    "base", "final", "step_climb", "frequency_change", "cancel_ifr",
 })
 
 # Seconds of quiet on the frequency before the first officer keys in. A
@@ -285,8 +285,9 @@ class RadiosMixin:
             if self._ground_handoff(state, session, handed, now):
                 return self._on_channel(state, handed.mhz)
             return self._tune_for_phase(state, session, now)
+        cancel_ifr_first = self._ifr_visual_cancellation_needed(state, session)
         broadcast = self._destination_broadcast(state, session)
-        if broadcast is not None:
+        if broadcast is not None and not cancel_ifr_first:
             self._choose_broadcast_runway(state, session)
             self._dial_com1(state, float(broadcast.mhz), now, 6.0,
                             getattr(broadcast, "callsign", ""))
@@ -295,6 +296,11 @@ class RadiosMixin:
             self._dial_com1(state, float(handed.mhz), now, 6.0,
                             getattr(handed, "callsign", ""))
             return self._on_channel(state, handed.mhz)
+        if cancel_ifr_first:
+            # Remain with the radar position until the cancellation has
+            # been accepted; the destination broadcast channel is tuned only
+            # after the flight is no longer operating under IFR.
+            return True
         controlled = self._destination_controlled(state, session)
         if controlled is not None:
             self._dial_com1(state, float(controlled.mhz), now, 6.0,
@@ -308,6 +314,53 @@ class RadiosMixin:
         # In the air with nobody sending the flight anywhere, COM1 is
         # where the last handoff left it -- there is nothing to settle.
         return True
+
+    def _destination_has_terminal_control(self, session) -> bool:
+        """Whether the destination publishes approach or tower control."""
+        destination = getattr(session, "destination", None)
+        if destination is None or not getattr(destination, "ident", ""):
+            return False
+        try:
+            rows = list(self.navdb.stations(destination.ident) or ())
+        except Exception:
+            return False
+        return any(getattr(station, "position", "") in ("APP", "TWR")
+                   and getattr(station, "mhz", 0.0)
+                   for station in rows)
+
+    def _close_to_destination(self, state, session) -> bool:
+        """Close enough that the arrival frequency decision belongs to the dest."""
+        if self.state.phase in (AutonomousPhase.APPROACH,
+                                AutonomousPhase.LANDING):
+            return True
+        try:
+            distance = self._distance_to_destination_nm(state)
+        except Exception:
+            distance = None
+        return distance is not None and distance <= 20.0
+
+    def _ifr_visual_cancellation_needed(self, state, session) -> bool:
+        """Whether the IFR arrival must cancel before a non-controlled field.
+
+        The validation air is visual meteorological conditions. Where the
+        destination has no approach or tower position at all, keeping an IFR
+        flight on a radar frequency until it is underneath an invented
+        procedure clearance is not a lawful completion of the flight; the
+        crew cancels IFR in VMC and continues visually, as pilots do where
+        no useful instrument procedure or controlled-arrival service exists.
+        """
+        if getattr(state, "on_ground", True) \
+                or not getattr(session, "ifr", False):
+            return False
+        if self.state.phase not in (AutonomousPhase.CRUISE,
+                                    AutonomousPhase.DESCENT,
+                                    AutonomousPhase.APPROACH,
+                                    AutonomousPhase.LANDING):
+            return False
+        if getattr(session, "destination", None) is None:
+            return False
+        return self._close_to_destination(state, session) \
+            and not self._destination_has_terminal_control(session)
 
     def _destination_controlled(self, state, session):
         """The destination's approach or tower frequency once a controlled
@@ -932,16 +985,17 @@ class RadiosMixin:
             # Lined up and still not released: the call that says so.
             kind = "ready"
         elif not getattr(state, "on_ground", False) \
-                and not getattr(session, "ifr", False) \
                 and phase in (AutonomousPhase.CRUISE,
                               AutonomousPhase.DESCENT,
                               AutonomousPhase.APPROACH,
                               AutonomousPhase.LANDING):
-            # A VFR arrival at a field with no tower and no usable traffic/
+            # An arrival at a field with no tower and no usable traffic/
             # information channel still has to leave the radar frequency
             # lawfully. Nobody can hand it off to a frequency the destination
-            # does not publish, so the crew asks for the release instead of
-            # orbiting the field under a stale departure vector forever.
+            # does not publish. VFR asks for the release; IFR first cancels
+            # in the visual conditions the no-weather validation models, then
+            # asks for the release as a VFR arrival instead of orbiting the
+            # field under a stale radar vector forever.
             destination = getattr(session, "destination", None)
             if destination is None:
                 return
@@ -956,11 +1010,17 @@ class RadiosMixin:
             already_released = getattr(last, "kind", "") == "frequency_change"
             current = getattr(session, "current_station", None)
             controlled_position = getattr(current, "position", "") in {
-                "APP", "DEP", "CTR", "TWR"}
+                "APP", "DEP", "CTR", "TWR", "INFO", "CTAF"}
+            terminal_control = self._destination_has_terminal_control(session)
+            broadcast = self._destination_broadcast(state, session)
             if close and not already_released and controlled_position \
-                    and self._destination_broadcast(state, session) is None \
-                    and self._destination_controlled(state, session) is None:
-                kind = "frequency_change"
+                    and not terminal_control:
+                if getattr(session, "ifr", False):
+                    kind = "cancel_ifr"
+                elif broadcast is None:
+                    kind = "frequency_change"
+                else:
+                    return
             else:
                 return
         else:

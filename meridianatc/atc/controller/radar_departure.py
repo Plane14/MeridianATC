@@ -350,6 +350,12 @@ class RadarDepartureMixin:
         if parsed.intent is Intent.CANCEL_IFR:
             session.ifr = False
             session.squawk = getattr(p, "vfr_squawk", "1200")
+            # The cancellation is what releases the aeroplane to its own
+            # visual navigation; a stale IFR vector or level must not keep
+            # steering it after the service that issued them has ended.
+            session.assigned_heading = None
+            session.assigned_altitude_ft = 0.0
+            session.assigned_speed_kt = 0.0
             return Reply(p.ifr_cancelled(aircraft), station)
 
         if parsed.intent is Intent.RADIO_CHECK:

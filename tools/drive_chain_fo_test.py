@@ -919,6 +919,13 @@ def main():
         except Exception as exc:
             note(f"  [chk] debug patch failed: {exc}")
 
+    if engine.session is not None:
+        # Engine startup may apply a persisted route before the no-sim
+        # scenario is installed. The leg list is the contract here: pin the
+        # session's operating rules to the first scripted leg rather than
+        # whatever route the application happened to restore.
+        engine.session.ifr = bool(first["ifr"])
+        engine.session.ifr_setting = bool(first["ifr"])
     ok, msg = engine.engage_autonomous()
     note("engage:", ok, msg or "(ok)")
     if not ok:

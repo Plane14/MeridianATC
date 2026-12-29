@@ -1027,6 +1027,8 @@ class Engine(RuntimeMixin, SetupMixin, SimLinkMixin, RealTrafficMixin, SessionMi
                 deviating_side=deviating_side), ""
         if kind == "frequency_change":
             return speech.request_frequency_change(aircraft, name), ""
+        if kind == "cancel_ifr":
+            return speech.cancel_ifr(aircraft, name), ""
         if kind == "going_around":
             return speech.going_around(
                 aircraft, session.assigned_altitude_ft or 0.0), ""

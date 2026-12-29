@@ -734,6 +734,10 @@ class PilotSpeech:
         """A VFR radar-service release request before leaving the frequency."""
         return self.call(aircraft, station, "request frequency change")
 
+    def cancel_ifr(self, aircraft: Aircraft, station: str) -> str:
+        """An IFR cancellation in visual conditions for the visual arrival."""
+        return self.call(aircraft, station, "cancel IFR")
+
     def request_taxi(self, aircraft: Aircraft, station: str,
                      atis_letter: str = "", type_name: str = "") -> str:
         body = self._first_call(self.book.request_taxi, type_name, atis_letter)
