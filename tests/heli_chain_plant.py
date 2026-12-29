@@ -78,7 +78,6 @@ class HeliChainPlant(HeliPlant):
         self.fuel_flow_pph = 0.0
         self.fuel_density_lb_per_gal = 6.0
         self.est_fuel_flow_pph = 0.0
-        self.touchdown_fpm = 0.0
         self.min_agl_airborne = 999999.0
         self.min_ias_airborne = 999999.0
 
@@ -93,6 +92,11 @@ class HeliChainPlant(HeliPlant):
     @ias.setter
     def ias(self, value: float) -> None:
         self.u = float(value)
+
+    @property
+    def touchdown_fpm(self) -> float:
+        td = getattr(self, "touchdown", None)
+        return float(td.get("vs", 0.0)) if td else 0.0
 
     def configure_powerplant(self, count: int, propulsion: str):
         self.engine_count = max(1, min(16, int(count or 1)))
