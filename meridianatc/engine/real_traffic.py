@@ -131,6 +131,7 @@ class RealTrafficMixin:
         aeroplanes (FSLTL, AIG, its own) and the real ones from the live feed,
         in one list, because set_observed finishes the strip of anything it
         is not given."""
+        self._widen_live_radius(session)
         self.simwatch.enabled = self.config.traffic.from_simulator
         seen: list = []
         if self.config.traffic.from_simulator:
@@ -153,6 +154,46 @@ class RealTrafficMixin:
             log.debug("could not take the observed traffic", exc_info=True)
         if self.config.traffic.from_simulator:
             self._say_observed()
+
+    def _widen_live_radius(self, session) -> None:
+        """The quiet cruise looks further for traffic.
+
+        With a handful of real flights round the cruise the feed is asked
+        wider and wider -- the base radius, then 80, then 105 nm (after
+        LocalTC: five flights or fewer in sight is quiet) -- and back to
+        the base as it fills or the flight starts down, so the number the
+        pilot was given is what busy moments cost.
+        """
+        feed_thread = self.live_feed
+        if feed_thread is None:
+            return
+        feed = getattr(feed_thread, "feed", None)
+        if feed is None:
+            return
+        base = (self.config.traffic.live.radius_nm
+                or self.config.traffic.radius_nm)
+        try:
+            count = len(getattr(feed, "flights", None) or [])
+        except Exception:
+            count = 0
+        phase = getattr(session, "phase", None)
+        cruising = (phase is not None and "CRUISE" in str(phase.name)
+                    if hasattr(phase, "name") else False)
+        current = getattr(feed, "radius_nm", base) or base
+        if cruising and count <= 5:
+            if current < 80.0:
+                target = 80.0
+            elif current < 105.0 and count <= 5:
+                target = 105.0
+            else:
+                target = current
+        else:
+            target = base
+        if abs(target - current) > 0.5:
+            feed.radius_nm = target
+            decision("live_feed", event="radius", radius_nm=target,
+                     count=count,
+                     cruising=cruising)
 
     live_roster = None
 
