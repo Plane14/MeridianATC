@@ -100,6 +100,11 @@ def test_wrong_pavement_flags_another_strip_but_not_the_reciprocal():
     fo.navdb = Mock()
     fo.navdb.runway_at.return_value = "15"
     assert fo._wrong_pavement(state) == "15"
+    # A granted crossing makes the crossed strip legal pavement even
+    # when ``runway_at`` names its reciprocal end.
+    session.cleared_runway = "33"
+    assert fo._wrong_pavement(state) == ""
+    session.cleared_runway = ""
     # The reciprocal end of the assigned strip is the same pavement.
     fo.navdb.runway_at.return_value = "06"
     assert fo._wrong_pavement(state) == ""
