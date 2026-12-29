@@ -92,6 +92,8 @@ class Plant:
             "rotor_brake_active": False,
             "rotor_governor_on": True,
             "window_heat_on": False,
+            "engine_anti_ice_on": False,
+            "wiper_pos": 0,
             "hydraulic_pump_on": False,
             "hydraulic_pressure": 0.0,
         }

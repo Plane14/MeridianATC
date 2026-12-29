@@ -326,9 +326,14 @@ class SimAdapter:
             if index == 1:
                 p.systems["alternator_on"] = bool(v)
         elif "ANTI ICE POSITION" in root and "GENERAL ENG" in root:
-            eng["carb_heat"] = self._percent(v)
-            if index == 1:
-                p.systems["carb_heat_pct"] = self._percent(v)
+            if getattr(p, "propulsion", "piston") == "piston":
+                eng["carb_heat"] = self._percent(v)
+                if index == 1:
+                    p.systems["carb_heat_pct"] = self._percent(v)
+            else:
+                eng["anti_ice"] = bool(v)
+                if index == 1:
+                    p.systems["engine_anti_ice_on"] = bool(v)
 
     def _set_system(self, root, value):
         p = self.p
@@ -403,6 +408,8 @@ class SimAdapter:
             p.systems["spoilers_armed"] = on
         elif "WINDSHIELD DEICE" in root or "WINDOW HEAT" in root:
             p.systems["window_heat_on"] = on
+        elif "WIPER" in root:
+            p.systems["wiper_pos"] = int(round(v))
         elif "HYDRAULIC SWITCH" in root or "HYDRAULIC PUMP" in root:
             p.systems["hydraulic_pump_on"] = on
             if on and p.systems.get("battery_master"):
