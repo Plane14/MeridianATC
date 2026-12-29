@@ -1033,6 +1033,7 @@ def main():
     last_motion_at = time.monotonic()
     progress_at = time.monotonic()
     progress_signature = None
+    next_status_at = time.monotonic() + 5.0
     abort_reason = ""
     try:
         while time.monotonic() - t0 < timeout:
@@ -1132,7 +1133,8 @@ def main():
                      f"t={time.monotonic()-t0:.0f}s pos={p.lat:.4f},{p.lon:.4f} "
                      f"alt={p.alt:.0f} ias={p.ias:.0f} hdg={p.hdg:.0f}")
                 last_phase = phase
-            if int(time.monotonic() - t0) % 15 == 0:
+            if now_motion >= next_status_at:
+                next_status_at = now_motion + 15.0
                 s = fo.state
                 try:
                     blk = fo._runway_blocked()
