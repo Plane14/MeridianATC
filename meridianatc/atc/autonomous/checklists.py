@@ -429,7 +429,13 @@ class ChecklistsMixin(GroundControlMixin):
         expected = getattr(runner, "_expected", None)
         if not callable(expected):
             return False
-        references = {"$altitude", "$heading", "$runway", "$frequency", "$squawk"}
+        # ``$frequency`` is deliberately absent: the descent card's own
+        # note says there is nothing to check when no next frequency was
+        # given, so a broadcast-only arrival must not wait for one for
+        # ever. Altitude, heading, runway and squawk are different: they
+        # are clearance inputs the item cannot honestly be answered
+        # without.
+        references = {"$altitude", "$heading", "$runway", "$squawk"}
         for check in getattr(item, "checks", ()) or ():
             value = getattr(check, "value", None)
             values = value if isinstance(value, (list, tuple, set, frozenset)) else (value,)

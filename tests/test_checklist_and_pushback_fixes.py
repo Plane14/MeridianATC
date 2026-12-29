@@ -579,6 +579,11 @@ def test_reference_unresolved_accepts_in_operator_lists():
     ))
     assert ChecklistsMixin._reference_unresolved(unresolved, squawked) is True
 
+    frequency = SimpleNamespace(checks=(
+        checklist.Check(var="com1_standby", op="eq", value="$frequency"),
+    ))
+    assert ChecklistsMixin._reference_unresolved(unresolved, frequency) is False
+
 
 def test_storm_converter_cleans_responses_and_detects_digits():
     from tools import convert_storm_checklists as conv
