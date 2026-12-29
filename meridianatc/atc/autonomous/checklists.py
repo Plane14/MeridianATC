@@ -923,6 +923,25 @@ class ChecklistsMixin(GroundControlMixin):
                 and (num_val > 0.0 or parked)
                 and (d.write(f"GENERAL ENG MIXTURE LEVER POSITION:{engine}", num_val)
                      if engine is not None else d.mixture(num_val / 100.0))),
+            "prop_pct": lambda: (
+                d.write(f"GENERAL ENG PROPELLER LEVER POSITION:{engine}", num_val)
+                if engine is not None else self._write_engines(
+                    d, "GENERAL ENG PROPELLER LEVER POSITION", num_val, eng_count)),
+            "condition_pct": lambda: (
+                self._checklist_cutoff_allowed(state, num_val)
+                and (num_val > 0.0 or parked)
+                and ((d.write(
+                    f"TURB ENG CONDITION LEVER POSITION:{engine}",
+                    max(1.0, round(num_val / 50.0)) if num_val > 0.0 else 0.0,
+                    unit="Enum"))
+                     if engine is not None else self._write_engines(
+                    d, "TURB ENG CONDITION LEVER POSITION",
+                    max(1.0, round(num_val / 50.0)) if num_val > 0.0 else 0.0,
+                    eng_count))),
+            "throttle_pct": lambda: (
+                d.write(f"GENERAL ENG THROTTLE LEVER POSITION:{engine}", num_val)
+                if engine is not None else self._write_engines(
+                    d, "GENERAL ENG THROTTLE LEVER POSITION", num_val, eng_count)),
             "apu_pct": lambda: _apu_write(),
             "collective_position": lambda: send_collective(
                 d.send,

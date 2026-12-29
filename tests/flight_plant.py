@@ -309,6 +309,11 @@ class Plant:
         values.update(self.systems)
         charging = bool(first.get("combustion")) and (
             bool(first.get("generator")) or bool(first.get("alternator")))
+        pos = int(first.get("magneto_pos", 0) or 0)
+        values.update(
+            magneto1_left=pos in (1, 3, 4),
+            magneto1_right=pos in (2, 3, 4),
+        )
         values.update(
             fuel_total_gal=float(self.fuel_total_gal),
             fuel_left_gal=float(self.fuel_total_gal) * 0.5,
@@ -338,6 +343,10 @@ class Plant:
             values[prefix + "mixture_pct"] = float(eng.get("mixture", 0.0) or 0.0)
             values[prefix + "prop_pct"] = float(eng.get("prop", 100.0) or 100.0)
             values[prefix + "condition_pct"] = float(eng.get("condition", 0.0) or 0.0)
+            epos = int(eng.get("magneto_pos", 0) or 0)
+            if index == 2:
+                values["magneto2_left"] = epos in (1, 3, 4)
+                values["magneto2_right"] = epos in (2, 3, 4)
             values[prefix + "fuel_pump_on"] = bool(eng.get("fuel_pump"))
             values[prefix + "magneto_pos"] = int(eng.get("magneto_pos", 0) or 0)
             values[prefix + "ignition_on"] = bool(eng.get("ignition"))

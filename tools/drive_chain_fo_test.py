@@ -164,7 +164,12 @@ class SimAdapter:
         elif "PROPELLER LEVER" in root:
             eng["prop"] = max(0.0, min(100.0, self._percent(v)))
         elif "CONDITION LEVER" in root:
-            eng["condition"] = max(0.0, min(2.0, v))
+            # MSFS/X-Plane condition levers are enum detents (0 cutoff,
+            # 1 low idle, 2 high idle), while the shared aircraft state is
+            # percent of travel. Storing the enum directly leaves low idle
+            # reading as one percent forever.
+            pos = max(0, min(2, int(round(v))))
+            eng["condition"] = pos * 50.0
         elif "IGNITION SWITCH" in root:
             eng["ignition"] = bool(v)
         elif "IGNITION KEY" in root:
@@ -180,6 +185,10 @@ class SimAdapter:
             else:
                 eng["magneto_pos"] = int(round(v))
                 eng["ignition"] = int(round(v)) >= 3
+        elif "BLEED AIR ENGINE" in root:
+            eng["bleed_air"] = bool(v)
+            key = "bleed_air_on" if index == 1 else f"eng{index}_bleed_air_on"
+            p.systems[key] = bool(v)
         elif "FUEL VALVE" in root:
             eng["fuel_valve"] = bool(v)
         elif "FUEL PUMP" in root:
@@ -226,6 +235,12 @@ class SimAdapter:
             p.systems["pitot_heat"] = on
         elif "TRANSPONDER STATE" in root:
             p.systems["transponder_state"] = int(round(v))
+        elif "AUTO BRAKE" in root or "AUTOBRAKE" in root:
+            p.systems["autobrake_pos"] = int(round(v))
+        elif "YAW DAMPER" in root:
+            p.systems["yaw_damper_on"] = on
+        elif "ANTISKID" in root or "ANTI SKID" in root:
+            p.systems["antiskid_on"] = on
         elif "KOHLSMAN" in root:
             p.systems["kohlsman_hpa"] = v / 16.0 if v > 2000.0 else v
         elif "EXIT" in root and "OPEN" in root:
