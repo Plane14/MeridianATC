@@ -1298,7 +1298,7 @@ class GroundControlMixin:
             overspeed_cut = state.on_ground \
                 and gs > target_kt + overspeed_margin
             lever = self._slew_lever(
-                max(0.0, min(0.6, want)), up_per_s=0.05,
+                max(0.0, min(0.6, want)), up_per_s=0.18,
                 down_per_s=0.60 if swinging or overspeed_cut else 0.15)
         # What a pull-away took is what the next one starts with: the
         # lever under way while the wheels were still stopped is noted,
