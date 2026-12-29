@@ -2956,10 +2956,20 @@ class PhasesAirMixin:
                     self.state.flare_at = now
                     self._flare_lever = None
                     self._clear_flare_sink()
-                    if now - getattr(self, "_short_final_ap_at", 0.0) >= 2.0:
-                        self._short_final_ap_at = now
-                        d.approach(False)
-                        d.autopilot(False)
+                # Positive disengagement is verified, not fired and
+                # forgotten: the POH warns that overpowering an engaged
+                # autopilot's pitch axis for more than a few seconds has
+                # its autotrim winding the stabiliser against the pilot,
+                # and the flare is flown on the elevator. The live LECO
+                # final ended there -- the aircraft's own AP still
+                # engaged, trimming through sixty per cent of the
+                # stabiliser range against the flare's pull. Ask again
+                # every pass until the sim's own flag says the axis is
+                # the pilot's, the same contract the engage side keeps.
+                if getattr(state, "autopilot", False) or self.state.ap_master:
+                    d.approach(False)
+                    d.autopilot(False)
+                    if not getattr(state, "autopilot", False):
                         self.state.ap_master = False
                 # The flare is a decelerating manoeuvre flown at idle:
                 # power held in through it is the energy the balloon
