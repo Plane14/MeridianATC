@@ -160,6 +160,21 @@ class PoweredLiftFlight:
 
     def _broadcast_release(self, what: str) -> bool:
         station = getattr(self.session, "current_station", None)
+        now = time.monotonic()
+        if now - getattr(self, "_bc_trace_at", 0.0) >= 10.0:
+            self._bc_trace_at = now
+            owner_state = getattr(self.owner, "state", None)
+            entered = float(getattr(owner_state, "phase_entered_at", 0.0) or 0.0) if owner_state else 0.0
+            last_radio = float(getattr(owner_state, "last_radio_at", 0.0) or 0.0) if owner_state else 0.0
+            try:
+                clears = self.owner.brain.issues_clearances(station) if station else None
+            except Exception:
+                clears = "exc"
+            log.info(
+                "broadcast-release trace: what=%s station=%s pos=%s clears=%s "
+                "entered=%.0f last_radio=%.0f now=%.0f",
+                what, getattr(station, "ident", None), getattr(station, "position", None),
+                clears, entered, last_radio, now)
         if station is None:
             return False
         try:
