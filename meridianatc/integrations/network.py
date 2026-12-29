@@ -339,6 +339,34 @@ class OnlineNetwork:
     # the questions the engine asks
     # ------------------------------------------------------------------
 
+    def for_station(self, ident: str, position: str) -> OnlineController | None:
+        """The human working this field's position, if the network has one.
+
+        Matched on the callsign rather than the geometry: "EGLL_TWR" is
+        Heathrow tower wherever the feed puts the aeroplane, which is how
+        a handoff to the tower of a field thirty miles away can be right
+        while the aeroplane is still outside its ring. ATIS rows are not
+        controllers -- they say nothing back -- and neither is an observer.
+        """
+        if not self.enabled or not ident:
+            return None
+        ident = ident.upper()
+        position = (position or "").upper()
+        for controller in self.controllers:
+            if controller.position in ("ATIS", "OBS"):
+                continue
+            if controller.ident != ident:
+                continue
+            if position and controller.position and \
+                    controller.position != position:
+                # APP and DEP are the same desk on both networks; a tower
+                # trainee's _T_GND row is the ground it names.
+                same = {controller.position, position} <= {"APP", "DEP"}
+                if not same:
+                    continue
+            return controller
+        return None
+
     def on_frequency(self, mhz: float, latitude: float = 0.0,
                      longitude: float = 0.0) -> OnlineController | None:
         """The human working this frequency where the aeroplane is, if any.

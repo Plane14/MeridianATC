@@ -1226,12 +1226,32 @@ class HandoffCpdlcMixin:
         session.aircraft.language = getattr(p, "language", "en")
 
         if nxt is not None:
-            text = p.handoff(session.aircraft,
-                             nxt.callsign_in(spoken, short=True), nxt.mhz,
+            # Beside a network: the human working that field's position, if
+            # one is online, is who the frequency is really handed to. The
+            # synthetic station would answer a call nobody hears on their
+            # number, and saying "contact Heathrow Tower 118.505" when
+            # Heathrow Tower is a person tonight on 118.500 is wrong in the
+            # one way the pilot cannot see coming.
+            human = None
+            online = getattr(self, "online", None)
+            if online is not None:
+                try:
+                    human = online.for_station(
+                        nxt.ident, getattr(nxt, "position", "") or "")
+                except Exception:
+                    log.debug("the network could not be asked about %s",
+                              getattr(nxt, "ident", ""), exc_info=True)
+            mhz, who = nxt.mhz, nxt.callsign_in(spoken, short=True)
+            if human is not None and human.mhz:
+                mhz, who = human.mhz, who
+                decision("enroute", event="network_handoff",
+                         to=human.callsign, frequency=round(human.mhz, 3),
+                         network=human.network)
+            text = p.handoff(session.aircraft, who, mhz,
                              when=p.when_able() if when_able else "",
                              farewell=True, welcome=welcome)
             instruction = Instruction("handoff", station_key(station), text,
-                                      {"frequency": nxt.mhz})
+                                      {"frequency": mhz})
         else:
             text = p.frequency_change_approved(session.aircraft)
             instruction = Instruction("frequency_change", station_key(station),
