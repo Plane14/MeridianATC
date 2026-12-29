@@ -51,6 +51,52 @@ class ChecklistsMixin(GroundControlMixin):
 
     # -- the checklist, answered by the FO flying ---------------------------
 
+    def _service_open_checklist_items(self, state, now: float) -> None:
+        """Re-command physical items left open after their card finished.
+
+        A switch can miss in a real simulator as well as in the no-sim
+        fixture. Once the card has moved on, reconciliation can observe the
+        correction but nothing used to make that correction, leaving gates
+        such as a before-takeoff transponder permanently blocked. Re-issue
+        the exact indexed row at a modest cadence; the runner's reconcile
+        pass owns closing it once the aeroplane agrees.
+        """
+        runner = getattr(getattr(self, "crew", None), "checklists", None)
+        if runner is None or getattr(runner, "book", None) is None:
+            return
+        open_items = getattr(runner, "open_items", None)
+        refs_by_card = getattr(runner, "open_item_refs", None)
+        reconcile_by_card = getattr(runner, "open_item_reconcile", None)
+        if not isinstance(open_items, dict) or not open_items:
+            return
+        if now - float(getattr(self, "_open_item_service_at", 0.0) or 0.0) < 3.0:
+            return
+        self._open_item_service_at = now
+        try:
+            cards = runner.book.for_rules(getattr(runner, "rules", "vfr"))
+        except Exception:
+            return
+        for card_name, refs in list((refs_by_card or {}).items()):
+            checklist = cards.get(card_name)
+            if checklist is None:
+                continue
+            try:
+                items = checklist.for_rules(getattr(runner, "rules", "vfr"))
+            except Exception:
+                continue
+            reconcile = list((reconcile_by_card or {}).get(card_name, ()))
+            labels = list(open_items.get(card_name, ()))
+            for index, may_reconcile, _label in zip(refs, reconcile, labels, strict=False):
+                if not may_reconcile or not (0 <= int(index) < len(items)):
+                    continue
+                key = (card_name, int(index))
+                tried = getattr(self, "_open_item_service_tried", {})
+                if now - float(tried.get(key, 0.0) or 0.0) < 4.0:
+                    continue
+                tried[key] = now
+                self._open_item_service_tried = tried
+                self._perform_check_item(state, items[int(index)])
+
     def _drive_checklist(self, state, now: float) -> None:
         """Work an open checklist: do the item, then answer it."""
         runner = self.crew.checklists
@@ -73,6 +119,7 @@ class ChecklistsMixin(GroundControlMixin):
                 self._fixed_turbine_idle_since = now
         else:
             self._fixed_turbine_idle_since = 0.0
+        self._service_open_checklist_items(state, now)
         if getattr(runner, 'manual_run', False) is True:
             self._checklist_item_id = 0
             return

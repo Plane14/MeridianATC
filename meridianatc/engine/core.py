@@ -1025,6 +1025,8 @@ class Engine(RuntimeMixin, SetupMixin, SimLinkMixin, RealTrafficMixin, SessionMi
             return speech.checking_in(
                 aircraft, name, alt, climbing=vs > 0,
                 deviating_side=deviating_side), ""
+        if kind == "frequency_change":
+            return speech.request_frequency_change(aircraft, name), ""
         if kind == "going_around":
             return speech.going_around(
                 aircraft, session.assigned_altitude_ft or 0.0), ""

@@ -730,6 +730,10 @@ class PilotSpeech:
                          self._first_call(body, type_name, atis_letter),
                          greeting=True)
 
+    def request_frequency_change(self, aircraft: Aircraft, station: str) -> str:
+        """A VFR radar-service release request before leaving the frequency."""
+        return self.call(aircraft, station, "request frequency change")
+
     def request_taxi(self, aircraft: Aircraft, station: str,
                      atis_letter: str = "", type_name: str = "") -> str:
         body = self._first_call(self.book.request_taxi, type_name, atis_letter)

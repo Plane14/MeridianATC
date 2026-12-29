@@ -114,7 +114,7 @@ DOC_8643: dict[str, str] = {
     "A332": "L2J", "A333": "L2J", "A337": "L2J", "A339": "L2J", "A342": "L4J",
     "A343": "L4J", "A388": "L4J", "B38M": "L2J", "B720": "L4J", "B722": "L3J",
     "B741": "L4J", "B748": "L4J", "BLCF": "L4J", "B772": "L2J", "B78X": "L2J",
-    "CV99": "L4J", "KC10": "L3J", "C17": "L4J", "A225": "L6J",
+    "CV99": "L4J", "DC10": "L3J", "KC10": "L3J", "C17": "L4J", "A225": "L6J",
     "GLF4": "L2J", "F2TH": "L2J", "LJ23": "L2J", "PC24": "L2J",
     # jets the business list below does not have
     "SF50": "L1J",

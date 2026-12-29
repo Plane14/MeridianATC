@@ -1289,6 +1289,22 @@ class RotorcraftFlight:
                 or float(getattr(self, "_fast_until", 0.0) or 0.0) > 0.0:
             self._deactivate_fast_capture()
 
+    def _fast_values_live(self) -> bool:
+        """Whether the sim has a fresh telemetry cache for the fast loop.
+
+        X-Plane's UDP value cache does; MSFS and the no-sim scripted plant do
+        not. The no-sim adapter still owns a small ``_values`` dictionary for
+        model-command aliases, so mere presence of the dictionary is not
+        evidence of flight telemetry -- treating it as such makes the fast
+        servo fly frozen zeros instead of the plant's state.
+        """
+        sim = getattr(self.owner, "sim", None)
+        values = getattr(sim, "_values", None)
+        return bool(isinstance(values, dict) and any(
+            key in values for key in (
+                "vertical_speed_fpm", "pitch_deg", "roll_rate_degs",
+                "pitch_rate_degs")))
+
     def _ensure_fast_loop(self) -> None:
         """The fast attitude inner loop, running once per process.
 
@@ -1419,7 +1435,7 @@ class RotorcraftFlight:
         # only the fast motion that is the zoom itself.
         protect_coll = getattr(self, "_fast_protect_coll", None)
         if protect_coll is not None:
-            self._collective(float(protect_coll))
+            self._collective(float(protect_coll), update_reference=False)
         else:
             coll = float(getattr(self, "_fast_coll", 0.0) or 0.0)
             if coll > 5.0:
@@ -1429,7 +1445,8 @@ class RotorcraftFlight:
                 # fleet-wide 65 ceiling silently clipped every slow-law
                 # demand above it at the fast cadence. Keep the low
                 # ground-idle floor; the upper bound is full travel.
-                self._collective(_clamp(coll - vs * 0.012, 10.0, 100.0))
+                self._collective(_clamp(coll - vs * 0.012, 10.0, 100.0),
+                                 update_reference=False)
         # Yaw is the third channel of the same argument. Spiral divergence
         # is a yaw-roll mode: the nose wanders at two-hertz correction
         # rates, sideslip banks the disc, the bank drops the nose, and by
@@ -1818,10 +1835,12 @@ class RotorcraftFlight:
     def _load_adaptation_state(self, adapt) -> None:
         """Load the rotorcraft's own trims from *adapt*, bounded."""
         self._adapt = adapt
+        profile_hover = float(getattr(self._profile, "hover_coll_pct", COLL_TRIM_PCT)
+                              or COLL_TRIM_PCT)
         if adapt is not None and getattr(adapt, "enabled", False):
             self._sanitize_rotor_adapt(adapt)
             self.state.coll_trim = self._clamp_coll_trim(
-                adapt.value("coll_trim", COLL_TRIM_PCT))
+                adapt.value("coll_trim", profile_hover))
             self.state.coll_trim_cruise = self._clamp_coll_trim(
                 adapt.value("coll.trim.cruise", self.state.coll_trim))
             oge = float(adapt.value("coll.trim.oge", 0.0) or 0.0)
@@ -1845,7 +1864,7 @@ class RotorcraftFlight:
             self._yaw_trim_err = _clamp(
                 adapt.value("pedals.anti_torque", 0.0), -50.0, 50.0)
         else:
-            self.state.coll_trim = _clamp(COLL_TRIM_PCT,
+            self.state.coll_trim = _clamp(profile_hover,
                                           COLL_TRIM_MIN, COLL_TRIM_MAX)
             self.state.coll_trim_cruise = self.state.coll_trim
             self.state.coll_trim_oge = 0.0
@@ -1976,12 +1995,16 @@ class RotorcraftFlight:
             except Exception:
                 log.debug("rotorcraft begin adaptation sync failed",
                           exc_info=True)
-        # What this airframe has taught before is the leg's starting
-        # figure: the hover collective the last flight converged to,
-        # and the pedal polarity it was measured to have.
-        self._load_adaptation_state(getattr(self.owner, "_adapt", None))
         icao = self._type_code_now(state_now)
         title = self._live_title(state_now)
+        self._profile = heli_profile_for(icao)
+        # What this airframe has taught before is the leg's starting
+        # figure: the hover collective the last flight converged to,
+        # and the pedal polarity it was measured to have. The type's own
+        # hover figure is the prior; without it the fleet default is nearly
+        # triple an R22's lever and a cold adaptation store balloons the
+        # check hover instead of capturing it.
+        self._load_adaptation_state(getattr(self.owner, "_adapt", None))
         self._cat_profile = aircraft_catalog.profile_for(icao, title, state=state_now)
         if icao == "S76" and isinstance(getattr(self.owner, "sim", None), XPlaneSource):
             # The isolated actuator probe established the stock XP12 S76's
@@ -4898,7 +4921,7 @@ class RotorcraftFlight:
                             trim + (desired_pitch - pitch_now) * 45.0 * trim_dt,
                             -6500.0, 1000.0)
                     sim_fast = getattr(self.owner, "sim", None)
-                    if getattr(sim_fast, "_values", None) is not None:
+                    if self._fast_values_live():
                         # The same law, the fast cadence: the attitude
                         # reference this branch just chose is the fast
                         # servo's to hold against fresh telemetry.
@@ -4948,7 +4971,7 @@ class RotorcraftFlight:
                 _cyclic_check(self, demand, pitch_now)
                 if not precision_fast:
                     sim_np = getattr(self.owner, "sim", None)
-                    if airborne and getattr(sim_np, "_values", None) is not None:
+                    if airborne and self._fast_values_live():
                         # Forward flight gets the damper without an
                         # attitude reference: publish the undamped base
                         # axis so the 12 Hz servo applies rate damping once.
@@ -5011,7 +5034,7 @@ class RotorcraftFlight:
                     - self._out_rate(bank_rate, 50.0),
                     -4000.0, 4000.0))
                 sim_fast = getattr(self.owner, "sim", None)
-                if getattr(sim_fast, "_values", None) is not None:
+                if self._fast_values_live():
                     # Lateral half of the same servo handoff: the slow law
                     # names the bank it wants, the fast loop holds it.
                     self._ensure_fast_loop()
@@ -5038,7 +5061,7 @@ class RotorcraftFlight:
             self._axis_lat_dbg = lat_demand
             if not lateral_fast:
                 sim_npl = getattr(self.owner, "sim", None)
-                if airborne and getattr(sim_npl, "_values", None) is not None:
+                if airborne and self._fast_values_live():
                     self._ensure_fast_loop()
                     with self._io_lock():
                         self._fast_att_lat = False
@@ -5154,7 +5177,7 @@ class RotorcraftFlight:
                         pedal = rate_pedal if abs(rate_pedal) > abs(pedal) else pedal
                 self._axis_pedal_dbg = pedal
                 sim_pw = getattr(self.owner, "sim", None)
-                if airborne and getattr(sim_pw, "_values", None) is not None:
+                if airborne and self._fast_values_live():
                     # Publish the undamped base command so the 12 Hz loop
                     # owns yaw-rate damping without double-counting it.
                     self._ensure_fast_loop()
@@ -5226,13 +5249,17 @@ class RotorcraftFlight:
         base = int(THROTTLE_DECK + (THROTTLE_HOVER - THROTTLE_DECK) * load)
         self._throttle(self._governed_throttle(state, base, collective))
 
-    def _collective(self, pct: float) -> bool:
+    def _collective(self, pct: float, *, update_reference: bool = True) -> bool:
         pct = _clamp(float(pct), 0.0, 100.0)
         self._collective_last_pct = pct
-        # Any direct collective writer also updates the fast servo's
-        # reference: a stale cached value must never survive a mode change
-        # and be restored by the next inner-loop tick.
-        self._fast_coll = pct
+        # Direct collective writers also update the fast servo's reference:
+        # a stale cached value must never survive a mode change and be
+        # restored by the next inner-loop tick. The fast servo itself is the
+        # exception -- its rate-damped output is a correction around that
+        # reference, not a new reference; writing it back made every zoom
+        # permanently ratchet the lever downward.
+        if update_reference:
+            self._fast_coll = pct
         state = self._last_state
         xplane = self._source_xplane(state)
         sent = send_collective(self._send, pct, xplane=xplane)
@@ -5557,8 +5584,14 @@ class RotorcraftFlight:
         rpm = _rotor_rpm(state)
         if rpm is not None and rpm > 1.0:
             nr_min = float(getattr(lim, "nr_min_pct", 0.0) or 90.0)
-            if rpm < nr_min + 2.0:
-                margin *= _clamp((rpm - (nr_min - 6.0)) / 8.0, 0.45, 1.0)
+            if rpm < nr_min:
+                # Inside the published power-on green band Nr is normal, not
+                # a degraded tail-rotor margin. Scaling down merely for being
+                # below min+2 is harmless on wide-band twins but brands the
+                # R22's correct 101-102% governing band as "low Nr" and caps
+                # the collective at hover pitch forever. Degrade authority
+                # only once the rotor is actually below the published floor.
+                margin *= _clamp((rpm - (nr_min - 6.0)) / 6.0, 0.45, 1.0)
                 reasons.append("low Nr")
         try:
             pa = float(getattr(state, "pressure_altitude_ft", 0.0)
@@ -7118,7 +7151,7 @@ class RotorcraftFlight:
                     # loop as flown is the same law, evaluated where it
                     # can finally see the rotor.
                     sim_fast = getattr(self.owner, "sim", None)
-                    if getattr(sim_fast, "_values", None) is not None:
+                    if self._fast_values_live():
                         self._ensure_fast_loop()
                         with self._io_lock():
                             self._fast_des_pitch = desired_pitch

@@ -45,7 +45,7 @@ _BROADCAST_POSITIONS = ("CTAF", "INFO")
 _VOLUNTEERED = frozenset({
     "clearance", "vfr", "taxi", "cross_runway", "ready", "pushback",
     "check_in", "weather_deviation", "clear_of_weather", "downwind",
-    "base", "final", "step_climb",
+    "base", "final", "step_climb", "frequency_change",
 })
 
 # Seconds of quiet on the frequency before the first officer keys in. A
@@ -931,6 +931,37 @@ class RadiosMixin:
                 return
             # Lined up and still not released: the call that says so.
             kind = "ready"
+        elif not getattr(state, "on_ground", False) \
+                and not getattr(session, "ifr", False) \
+                and phase in (AutonomousPhase.DESCENT,
+                              AutonomousPhase.APPROACH,
+                              AutonomousPhase.LANDING):
+            # A VFR arrival at a field with no tower and no usable traffic/
+            # information channel still has to leave the radar frequency
+            # lawfully. Nobody can hand it off to a frequency the destination
+            # does not publish, so the crew asks for the release instead of
+            # orbiting the field under a stale departure vector forever.
+            destination = getattr(session, "destination", None)
+            if destination is None:
+                return
+            try:
+                distance = self._distance_to_destination_nm(state)
+            except Exception:
+                distance = None
+            close = phase in (AutonomousPhase.APPROACH,
+                              AutonomousPhase.LANDING) \
+                or (distance is not None and distance <= 20.0)
+            last = getattr(session, "last_instruction", None)
+            already_released = getattr(last, "kind", "") == "frequency_change"
+            current = getattr(session, "current_station", None)
+            controlled_position = getattr(current, "position", "") in {
+                "APP", "DEP", "CTR", "TWR"}
+            if close and not already_released and controlled_position \
+                    and self._destination_broadcast(state, session) is None \
+                    and self._destination_controlled(state, session) is None:
+                kind = "frequency_change"
+            else:
+                return
         else:
             return
         # The clocks belong to the station the last call was made on: a

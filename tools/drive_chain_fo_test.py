@@ -10,11 +10,14 @@ The descent lines print dist / 3-degree path / vs so the continuous
 descent is visible in the transcript.
 """
 import argparse
+import json
 import logging
 import math
+import os
 import sys
 import tempfile
 import time
+from dataclasses import fields
 from pathlib import Path
 
 logging.basicConfig(level=logging.INFO,
@@ -33,10 +36,29 @@ from meridianatc.config import Config  # noqa: E402
 from meridianatc.engine import Engine  # noqa: E402
 from meridianatc.navdata.build import haversine_nm  # noqa: E402
 from meridianatc.navdata.db import NavDB  # noqa: E402
+from meridianatc.sim.state import AircraftState  # noqa: E402
 
 _ADAPTATION_TMP = tempfile.TemporaryDirectory(prefix="meridianatc-chain-")
 _adaptation._store_path = lambda: (
     Path(_ADAPTATION_TMP.name) / "control_adaptations.json")
+
+if os.environ.get("CHAIN_DEBUG_WRITES"):
+    from meridianatc.atc.autonomous import phases_air as _phases_air
+    _raw_climb_command = _phases_air.compute_climb_command
+    _climb_debug_last = 0.0
+
+    def _debug_climb_command(cfg, sample, state, **kwargs):
+        cmd = _raw_climb_command(cfg, sample, state, **kwargs)
+        global _climb_debug_last
+        if sample.now - _climb_debug_last >= 4.0:
+            _climb_debug_last = sample.now
+            note(f"  [climb] ias={sample.ias_kt:.1f} vs={sample.vs_fpm:.0f} "
+                 f"pitch={sample.pitch_deg:.1f} tgt={state.pitch_tgt_deg:.1f} "
+                 f"elev={cmd.elevator:.3f} thr={cmd.throttle:.2f} "
+                 f"trim={cmd.trim_delta:.4f} agl={sample.agl_ft:.0f}")
+        return cmd
+
+    _phases_air.compute_climb_command = _debug_climb_command
 
 LOG = []
 
@@ -53,6 +75,32 @@ def sink(event):
         note(f"  [{event.kind}] {event.text}")
 
 
+def aircraft_model_key(type_code: str, title: str, sim_source: str) -> str:
+    """The model-adapter key the real bridge would have detected.
+
+    Live X-Plane detection uses the .acf path as well as the title. The
+    no-sim fixture has no acf file, so the stock Laminar packages are keyed
+    from their type and the user-required add-ons from their titles.
+    """
+    text = str(title or "").lower()
+    code = str(type_code or "").upper()
+    if sim_source == "xplane":
+        if "colimata" in text or "concorde_fxp" in text:
+            return "colimata_concorde"
+        if "devinci" in text or "2707" in text or code == "B273":
+            return "devinci_b2707"
+        return {
+            "B738": "laminar_b738", "BE9L": "laminar_c90b",
+            "C750": "laminar_citx", "SF50": "laminar_sf50",
+            "MD82": "laminar_md82", "S76": "laminar_s76",
+        }.get(code, "")
+    try:
+        from meridianatc.sim.models import msfs_model_key
+        return msfs_model_key(title)
+    except Exception:
+        return ""
+
+
 class SimAdapter:
     """The transport boundary: answers _send/_send-like calls by moving
     the plant, and passes radio calls to the ManualSource so the tuned
@@ -64,11 +112,178 @@ class SimAdapter:
         self.p = plant
         self._source = source
         self.writes = []
+        self._model = aircraft_model_key(
+            getattr(plant, "type_code", ""), getattr(plant, "title", ""),
+            getattr(plant, "source_name", ""))
+        self._values = {
+            "alias:b738_starter1": 0.0,
+            "alias:b738_starter2": 0.0,
+        }
+        self._custom_datarefs = {}
+
+    @property
+    def _state(self):
+        return self.p.state()
+
+    @staticmethod
+    def _indexed(name):
+        text = str(name).upper()
+        if ":" in text:
+            root, tail = text.rsplit(":", 1)
+            try:
+                return root.strip(), int(tail)
+            except ValueError:
+                pass
+        return text, 1
+
+    @staticmethod
+    def _percent(value):
+        v = float(value)
+        return v * 100.0 if -1.0 <= v <= 1.0 else v
+
+    def _engine_in_range(self, index: int) -> bool:
+        count = len(getattr(self.p, "engines", []) or [])
+        return bool(count and 1 <= int(index or 1) <= count)
+
+    def _set_engine(self, root, index, value):
+        p = self.p
+        if not self._engine_in_range(index):
+            return
+        accessor = getattr(p, "engine_slot", None) or getattr(p, "engine", None)
+        eng = accessor(index) if callable(accessor) else p.engines[index - 1]
+        v = float(value)
+        if "COMBUSTION" in root:
+            eng["combustion"] = bool(v)
+        elif "STARTER" in root:
+            eng["starter"] = bool(v)
+        elif "THROTTLE LEVER" in root:
+            p.lever = max(0.0, min(1.0, v if v <= 1.0 else v / 100.0))
+            eng["throttle"] = p.lever * 100.0
+        elif "MIXTURE LEVER" in root or root.startswith("GENERAL ENG MIXTURE"):
+            eng["mixture"] = max(0.0, min(100.0, self._percent(v)))
+        elif "PROPELLER LEVER" in root:
+            eng["prop"] = max(0.0, min(100.0, self._percent(v)))
+        elif "CONDITION LEVER" in root:
+            eng["condition"] = max(0.0, min(2.0, v))
+        elif "IGNITION SWITCH" in root:
+            eng["ignition"] = bool(v)
+        elif "IGNITION KEY" in root:
+            eng["magneto_pos"] = int(round(v))
+            eng["ignition"] = int(round(v)) >= 3
+        elif "MAGNETO" in root:
+            if "LEFT" in root or "RIGHT" in root:
+                pos = int(eng.get("magneto_pos", 0) or 0)
+                bit = 1 if "LEFT" in root else 2
+                pos = (pos | bit) if v else (pos & ~bit)
+                eng["magneto_pos"] = pos
+                eng["ignition"] = pos >= 3
+            else:
+                eng["magneto_pos"] = int(round(v))
+                eng["ignition"] = int(round(v)) >= 3
+        elif "FUEL VALVE" in root:
+            eng["fuel_valve"] = bool(v)
+        elif "FUEL PUMP" in root:
+            eng["fuel_pump"] = bool(v)
+            if index == 1:
+                p.systems["fuel_pump_on"] = bool(v)
+        elif "FUEL TANK SELECTOR" in root:
+            eng["fuel_selector"] = int(round(v))
+            if index == 1:
+                p.systems["fuel_selector"] = int(round(v))
+        elif "GENERATOR SWITCH" in root:
+            eng["generator"] = bool(v)
+            if index == 1:
+                p.systems["generator_on"] = bool(v)
+        elif "MASTER ALTERNATOR" in root:
+            eng["alternator"] = bool(v)
+            if index == 1:
+                p.systems["alternator_on"] = bool(v)
+        elif "ANTI ICE POSITION" in root and "GENERAL ENG" in root:
+            eng["carb_heat"] = self._percent(v)
+            if index == 1:
+                p.systems["carb_heat_pct"] = self._percent(v)
+
+    def _set_system(self, root, value):
+        p = self.p
+        v = float(value)
+        on = bool(v)
+        pairs = (
+            ("LIGHT BEACON", "beacon_light"), ("LIGHT NAV", "nav_light"),
+            ("LIGHT STROBE", "strobe_light"), ("LIGHT TAXI", "taxi_light"),
+            ("LIGHT LANDING", "landing_light"),
+        )
+        for token, key in pairs:
+            if root.startswith(token):
+                p.systems[key] = on
+                return
+        if "BATTERY" in root:
+            p.systems["battery_master"] = on
+        elif "AVIONICS" in root:
+            p.systems["avionics_master"] = on
+        elif "SEATBELT" in root:
+            p.systems["seatbelt_sign"] = on
+        elif "PITOT HEAT" in root:
+            p.systems["pitot_heat"] = on
+        elif "TRANSPONDER STATE" in root:
+            p.systems["transponder_state"] = int(round(v))
+        elif "KOHLSMAN" in root:
+            p.systems["kohlsman_hpa"] = v / 16.0 if v > 2000.0 else v
+        elif "EXIT" in root and "OPEN" in root:
+            p.systems["exits_open_pct"] = self._percent(v)
+        elif root.startswith("BRAKE LEFT"):
+            p.brake_left = max(0.0, min(100.0, self._percent(v)))
+            p.brake = max(p.brake, p.brake_left / 100.0)
+        elif root.startswith("BRAKE RIGHT"):
+            p.brake_right = max(0.0, min(100.0, self._percent(v)))
+            p.brake = max(p.brake, p.brake_right / 100.0)
+        elif "ROTOR CYCLIC FRICTION" in root:
+            p.systems["rotor_cyclic_friction_ratio"] = max(0.0, min(1.0, v))
+        elif "ROTOR GOV" in root or "ROTOR_GOV" in root:
+            p.systems["rotor_governor_on"] = on
+        elif "ROTOR CLUTCH" in root or "ROTOR_CLUTCH" in root:
+            p.systems["rotor_clutch_active"] = on
+        elif "ROTOR BRAKE" in root or "ROTOR_BRAKE" in root:
+            p.systems["rotor_brake_active"] = on
+        elif "BLEED AIR APU" in root or ("APU" in root and "BLEED" in root):
+            p.systems["apu_bleed_on"] = on
+        elif "OXYGEN SWITCH" in root:
+            p.systems["oxygen_on"] = on
+        elif "APU GENERATOR" in root:
+            p.systems["apu_gen_on"] = on
+        elif root == "APU SWITCH" or ("APU" in root and "SWITCH" in root):
+            p.systems["apu_on"] = on
+            if on:
+                p.systems["apu_pct"] = max(float(p.systems.get("apu_pct", 0.0) or 0.0), 20.0)
+        elif "PACK" in root:
+            if "RIGHT" in root:
+                p.systems["pack_right_on"] = on
+            elif "LEFT" in root:
+                p.systems["pack_left_on"] = on
+            else:
+                p.systems["pack_left_on"] = on
+                p.systems["pack_right_on"] = on
+        elif "SPOILERS HANDLE" in root or "SPEEDBRAKE" in root or "SPEED BRAKE" in root:
+            p.systems["speedbrake_pct"] = max(0.0, min(100.0, self._percent(v)))
+        elif "SPOILER" in root and "ARM" in root:
+            p.systems["spoilers_armed"] = on
+        elif "WINDSHIELD DEICE" in root or "WINDOW HEAT" in root:
+            p.systems["window_heat_on"] = on
+        elif "HYDRAULIC SWITCH" in root or "HYDRAULIC PUMP" in root:
+            p.systems["hydraulic_pump_on"] = on
+            if on and p.systems.get("battery_master"):
+                p.systems["hydraulic_pressure"] = max(
+                    float(p.systems.get("hydraulic_pressure", 0.0) or 0.0), 1000.0)
 
     def _send(self, name, value):
         p = self.p
         n = name.decode() if isinstance(name, bytes) else str(name)
         self.writes.append((n, value))
+        if os.environ.get("CHAIN_DEBUG_WRITES") and any(
+                token in n for token in ("START", "MAGNETO", "IGNITION", "FUEL",
+                                         "BATTERY", "AVIONICS", "THROTTLE",
+                                         "CONDITION", "PROP", "LIGHT", "BRAKE",
+                                         "ROTOR", "COLLECTIVE", "TRANSPONDER")):
+            note(f"  [write] {n}={value}")
         v = float(value)
         if n in ("AP_MASTER_ON", "AUTOPILOT_ON"):
             p.ap = True
@@ -94,10 +309,16 @@ class SimAdapter:
             p.spd_bug = v / 100.0
         elif n == "ELEVATOR_SET":
             p.elev_cmd = v / 16384.0
+            if hasattr(p, "cyc_long"):
+                p.cyc_long = v
         elif n == "AILERON_SET":
             p.aileron_cmd = v / 16384.0
+            if hasattr(p, "cyc_lat"):
+                p.cyc_lat = v
         elif n == "AXIS_RUDDER_SET":
             p.rudder_cmd = v / 16384.0
+            if hasattr(p, "pedal"):
+                p.pedal = v
         elif n in ("STEERING_SET", "AXIS_STEERING_SET"):
             p.steer_cmd = v / 16384.0
         elif n == "THROTTLE_SET":
@@ -107,11 +328,22 @@ class SimAdapter:
         elif n == "THROTTLE_FULL":
             p.lever = 1.0
         elif n in ("AXIS_LEFT_BRAKE_SET", "AXIS_RIGHT_BRAKE_SET"):
-            p.brake = max(p.brake, (v + 16383.0) / 32766.0)
+            pct = (v + 16383.0) / 32766.0 * 100.0
+            if "LEFT" in n:
+                p.brake_left = max(getattr(p, "brake_left", 0.0), pct)
+            else:
+                p.brake_right = max(getattr(p, "brake_right", 0.0), pct)
+            p.brake = max(p.brake, pct / 100.0)
         elif n == "BRAKES":
             p.brake = 1.0
+            p.brake_left = max(getattr(p, "brake_left", 0.0), 100.0)
+            p.brake_right = max(getattr(p, "brake_right", 0.0), 100.0)
         elif n == "PARKING_BRAKE_SET":
             p.parking = v >= 0.5
+        elif n in ("PARKING_BRAKES_ON", "PARKING_BRAKES_SET"):
+            p.parking = True if n == "PARKING_BRAKES_ON" else v >= 0.5
+        elif n == "PARKING_BRAKES_OFF":
+            p.parking = False
         elif n == "FLAPS_SET":
             p.flaps = int(round(v / 16383.0 * 3.0))
             note(f"  [ctrl] flaps {v / 16383.0:.2f} -> detent {p.flaps}")
@@ -128,21 +360,214 @@ class SimAdapter:
             p.pushing = True
         elif n == "THROTTLE_REVERSE_THRUST_TOGGLE":
             p.reverse = not getattr(p, "reverse", False)
+        elif n == "APU_STARTER":
+            p.systems["apu_on"] = True
+            p.systems["apu_pct"] = max(float(p.systems.get("apu_pct", 0.0) or 0.0), 20.0)
+        elif n in ("APU_OFF_SWITCH", "APU_OFF"):
+            p.systems["apu_on"] = False
+        elif n == "APU_BLEED_AIR_SOURCE_TOGGLE":
+            p.systems["apu_bleed_on"] = not p.systems.get("apu_bleed_on", False)
+        elif n == "PACK_LEFT_SET":
+            p.systems["pack_left_on"] = bool(v)
+        elif n == "PACK_RIGHT_SET":
+            p.systems["pack_right_on"] = bool(v)
+        elif n == "SPOILERS_SET":
+            p.systems["speedbrake_pct"] = max(0.0, min(100.0, v / 16383.0 * 100.0))
+        elif n == "SPOILERS_ARM_ON":
+            p.systems["spoilers_armed"] = True
+        elif n == "SPOILERS_ARM_OFF":
+            p.systems["spoilers_armed"] = False
         elif n == "ENGINE_AUTO_SHUTDOWN":
-            p.engines_running = False
+            for eng in p.engines:
+                eng.update(combustion=False, starter=False, n1=0.0,
+                           n2=0.0, rpm=0.0)
         elif n == "ENGINE_AUTO_START":
-            p.engines_running = True
+            # Autostart is the simulator's own sequence. The fixture still
+            # leaves a control trail: fuel, ignition and combustion come up
+            # together, as the event contract says they do.
+            for eng in p.engines:
+                eng.update(combustion=True, starter=False, ignition=True,
+                           fuel_valve=True, mixture=100.0,
+                           n1=max(eng.get("n1", 0.0), 22.0),
+                           n2=max(eng.get("n2", 0.0), 58.0),
+                           rpm=max(eng.get("rpm", 0.0), 700.0),
+                           magneto_pos=3)
+        elif n.startswith("STARTER") and n.endswith("_SET"):
+            try:
+                index = int(n.removeprefix("STARTER").removesuffix("_SET") or 0)
+            except ValueError:
+                index = 0
+            if index:
+                if self._engine_in_range(index):
+                    accessor = getattr(p, "engine_slot", None) or getattr(p, "engine", None)
+                    accessor(index)["starter"] = bool(v)
+            else:
+                for eng in p.engines:
+                    eng["starter"] = bool(v)
+        elif n == "STARTER_SET":
+            for eng in p.engines:
+                eng["starter"] = bool(v)
+        elif n.startswith("MAGNETO"):
+            parts = n.split("_")
+            try:
+                index = int(parts[0].removeprefix("MAGNETO") or 1)
+            except ValueError:
+                index = 1
+            action = parts[-1] if len(parts) > 1 else "SET"
+            pos = {"OFF": 0, "LEFT": 1, "RIGHT": 2, "BOTH": 3,
+                   "START": 4}.get(action, int(v) if action == "SET" else 3)
+            if not self._engine_in_range(index):
+                return True
+            accessor = getattr(p, "engine_slot", None) or getattr(p, "engine", None)
+            eng = accessor(index)
+            eng["magneto_pos"] = pos
+            eng["ignition"] = pos >= 3
+            eng["starter"] = pos == 4
+        elif n in ("MASTER_BATTERY_SET", "BATTERY1_SET"):
+            p.systems["battery_master"] = bool(v)
+        elif n == "AVIONICS_MASTER_SET":
+            p.systems["avionics_master"] = bool(v)
+        elif n.startswith(("BEACON_LIGHTS", "NAV_LIGHTS", "STROBES",
+                           "TAXI_LIGHTS", "LANDING_LIGHTS")):
+            key = ("beacon_light" if n.startswith("BEACON")
+                   else "nav_light" if n.startswith("NAV")
+                   else "strobe_light" if n.startswith("STROBES")
+                   else "taxi_light" if n.startswith("TAXI")
+                   else "landing_light")
+            p.systems[key] = not n.endswith("_OFF")
+        elif n == "KOHLSMAN_SET":
+            p.systems["kohlsman_hpa"] = v / 16.0
+        elif n == "CENTER_AILER_RUDDER":
+            p.aileron_cmd = p.elev_cmd = p.rudder_cmd = p.steer_cmd = 0.0
+        elif n in ("FLAPS_CONTINUOUS_SET",):
+            p.flaps = int(round(max(0.0, min(1.0, v / 16383.0)) * 3.0))
+        elif n == "AXIS_CYCLIC_LONGITUDINAL_SET":
+            p.cyc_long = v
+        elif n == "AXIS_CYCLIC_LATERAL_SET":
+            p.cyc_lat = v
+        elif n in ("ROTOR_AXIS_TAIL_ROTOR_SET", "AXIS_TAIL_ROTOR_SET"):
+            p.pedal = v
+        elif n.startswith("AXIS_COLLECTIVE") or n.startswith("HELICOPTER_COLLECTIVE"):
+            # MSFS documents this axis as unipolar; X-Plane's translator
+            # accepts the signed joystick axis. Negative payloads are
+            # unambiguous, and the plant's declared source resolves the
+            # positive half of the two wire contracts.
+            xplane_axis = str(getattr(p, "source_name", "") or "").lower() == "xplane" or v < 0.0
+            if xplane_axis:
+                pct = (v + 16383.0) / 32766.0 * 100.0
+            else:
+                pct = v / 16384.0 * 100.0
+            p.collective = max(0.0, min(100.0, pct))
+            if hasattr(p, "coll"):
+                p.coll = p.collective
+        elif n in ("AXIS_HELICOPTER_THROTTLE_SET", "HELICOPTER_THROTTLE_SET"):
+            fraction = max(0.0, min(1.0, v / 16384.0))
+            p.lever = fraction
+            for eng in getattr(p, "engines", []):
+                eng["throttle"] = fraction * 100.0
+        elif n == "HELICOPTER_THROTTLE_FULL":
+            p.lever = 1.0
+            for eng in getattr(p, "engines", []):
+                eng["throttle"] = 100.0
+        elif n == "HELICOPTER_THROTTLE_CUT":
+            p.lever = 0.0
+            for eng in getattr(p, "engines", []):
+                eng["throttle"] = 0.0
+                eng["combustion"] = False
+        elif n in ("ROTOR_GOV_SWITCH_SET", "ROTOR_GOV_SWITCH_ON"):
+            p.systems["rotor_governor_on"] = True if n.endswith("_ON") else bool(v)
+        elif n == "ROTOR_GOV_SWITCH_OFF":
+            p.systems["rotor_governor_on"] = False
+        elif n in ("ROTOR_CLUTCH_SWITCH_SET",):
+            p.systems["rotor_clutch_active"] = bool(v)
+        elif n in ("ROTOR_BRAKE_ON",):
+            p.systems["rotor_brake_active"] = True
+        elif n == "ROTOR_BRAKE_OFF":
+            p.systems["rotor_brake_active"] = False
+        elif n in ("ROTOR_BRAKE_SET", "ROTOR_BRAKE"):
+            p.systems["rotor_brake_active"] = v > 0.5
+        elif n in ("CARB_HEAT_ON",):
+            p.systems["carb_heat_pct"] = 100.0
+        elif n in ("CARB_HEAT_OFF",):
+            p.systems["carb_heat_pct"] = 0.0
+        elif n == "CARB_HEAT_SET":
+            p.systems["carb_heat_pct"] = max(0.0, min(100.0, v / 16383.0 * 100.0))
         return True
+
+    def _command(self, name: str) -> bool:
+        """Apply the small X-Plane command vocabulary model adapters use."""
+        text = str(name)
+        self.writes.append(("cmd:" + text, 1))
+        for engine in (1, 2):
+            if text == f"sim/starters/engage_starter_{engine}":
+                if self._engine_in_range(engine):
+                    self.p.engines[engine - 1]["starter"] = True
+                    self._values[f"alias:b738_starter{engine}"] = -1.0
+                return True
+            if text == f"laminar/B738/knob/starter{engine}_up":
+                if self._engine_in_range(engine):
+                    self.p.engines[engine - 1]["starter"] = False
+                    self._values[f"alias:b738_starter{engine}"] = 0.0
+                return True
+        return True
+
+    def _dref(self, path: str, value: float) -> bool:
+        text = str(path)
+        self.writes.append(("dref:" + text, value))
+        self._custom_datarefs[text] = float(value)
+        for engine in (1, 2):
+            if text == f"laminar/B738/spring_knob/starter_{engine}":
+                self._values[f"alias:b738_starter{engine}"] = float(value)
+                if self._engine_in_range(engine):
+                    self.p.engines[engine - 1]["starter"] = float(value) == -1.0
+        return True
+
+    def value(self, key, default=None):
+        """Control-status readback with X-Plane's numeric capture semantics.
+
+        ``__getattr__`` intentionally accepts unknown calls as writes, but a
+        missing ``value`` must not make every status read True: boolean True
+        converts to X-Plane mode 1 (armed) and a level capture then waits
+        forever for mode 2.
+        """
+        text = str(key)
+        if text == "control:altitude_hold_status":
+            if not getattr(self.p, "ap", False):
+                return 0.0
+            target = getattr(self.p, "alt_bug", None)
+            if target is None:
+                return 0.0
+            err = abs(float(target) - float(getattr(self.p, "alt", 0.0) or 0.0))
+            rate = abs(float(getattr(self.p, "vs", 0.0) or 0.0))
+            return 2.0 if err <= 50.0 and rate <= 100.0 else 1.0
+        if text == "control:heading_status":
+            return 1.0 if getattr(self.p, "ap", False) else 0.0
+        if text == "control:vvi_status":
+            return 1.0 if getattr(self.p, "ap", False) and getattr(self.p, "vs_mode", False) else 0.0
+        if text == "control:speed_status":
+            return 1.0 if getattr(self.p, "ap", False) else 0.0
+        if text == "control:ap_on" or text == "fd_mode":
+            return 1.0 if getattr(self.p, "ap", False) else 0.0
+        return default
 
     def set_variable(self, name, value, *a, **k):
         self.writes.append(("var:" + str(name), value))
+        if os.environ.get("CHAIN_DEBUG_WRITES") and any(
+                token in str(name).upper() for token in (
+                    "START", "MAGNETO", "IGNITION", "FUEL", "BATTERY",
+                    "AVIONICS", "THROTTLE", "CONDITION", "PROP", "LIGHT",
+                    "BRAKE", "ROTOR", "COLLECTIVE", "TRANSPONDER")):
+            note(f"  [write] var:{name}={value}")
         try:
+            root, index = self._indexed(name)
             v = float(value)
-            if "THROTTLE LEVER" in str(name):
-                self.p.lever = max(0.0, min(1.0, v))
-            elif str(name) == "FLAPS HANDLE INDEX":
+            if str(name) == "FLAPS HANDLE INDEX":
                 self.p.flaps = int(round(v))
                 note(f"  [ctrl] flap handle index {self.p.flaps}")
+            elif "GEAR" in root and "POSITION" in root:
+                self.p.gear = v >= 0.5
+            self._set_engine(root, index, v)
+            self._set_system(root, v)
         except (TypeError, ValueError):
             pass
         return True
@@ -181,32 +606,15 @@ class SimAdapter:
 
 def sync_state(source, p, engines: int = 2):
     st = p.state()
-    source.update(
-        latitude=st.latitude, longitude=st.longitude,
-        altitude_ft=st.altitude_ft, indicated_altitude_ft=st.altitude_ft,
-        altitude_agl_ft=st.altitude_agl_ft,
-        heading_true=st.heading_true, heading_magnetic=st.heading_magnetic,
-        track_true=st.track_true, ground_speed_kt=st.ground_speed_kt,
-        indicated_airspeed_kt=st.indicated_airspeed_kt,
-        true_airspeed_kt=st.true_airspeed_kt,
-        vertical_speed_fpm=st.vertical_speed_fpm,
-        on_ground=st.on_ground, gear_down=st.gear_down,
-        flaps_index=st.flaps_index, autopilot=st.autopilot,
-        parking_brake=p.parking,
-        engines_running=p.engines_running, engine_count=engines,
+    values = {field.name: getattr(st, field.name)
+              for field in fields(AircraftState)}
+    values.update(
+        engine_count=engines,
         # Tanks read full so the turnaround's fuel check covers the leg.
         fuel_total_gal=6400.0, fuel_capacity_gal=6400.0,
+        fuel_total_lb=6400.0 * 6.0,
     )
-
-
-def dt_for(phase):
-    if phase in (AutonomousPhase.APPROACH, AutonomousPhase.LANDING,
-                 AutonomousPhase.LINE_UP, AutonomousPhase.TAKEOFF):
-        return 0.35
-    if phase in (AutonomousPhase.TAXI_OUT, AutonomousPhase.TAXI_IN,
-                 AutonomousPhase.HOLDING_SHORT, AutonomousPhase.PUSHBACK):
-        return 0.6
-    return 1.5
+    source.update(**values)
 
 
 def parse_legs(text: str) -> list[dict]:
@@ -225,15 +633,6 @@ def parse_legs(text: str) -> list[dict]:
     if not legs:
         raise ValueError("at least one leg is required")
     return legs
-
-
-TYPE_POWER_SCALE = {
-    # The point-mass plant's unity thrust is a light transport's. A
-    # four-engine SST rotates at jet speed and still has the energy to
-    # climb away; without the scale it ballooned off the runway and
-    # settled back onto it at full power.
-    "B2707": 1.8,
-}
 
 
 # Stall/rotation and approach figures good enough for the scripted plant;
@@ -255,6 +654,36 @@ def fixture_for(type_code: str) -> tuple[float, float, float]:
                              TYPE_FIXTURES["A320"])
 
 
+def powerplant_for(type_code: str) -> tuple[int, str]:
+    """Engine count and broad propulsion from ICAO Doc 8643 where known."""
+    from meridianatc.atc import aircraft_class as ac
+    code = (type_code or "").upper()
+    desc = ac.DOC_8643.get(code, "") or ""
+    count = 1
+    if len(desc) >= 3 and desc[1].isdigit():
+        count = max(1, int(desc[1]))
+    elif code in ("A320", "A321", "A332", "A333", "B738", "B748",
+                  "C750", "SF50", "MD82", "F14", "F4"):
+        count = 2
+    elif code in ("CONC", "B273", "B2707"):
+        count = 4
+    kind = desc[-1:] if desc else ""
+    if kind == "P":
+        propulsion = "piston"
+    elif kind == "T":
+        propulsion = "turboprop"
+    elif kind == "J":
+        propulsion = "jet"
+    elif code in ("ALIA", "A250", "JAS4", "MDNT", "JBY4", "AMID",
+                  "ES30", "VOL", "VOLO", "JET1"):
+        propulsion = "electric"
+    elif code in ("ASK21", "AS21", "LS8", "DG1T", "DG10", "S12G"):
+        propulsion = "glider"
+    else:
+        propulsion = "jet" if count >= 2 else "piston"
+    return count, propulsion
+
+
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -262,6 +691,8 @@ def arguments():
         help="comma-separated ORIGIN:DEST[:CRUISE_FT][:ifr|vfr] legs")
     parser.add_argument("--callsign", default="BEL8KA")
     parser.add_argument("--aircraft-type", default="A320")
+    parser.add_argument("--title", default="",
+                        help="simulator aircraft title used for exact stock/add-on checklist matching")
     parser.add_argument("--timeout", type=float, default=3600.0)
     parser.add_argument("--label", default="")
     parser.add_argument("--start-offset-nm", type=float, default=0.5,
@@ -271,6 +702,21 @@ def arguments():
     parser.add_argument("--speed-restriction", type=float, default=0.0,
                         help="assign this speed (kt) when each approach phase "
                              "begins, reproducing an ATC speed restriction")
+    parser.add_argument("--hot-start", action="store_true",
+                        help="begin with engines running instead of a cold cockpit")
+    parser.add_argument("--sim-source", choices=("simconnect", "xplane"),
+                        default="simconnect",
+                        help="which simulator control dialect the scripted source reports")
+    parser.add_argument("--stall-kt", type=float, default=0.0)
+    parser.add_argument("--vref-kt", type=float, default=0.0)
+    parser.add_argument("--cruise-kt", type=float, default=0.0)
+    parser.add_argument("--fuel-gal", type=float, default=0.0)
+    parser.add_argument("--fuel-flow-pph", type=float, default=0.0)
+    parser.add_argument("--engine-count", type=int, default=0)
+    parser.add_argument("--propulsion", default="",
+                        choices=("", "piston", "turboprop", "jet", "electric",
+                                 "glider", "turboshaft"))
+    parser.add_argument("--plant", choices=("auto", "fixed", "heli"), default="auto")
     return parser.parse_args()
 
 
@@ -280,13 +726,31 @@ def main():
     first = legs[0]
     type_code = args.aircraft_type.upper()
     stall_kt, vref_kt, fuel_gal = fixture_for(type_code)
+    stall_kt = args.stall_kt or stall_kt
+    vref_kt = args.vref_kt or vref_kt
+    fuel_gal = args.fuel_gal or fuel_gal
 
+    from meridianatc.atc.aircraft_catalog import profile_for
+    catalog_profile = profile_for(type_code, "", state=None)
     config = Config.load(str(ROOT / "config.test.yaml"))
     # the scripted plant answers explicit bug writes (hdg/vs/alt/spd),
     # not managed AP modes like NAV/FLCH it cannot emulate.
     config.immersion.autonomous_ap_mode = "direct"
     config.immersion.autonomous_chained_flights = True
     config.immersion.autonomous_chain_delay_s = 30.0
+    # The campaign validates aircraft operation, checklists, ATC and
+    # navigation. Passenger-cabin entertainment is outside that contract and
+    # Supertonic's multi-core synthesis would otherwise make every real-time
+    # worker cost several cores while the aeroplane is only being serviced.
+    # Keep voice radio/checklist speech on the cheap local Piper path.
+    config.voice.engine = "piper"
+    config.immersion.cabin = False
+    config.immersion.briefings = False
+    config.immersion.announcements = False
+    config.immersion.service = False
+    config.immersion.chimes = False
+    config.immersion.boarding_music = False
+    config.immersion.applause = False
     if not args.live_traffic:
         # A no-sim run has no simulator objects, and online ADS-B weather/
         # traffic makes a deterministic audit depend on whoever happens to
@@ -300,8 +764,12 @@ def main():
     config.flight.destination = first["destination"]
     config.flight.cruise_altitude_ft = first["cruise_altitude_ft"]
     config.flight.ifr = first["ifr"]
-    config.flight.profile = ("airliner" if type_code in ("A320", "B738", "B2707")
-                             else "general_aviation")
+    if catalog_profile.flight_mode == "rotorcraft":
+        config.flight.profile = "helicopter"
+    elif catalog_profile.aircraft_class == "airliner":
+        config.flight.profile = "airliner"
+    else:
+        config.flight.profile = "general_aviation"
     navdb = NavDB()
     engine = Engine(config, navdb, sink)
     engine.warm()
@@ -351,20 +819,59 @@ def main():
         from meridianatc.navdata.build import project
         start_lat, start_lon = project(start_lat, start_lon, 45.0,
                                        args.start_offset_nm)
-    p = Plant(start_lat, start_lon, start_elev, start_heading, 0.0,
-              field_elev_ft=start_elev, stall_kt=stall_kt, autothrottle=True)
+    engine_count, propulsion = powerplant_for(type_code)
+    engine_count = args.engine_count or engine_count
+    propulsion = args.propulsion or propulsion
+    catalog_mode = catalog_profile.flight_mode
+    is_heli = args.plant == "heli" or (
+        args.plant == "auto" and catalog_mode == "rotorcraft")
+    if is_heli:
+        from heli_chain_plant import HeliChainPlant
+        p = HeliChainPlant(start_lat, start_lon, 0.0, start_heading, 0.0,
+                           field_elev_ft=start_elev,
+                           engine_count=engine_count, propulsion=propulsion,
+                           source_name=args.sim_source)
+        p.coll = 5.0
+        p.rpm = 0.0
+    else:
+        p = Plant(start_lat, start_lon, start_elev, start_heading, 0.0,
+                  field_elev_ft=start_elev, stall_kt=stall_kt, autothrottle=True)
+        p.configure_powerplant(engine_count, propulsion)
     p.vref = vref_kt
-    p.power_scale = TYPE_POWER_SCALE.get(type_code, 1.0)
+    p.fuel_total_gal = max(0.0, float(fuel_gal or 0.0))
+    p.fuel_capacity_gal = max(0.0, float(fuel_gal or 0.0))
+    p.fuel_flow_pph = max(0.0, float(args.fuel_flow_pph or 0.0))
+    p.fuel_density_lb_per_gal = 6.0 if propulsion == "piston" else 6.7
+    if args.cruise_kt > 0.0 and vref_kt > 0.0:
+        # Calibrate the point mass against the type's documented cruise.
+        # The drag side of the plant is normalised to approach speed, so a
+        # jet whose cruise is three times Vref needs several times the light
+        # aircraft's power merely to hold that speed. This is still a test
+        # rig calibration, not a claim about installed thrust.
+        ratio = float(args.cruise_kt) / max(1.0, float(vref_kt))
+        p.power_scale = max(0.65, min(20.0, 0.45 * ratio * ratio))
+    else:
+        p.power_scale = 1.0
     p.on_ground = True
     p.type_code = type_code
+    p.title = args.title
     p.pushing = False
     p.parking = True
     p.aileron_cmd = 0.0
-    p.engines_running = True
+    p.lever = 0.0
+    p.source_name = args.sim_source
 
-    engine_count = 1 if type_code in ("C152", "C172", "PA28", "SR22",
-                                      "TBM9", "PC12", "HAR") else 2
-    engine.source.update(source="simconnect", engines_running=True,
+    if args.hot_start:
+        for eng in p.engines:
+            eng.update(combustion=True, ignition=True, fuel_valve=True,
+                       mixture=100.0, magneto_pos=3,
+                       n1=22.0 if propulsion == "jet" else 35.0,
+                       n2=58.0 if propulsion == "jet" else 35.0,
+                       rpm=700.0)
+        p.systems.update(battery_master=True, avionics_master=True,
+                         beacon_light=True, nav_light=True)
+    engine.source.update(source=args.sim_source,
+                         engines_running=args.hot_start,
                          engine_count=engine_count, type_code=type_code)
     sync_state(engine.source, p, engines=engine_count)
     engine.refresh_state()
@@ -381,6 +888,36 @@ def main():
     engine.brain.contacts = lambda: []
     adapter = SimAdapter(p, engine.source)
     fo.sim = adapter
+    if os.environ.get("CHAIN_DEBUG_WRITES"):
+        try:
+            runner = fo.crew.checklists
+            orig_fo_answer = runner.fo_answer
+            orig_answer = runner._answer
+            orig_advance = runner._advance
+
+            def debug_fo_answer(value=None):
+                item, run_state = runner.pending()
+                note(f"  [chk] fo_answer state={run_state} item={getattr(item, 'challenge', '')}")
+                return orig_fo_answer(value)
+
+            def debug_answer(run, said, now):
+                item = getattr(run, "item", None)
+                note(f"  [chk] answer idx={getattr(run, 'index', '?')} "
+                     f"state={getattr(run, 'state', '?')} item={getattr(item, 'challenge', '')}")
+                return orig_answer(run, said, now)
+
+            def debug_advance(run, now):
+                old = getattr(run, "index", "?")
+                result = orig_advance(run, now)
+                note(f"  [chk] advance {old}->{getattr(run, 'index', '?')} "
+                     f"done={sorted(getattr(runner, 'done', set()))}")
+                return result
+
+            runner.fo_answer = debug_fo_answer
+            runner._answer = debug_answer
+            runner._advance = debug_advance
+        except Exception as exc:
+            note(f"  [chk] debug patch failed: {exc}")
 
     ok, msg = engine.engage_autonomous()
     note("engage:", ok, msg or "(ok)")
@@ -409,9 +946,50 @@ def main():
     last_phase = None
     last_leg = 0
     t0 = time.monotonic()
+    leg_started_at = t0
+    leg_start_writes = 0
+    emitted_leg_results: list[dict] = []
+    emitted_leg_indexes: set[int] = set()
+    touchdown_by_leg: dict[int, dict] = {}
+
+    def checklist_evidence() -> dict:
+        runner = getattr(getattr(fo, "crew", None), "checklists", None)
+        open_items = getattr(runner, "open_items", {}) if runner is not None else {}
+        if not isinstance(open_items, dict):
+            open_items = {}
+        return {
+            "done": sorted(getattr(runner, "done", set()) or set()) if runner is not None else [],
+            "open": {str(card): [str(label) for label in labels]
+                     for card, labels in open_items.items() if labels},
+        }
+
+    def emit_leg_result(index: int, when: float) -> None:
+        if index in emitted_leg_indexes or not (0 <= index < len(legs)):
+            return
+        spec = legs[index]
+        evidence = checklist_evidence()
+        leg_result = {
+            "checklists_done": evidence["done"],
+            "checklists_open": evidence["open"],
+            "index": index,
+            "origin": spec["origin"],
+            "destination": spec["destination"],
+            "status": "done",
+            "seconds": round(when - leg_started_at, 3),
+            "writes": len(adapter.writes) - leg_start_writes,
+            "touchdown": touchdown_by_leg.get(index),
+        }
+        emitted_leg_indexes.add(index)
+        emitted_leg_results.append(leg_result)
+        note("LEG_JSON " + json.dumps(leg_result, sort_keys=True))
+
     timeout = args.timeout
+    last_motion_at = time.monotonic()
     try:
         while time.monotonic() - t0 < timeout:
+            now_motion = time.monotonic()
+            motion_dt = max(0.001, min(1.0, now_motion - last_motion_at))
+            last_motion_at = now_motion
             phase = fo.state.phase
             leg = fo.state.chain_flight_index
             if args.speed_restriction > 0.0 \
@@ -427,6 +1005,11 @@ def main():
             if leg != last_leg:
                 note(f"=== CHAIN leg index {leg} "
                      f"t={time.monotonic()-t0:.0f}s")
+                now_mono = time.monotonic()
+                for completed_index in range(last_leg, min(leg, len(legs))):
+                    emit_leg_result(completed_index, now_mono)
+                leg_started_at = now_mono
+                leg_start_writes = len(adapter.writes)
                 last_leg = leg
                 # Per-leg plant fixtures: the tug walk and the field
                 # elevation the AGL is measured against belong to the
@@ -435,6 +1018,18 @@ def main():
                 p.push_delay = 0
                 p.push_count = 0
                 p.pushed_done = False
+                # The no-sim ramp has no fuel truck object, but a chained
+                # turnaround does include fueling where the next leg needs
+                # it. Campaign leg planning is built around departing with
+                # usable tanks, so the turnaround fixture replenishes them
+                # while the aircraft is shut down rather than silently
+                # validating multi-leg chains with no servicing model.
+                if float(getattr(p, "fuel_capacity_gal", 0.0) or 0.0) > 0.0:
+                    p.fuel_total_gal = float(p.fuel_capacity_gal)
+            if phase != last_phase and phase == AutonomousPhase.CHAIN_NEXT:
+                # Blocks-in is leg completion evidence even while the stand
+                # turnaround and next-leg load are still ahead.
+                emit_leg_result(int(leg), time.monotonic())
             if phase != last_phase:
                 note(f"=== phase {phase} sub={fo.state.sub} "
                      f"t={time.monotonic()-t0:.0f}s pos={p.lat:.4f},{p.lon:.4f} "
@@ -451,7 +1046,9 @@ def main():
                              f"sph={ses.phase} aligned={fo.state.aligned} "
                              f"eng={p.engines_running} "
                              f"pend={getattr(getattr(ses,'pending',None),'readback_required',None)}/"
-                             f"{getattr(getattr(ses,'pending',None),'read_back',None)}")
+                             f"{getattr(getattr(ses,'pending',None),'read_back',None)} "
+                             f"elev={getattr(p, 'elev_cmd', 0.0):.2f} "
+                             f"pitch={getattr(p.state(), 'pitch_deg', 0.0):.1f}")
                     if phase in (AutonomousPhase.DESCENT,):
                         dist = fo._distance_to_destination_nm(p.state())
                         elev = fo._field_elevation(s)
@@ -502,12 +1099,52 @@ def main():
                                  f" auth={getattr(fo, '_yaw_authority', 0.0):.1f}")
                     except Exception:
                         pass
+                chk = ""
+                try:
+                    runner = fo.crew.checklists
+                    item, run_state = runner.pending()
+                    run_obj = getattr(runner, "_run", None)
+                    chk = (f" chk={getattr(runner, 'running', '')}/"
+                           f"{getattr(fo, '_checklist_active', '')}/{run_state}:"
+                           f"{getattr(item, 'challenge', '') if item else '-'} "
+                           f"idx={getattr(run_obj, 'index', '?')} "
+                           f"obj={getattr(run_obj, 'objected', '?')}/"
+                           f"{getattr(run_obj, 'disagreed', '?')} "
+                           f"since={time.monotonic()-float(getattr(fo, '_checklist_item_since', time.monotonic()) or time.monotonic()):.1f}/"
+                           f"{time.monotonic()-float(getattr(fo, '_checklist_perform_since', time.monotonic()) or time.monotonic()):.1f} "
+                           f"done={sorted(getattr(runner, 'done', set()))} "
+                           f"open={dict(getattr(runner, 'open_items', {}))}")
+                except Exception:
+                    pass
+                internals = ""
+                try:
+                    st_now = engine.source._state
+                    eo = fo._engines_out(st_now)
+                    def pct(value):
+                        return -1.0 if value is None else float(value)
+                    internals = (f" eo={eo} cls={getattr(fo, '_aircraft_class', '')} "
+                                 f"proc={getattr(fo, '_engine_start_procedure', None)} "
+                                 f"defd={list(getattr(s, 'checklist_deferred', []))} "
+                                 f"e1=({st_now.engines_running},{pct(st_now.eng_n1_pct):.1f},{pct(st_now.eng_n2_pct):.1f}) "
+                                 f"e2=({st_now.eng2_combustion},{pct(st_now.eng2_n1_pct):.1f},{pct(st_now.eng2_n2_pct):.1f}) "
+                                 f"xpdr={st_now.transponder_state}")
+                    if is_heli:
+                        heli = getattr(fo, "_heli", None)
+                        heli_state = getattr(heli, "state", None)
+                        internals += (f" rotor={pct(st_now.rotor_rpm_pct):.1f} coll={pct(st_now.collective_position):.1f}"
+                                      f" cyc=({pct(st_now.control_pitch_ratio):.2f},{pct(st_now.control_roll_ratio):.2f})"
+                                      f" ped={pct(st_now.control_yaw_ratio):.2f}"
+                                      f" stage={getattr(heli_state, 'stage', getattr(heli, 'stage', ''))}"
+                                      f" trim={float(getattr(heli_state, 'coll_trim', 0.0) or 0.0):.1f}"
+                                      f" deprel={bool(getattr(heli, '_departure_release', False))}")
+                except Exception as exc:
+                    internals = f" internals-error={exc}"
                 note(f"  .. {phase}/{s.sub} pos={p.lat:.4f},{p.lon:.4f} "
                      f"ias={p.ias:.0f} alt={p.alt:.0f} vs={p.vs:.0f} "
                      f"hdg={p.hdg:.0f} "
                      f"lever={p.lever:.2f} brake={p.brake:.2f} park={p.parking} "
                      f"blk={blk} inb={inb} contacts={ncon} {extra} "
-                     f"writes={len(adapter.writes)}")
+                     f"writes={len(adapter.writes)}{chk}{internals}")
             if phase in (AutonomousPhase.COMPLETE, AutonomousPhase.ERROR):
                 break
             # The plant has one flat ground plane, so it cannot follow the
@@ -541,7 +1178,9 @@ def main():
                 if p.push_delay > 20:          # ~2.4 s for the tug to attach
                     p.pushing = True
             was_airborne = not p.on_ground
-            if p.pushing:
+            if is_heli:
+                p.step(motion_dt)
+            elif p.pushing:
                 # a tug's 2 kt backward walk, ~10 s of it. the plant's
                 # ground speed is ias on wheels -- the FO reads >0.8 kt
                 # as "the tug is walking us".
@@ -549,9 +1188,9 @@ def main():
                 from meridianatc.navdata.build import project
                 p.lat, p.lon = project(p.lat, p.lon,
                                        (p.hdg + 180.0) % 360.0,
-                                       2.0 * 0.12 / 3600.0)
-                p.push_count = getattr(p, "push_count", 0) + 1
-                if p.push_count > 60:
+                                       2.0 * motion_dt / 3600.0)
+                p.push_count = getattr(p, "push_count", 0.0) + motion_dt
+                if p.push_count > 10.0:
                     p.pushing = False
                     p.pushed_done = True
                     p.ias = 0.0
@@ -564,10 +1203,13 @@ def main():
                 # drag): the FO's speed loop surges then stomps the
                 # brakes and creeps. give it car-like dynamics instead:
                 # lever pulls, drag bites, brakes bite harder.
-                dt = dt_for(phase)
+                dt = motion_dt
                 thrust = -p.lever if getattr(p, "reverse", False) else p.lever
+                thrust *= p.power_ratio()
+                spoiler_drag = float(getattr(p, "systems", {}).get("speedbrake_pct", 0.0) or 0.0) / 100.0
                 accel = 0.0 if p.parking else (
-                    thrust * 10.0 - 0.05 * p.ias - p.brake * 8.0)
+                    thrust * 10.0 - 0.05 * p.ias - p.brake * 8.0
+                    - spoiler_drag * 4.0)
                 p.ias = max(0.0, p.ias + accel * dt)
                 # track the heading the FO's steering law is asking
                 # for -- a synthetic nosewheel servo kept hunting into
@@ -612,7 +1254,7 @@ def main():
                     p.landed_once = False
                     p.vs = 500.0
             else:
-                p.step(dt_for(phase))
+                p.step(motion_dt)
             if was_airborne and p.on_ground:
                 # The scripted plant has no weight-on-wheels, lift or
                 # bounce model. Once the landing is first made, keep it
@@ -623,6 +1265,13 @@ def main():
                 # a harness time-scale artifact, not directional-control
                 # evidence.
                 p.landed_once = True
+                touchdown_by_leg[int(leg)] = {
+                    "fpm": p.touchdown_fpm,
+                    "ias_kt": p.ias,
+                    "lat": p.lat,
+                    "lon": p.lon,
+                    "seconds": round(time.monotonic() - leg_started_at, 3),
+                }
                 try:
                     touch = auto_nav.align(
                         p.lat, p.lon, fo.state.runway_lat,
@@ -634,7 +1283,17 @@ def main():
                          f"ias={p.ias:.0f} vs={p.touchdown_fpm:.0f}")
                 except Exception:
                     pass
-            p.brake = max(0.0, p.brake - 0.5)   # brakes bleed off
+            if is_heli or p.on_ground:
+                # HeliPlant's flight step predates the cold-start fixture and
+                # does not integrate engine/rotor systems itself. Fixed-wing
+                # ground physics are the driver's custom branch rather than
+                # Plant.step, so the powerplant must be advanced explicitly
+                # there; airborne fixed-wing Plant.step already integrates it.
+                p.step_powerplant(motion_dt)
+            p.brake = max(0.0, p.brake - 0.5 * motion_dt)   # brakes bleed off
+            if hasattr(p, "brake_left"):
+                p.brake_left = max(0.0, p.brake_left - 50.0 * motion_dt)
+                p.brake_right = max(0.0, p.brake_right - 50.0 * motion_dt)
             if not p.pushing and p.parking:
                 p.ias = 0.0
             sync_state(engine.source, p, engines=engine_count)
@@ -647,7 +1306,28 @@ def main():
          f"leg={fo.state.chain_flight_index} "
          f"pos={p.lat:.4f},{p.lon:.4f} alt={p.alt:.0f} "
          f"td_fpm={p.touchdown_fpm} writes={len(adapter.writes)}")
-    return 0
+    import json
+    if fo.state.phase == AutonomousPhase.COMPLETE:
+        final_index = min(int(fo.state.chain_flight_index), len(legs) - 1)
+        emit_leg_result(final_index, time.monotonic())
+    final_checklists = checklist_evidence()
+    complete = fo.state.phase == AutonomousPhase.COMPLETE
+    result = {
+        "ok": complete and not final_checklists["open"],
+        "complete": complete,
+        "checklists_done": final_checklists["done"],
+        "checklists_open": final_checklists["open"],
+        "phase": str(fo.state.phase),
+        "leg_index": int(fo.state.chain_flight_index),
+        "leg_count": len(legs),
+        "seconds": round(time.monotonic() - t0, 3),
+        "lat": p.lat, "lon": p.lon, "altitude_ft": p.alt,
+        "touchdown_fpm": p.touchdown_fpm,
+        "writes": len(adapter.writes),
+        "legs": emitted_leg_results,
+    }
+    note("RESULT_JSON " + json.dumps(result, sort_keys=True))
+    return 0 if result["ok"] else 3
 
 
 if __name__ == "__main__":

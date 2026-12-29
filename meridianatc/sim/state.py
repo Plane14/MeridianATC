@@ -9,8 +9,8 @@ from dataclasses import dataclass, field, make_dataclass
 
 # The slots every engine past the first carries: engine one's figures
 # live under the scalar names (engines_running, throttle_pct,
-# fuel_pump_on and the rest), engines two through four are declared in
-# the class body below, and five through sixteen ride on a generated
+# fuel_pump_on and the rest), a legacy subset of engines two through four is
+# declared in the class body below, and five through sixteen ride on a generated
 # base -- the same names and the same None-means-unpublished contract,
 # written once rather than twelve times over. Both sims number their
 # engine variables to sixteen now: the MSFS SDK's 0.24.5 notes raised
@@ -29,6 +29,7 @@ _PER_ENGINE_SLOTS: tuple[tuple[str, object], ...] = (
     ("prop_pct", float),
     ("condition_pct", float),
     ("fuel_pump_on", bool),
+    ("fuel_selector", int),
     ("generator_on", bool),
     ("alternator_on", bool),
     ("bleed_air_on", bool),
@@ -180,6 +181,18 @@ class AircraftState(_ExtraEngines):
     eng2_fuel_selector: int | None = None
     eng3_fuel_selector: int | None = None
     eng4_fuel_selector: int | None = None
+    eng5_fuel_selector: int | None = None
+    eng6_fuel_selector: int | None = None
+    eng7_fuel_selector: int | None = None
+    eng8_fuel_selector: int | None = None
+    eng9_fuel_selector: int | None = None
+    eng10_fuel_selector: int | None = None
+    eng11_fuel_selector: int | None = None
+    eng12_fuel_selector: int | None = None
+    eng13_fuel_selector: int | None = None
+    eng14_fuel_selector: int | None = None
+    eng15_fuel_selector: int | None = None
+    eng16_fuel_selector: int | None = None
     mixture_pct: float = 0.0
     # The turboprop's third lever, 0 cut-off .. ~50 low idle .. 100 high
     # idle: TURB ENG CONDITION LEVER POSITION where the sim publishes one
@@ -370,6 +383,10 @@ class AircraftState(_ExtraEngines):
     eng2_combustion: bool | None = None
     eng3_combustion: bool | None = None
     eng4_combustion: bool | None = None
+    eng5_combustion: bool | None = None
+    eng6_combustion: bool | None = None
+    eng7_combustion: bool | None = None
+    eng8_combustion: bool | None = None
     # The same for every gauge and lever the engine watch and the
     # checklists read: engine one's figure keeps the scalar's name and
     # engines two through sixteen carry it under the engN_ prefix
@@ -383,33 +400,73 @@ class AircraftState(_ExtraEngines):
     eng2_itt_c: float | None = None
     eng3_itt_c: float | None = None
     eng4_itt_c: float | None = None
+    eng5_itt_c: float | None = None
+    eng6_itt_c: float | None = None
+    eng7_itt_c: float | None = None
+    eng8_itt_c: float | None = None
     eng2_n1_pct: float | None = None
     eng3_n1_pct: float | None = None
     eng4_n1_pct: float | None = None
+    eng5_n1_pct: float | None = None
+    eng6_n1_pct: float | None = None
+    eng7_n1_pct: float | None = None
+    eng8_n1_pct: float | None = None
     eng2_n2_pct: float | None = None
     eng3_n2_pct: float | None = None
     eng4_n2_pct: float | None = None
+    eng5_n2_pct: float | None = None
+    eng6_n2_pct: float | None = None
+    eng7_n2_pct: float | None = None
+    eng8_n2_pct: float | None = None
     eng2_rpm: float | None = None
     eng3_rpm: float | None = None
     eng4_rpm: float | None = None
+    eng5_rpm: float | None = None
+    eng6_rpm: float | None = None
+    eng7_rpm: float | None = None
+    eng8_rpm: float | None = None
     eng2_torque_nm: float | None = None
     eng3_torque_nm: float | None = None
     eng4_torque_nm: float | None = None
+    eng5_torque_nm: float | None = None
+    eng6_torque_nm: float | None = None
+    eng7_torque_nm: float | None = None
+    eng8_torque_nm: float | None = None
     eng2_torque_pct: float | None = None
     eng3_torque_pct: float | None = None
     eng4_torque_pct: float | None = None
+    eng5_torque_pct: float | None = None
+    eng6_torque_pct: float | None = None
+    eng7_torque_pct: float | None = None
+    eng8_torque_pct: float | None = None
     eng2_throttle_pct: float | None = None
     eng3_throttle_pct: float | None = None
     eng4_throttle_pct: float | None = None
+    eng5_throttle_pct: float | None = None
+    eng6_throttle_pct: float | None = None
+    eng7_throttle_pct: float | None = None
+    eng8_throttle_pct: float | None = None
     eng2_mixture_pct: float | None = None
     eng3_mixture_pct: float | None = None
     eng4_mixture_pct: float | None = None
+    eng5_mixture_pct: float | None = None
+    eng6_mixture_pct: float | None = None
+    eng7_mixture_pct: float | None = None
+    eng8_mixture_pct: float | None = None
     eng2_prop_pct: float | None = None
     eng3_prop_pct: float | None = None
     eng4_prop_pct: float | None = None
+    eng5_prop_pct: float | None = None
+    eng6_prop_pct: float | None = None
+    eng7_prop_pct: float | None = None
+    eng8_prop_pct: float | None = None
     eng2_condition_pct: float | None = None
     eng3_condition_pct: float | None = None
     eng4_condition_pct: float | None = None
+    eng5_condition_pct: float | None = None
+    eng6_condition_pct: float | None = None
+    eng7_condition_pct: float | None = None
+    eng8_condition_pct: float | None = None
     # Independent primary-control surface positions, signed degrees. The
     # simulator-native signs are normalised by the source: positive is
     # trailing-edge down for ailerons and elevator, trailing-edge right
@@ -474,12 +531,24 @@ class AircraftState(_ExtraEngines):
     # where the switch is on; and the starter itself while it cranks.
     magneto_pos: int | None = None
     eng2_magneto_pos: int | None = None
+    eng3_magneto_pos: int | None = None
+    eng4_magneto_pos: int | None = None
+    eng5_magneto_pos: int | None = None
+    eng6_magneto_pos: int | None = None
+    eng7_magneto_pos: int | None = None
+    eng8_magneto_pos: int | None = None
     magneto1_left: bool | None = None
     magneto1_right: bool | None = None
     magneto2_left: bool | None = None
     magneto2_right: bool | None = None
     ignition_on: bool | None = None
     eng2_ignition_on: bool | None = None
+    eng3_ignition_on: bool | None = None
+    eng4_ignition_on: bool | None = None
+    eng5_ignition_on: bool | None = None
+    eng6_ignition_on: bool | None = None
+    eng7_ignition_on: bool | None = None
+    eng8_ignition_on: bool | None = None
     starter_active: bool | None = None
     # The fuel-pump, generator and alternator switches, per engine. On
     # X-Plane the one electrical switch per engine answers both the
@@ -488,18 +557,38 @@ class AircraftState(_ExtraEngines):
     eng2_fuel_pump_on: bool | None = None
     eng3_fuel_pump_on: bool | None = None
     eng4_fuel_pump_on: bool | None = None
+    eng5_fuel_pump_on: bool | None = None
+    eng6_fuel_pump_on: bool | None = None
+    eng7_fuel_pump_on: bool | None = None
+    eng8_fuel_pump_on: bool | None = None
     generator_on: bool | None = None
     eng2_generator_on: bool | None = None
     eng3_generator_on: bool | None = None
     eng4_generator_on: bool | None = None
+    eng5_generator_on: bool | None = None
+    eng6_generator_on: bool | None = None
+    eng7_generator_on: bool | None = None
+    eng8_generator_on: bool | None = None
     alternator_on: bool | None = None
     eng2_alternator_on: bool | None = None
+    eng3_alternator_on: bool | None = None
+    eng4_alternator_on: bool | None = None
+    eng5_alternator_on: bool | None = None
+    eng6_alternator_on: bool | None = None
+    eng7_alternator_on: bool | None = None
+    eng8_alternator_on: bool | None = None
     # The gauges a "check"/"green" item names: oil pressure engine one
     # and two, psi; the vacuum gauge, inHg; engine one's live fuel
     # flow, pounds an hour; the battery's charge current, amps --
     # positive charging.
     oil_pressure_psi: float | None = None
     eng2_oil_pressure_psi: float | None = None
+    eng3_oil_pressure_psi: float | None = None
+    eng4_oil_pressure_psi: float | None = None
+    eng5_oil_pressure_psi: float | None = None
+    eng6_oil_pressure_psi: float | None = None
+    eng7_oil_pressure_psi: float | None = None
+    eng8_oil_pressure_psi: float | None = None
     suction_inhg: float | None = None
     eng_fuel_flow_pph: float | None = None
     battery_amps: float | None = None
@@ -545,6 +634,10 @@ class AircraftState(_ExtraEngines):
     eng2_bleed_air_on: bool | None = None
     eng3_bleed_air_on: bool | None = None
     eng4_bleed_air_on: bool | None = None
+    eng5_bleed_air_on: bool | None = None
+    eng6_bleed_air_on: bool | None = None
+    eng7_bleed_air_on: bool | None = None
+    eng8_bleed_air_on: bool | None = None
     # The hydraulic system's pressure (in the sim's own units) and its
     # electric pump's switch.
     hydraulic_pressure: float | None = None

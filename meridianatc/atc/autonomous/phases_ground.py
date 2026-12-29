@@ -950,6 +950,68 @@ class PhasesGroundMixin:
         width_m = (self.state.runway_width_ft or 100.0) * 0.3048
         return max(6.0, width_m / 2.0 - 3.0)
 
+    def _vacate_without_route(self, state, now: float) -> bool:
+        """Vacate a small field's runway when no charted stand route exists.
+
+        Grass strips and many small airfields have no taxiway graph at all:
+        the aeroplane still does not remain a runway blockage for four
+        minutes. The fallback is the pilot's uncontrolled-field manoeuvre --
+        a gentle turn off the centreline at walking/taxi speed, then a stop
+        once the runway is clear. It is deliberately slow and bounded, and
+        is only a fallback after route planning has already failed.
+        """
+        started = getattr(self, "_unmapped_vacate_at", None)
+        if started is None:
+            self._unmapped_vacate_at = now
+            self._unmapped_vacate_hdg = ((state.heading_true or 0.0) + 65.0) % 360.0
+            self._emit("info", "No stand route at the field; vacating the "
+                       "runway clear of the centreline",
+                       "autonomous.taxi_in.unmapped_vacate")
+            started = now
+        elapsed = now - started
+        self._ground_brake(state, False)
+        self.director.brakes(0.0)
+        if elapsed < 22.0:
+            self.director.throttle(0.18)
+            # Steer through the same published demand the taxi servo uses.
+            # Direct nosewheel writes alone leave the no-sim surface plant
+            # tracking the stale last taxi-heading demand, so the fallback
+            # rolls straight down the runway forever.
+            self._steer_want = float(getattr(
+                self, "_unmapped_vacate_hdg", state.heading_true or 0.0))
+            if hasattr(self.director, "steering"):
+                self.director.steering(0.30)
+        elif elapsed < 42.0:
+            self.director.throttle(0.12)
+            self._steer_want = (state.heading_true or 0.0) % 360.0
+            if hasattr(self.director, "steering"):
+                self.director.steering(0.0)
+        else:
+            self._stop(state)
+            if hasattr(self.director, "steering"):
+                self.director.steering(0.0)
+            self._unmapped_vacate_at = None
+            return False
+        off = self._centreline_offset_m(state)
+        clear_m = self._clear_of_runway_m() if hasattr(self, "_clear_of_runway_m") else 45.0
+        if off is not None and abs(off) > clear_m \
+                and (state.ground_speed_kt or 0.0) > 0.5:
+            # Keep moving for a few metres after crossing the edge; judging
+            # the exact centreline offset while turning is not a parking
+            # criterion, and stopping on the boundary leaves the tail over
+            # the strip.
+            self._unmapped_vacate_clear_since = now
+        if off is not None and abs(off) > clear_m + 15.0:
+            self._stop(state)
+            if hasattr(self.director, "steering"):
+                self.director.steering(0.0)
+            self._ground_brake(state, True)
+            self.state.parked_off_stand = True
+            self._unmapped_vacate_at = None
+            self._transition(AutonomousPhase.PARKED)
+            return False
+        return True
+
     def _phase_taxi_in(self, state, now: float) -> None:
         """Taxi to the stand after landing."""
         self._run_checklist_for_phase("after_landing")
@@ -1075,6 +1137,8 @@ class PhasesGroundMixin:
                     # runway blockage to be resolved, not a parked aircraft
                     # to shut down and chain.
                     if self._self_plan_arrival(state):
+                        return
+                    if self._vacate_without_route(state, now):
                         return
                     self._stop(state)
                     return

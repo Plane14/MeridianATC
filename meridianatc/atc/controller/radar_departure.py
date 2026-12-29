@@ -316,6 +316,12 @@ class RadarDepartureMixin:
             return Reply(p.roger(aircraft), station)
 
         if parsed.intent is Intent.REQUEST_FREQUENCY_CHANGE:
+            def released(text: str) -> Reply:
+                instruction = session.remember(
+                    Instruction("frequency_change", station_key(station), text,
+                                {}, readback_required=False))
+                return Reply(text, station, instruction=instruction)
+
             if not session.ifr and not session.flight_following \
                     and not session.radar_service \
                     and session.squawk != p.vfr_squawk:
@@ -323,8 +329,9 @@ class RadarDepartureMixin:
                 # code comes back with the frequency change.
                 session.squawk = p.vfr_squawk
                 session.vfr_ceiling_ft = 0.0
-                return Reply(p.squawk_vfr(aircraft, frequency_change=True),
-                             station)
+                session.assigned_heading = None
+                session.assigned_altitude_ft = 0.0
+                return released(p.squawk_vfr(aircraft, frequency_change=True))
             # The end of radar advisories, and of the code that went with
             # them; left set, the traffic watch carried on calling traffic
             # to a flight that had left the frequency.
@@ -333,10 +340,12 @@ class RadarDepartureMixin:
             session.vfr_ceiling_ft = 0.0
             if not session.ifr:
                 session.squawk = p.vfr_squawk
-                return Reply(p.radar_service_terminated(aircraft), station)
+                session.assigned_heading = None
+                session.assigned_altitude_ft = 0.0
+                return released(p.radar_service_terminated(aircraft))
             # IFR flights stay inside the system: the frequency change is
             # approved, the radar service does not end.
-            return Reply(p.frequency_change_approved(aircraft), station)
+            return released(p.frequency_change_approved(aircraft))
 
         if parsed.intent is Intent.CANCEL_IFR:
             session.ifr = False

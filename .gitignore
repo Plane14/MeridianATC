@@ -13,6 +13,9 @@ bench_run.log
 .pytest_cache/
 .write-test
 
+# Continuous no-sim campaign ledger, logs and live summaries.
+reports/nosim-worldwide/
+
 # Downloaded assets. Recreate with: python -m meridianatc setup
 data/navdata/*.csv
 data/navdata/*.geojson
