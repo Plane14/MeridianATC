@@ -295,6 +295,11 @@ def test_a_climb_under_the_transport_gate_still_comes_clean():
     fo._perf = replace(fo._perf, climb_kt=165.0)
     fo.state.vr_kt, fo.state.v2_kt = 132.0, 141.0
     assert fo._flap_up_kt() == 161.0
+    # A slow ultralight whose inherited class climb figure is faster than
+    # its real cruise still gets a reachable retract speed.
+    fo._perf = replace(fo._perf, climb_kt=80.0, cruise_kt=75.0)
+    fo.state.vr_kt, fo.state.v2_kt = 55.0, 0.0
+    assert fo._flap_up_kt() == 60.0
     # The same leftover in cruise is a leftover, not a configuration.
     fo.state.vr_kt, fo.state.v2_kt = 55.0, 0.0
     fo._perf = replace(fo._perf, climb_kt=74.0)

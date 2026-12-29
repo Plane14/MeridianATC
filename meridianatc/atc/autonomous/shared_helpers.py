@@ -811,8 +811,14 @@ class SharedHelpersMixin:
         """
         gate = (self.state.v2_kt or self.state.vr_kt or 0.0) + 20.0
         climb = float(getattr(self.performance, "climb_kt", 0.0) or 0.0)
-        if climb and gate > climb:
-            gate = max((self.state.vr_kt or 0.0) + 5.0, climb - 15.0)
+        cruise = float(getattr(self.performance, "cruise_kt", 0.0) or 0.0)
+        # A generic class climb figure can exceed a slow type's real cruise
+        # (the 75 kt Hawk Arrow inherits an ordinary piston-single climb).
+        # Use the lower positive figure: a retract gate above the speed the
+        # airframe can ever reach is a permanent dirty-wing energy trap.
+        reference = min(x for x in (climb, cruise) if x > 0.0)             if climb > 0.0 or cruise > 0.0 else 0.0
+        if reference and gate > reference:
+            gate = max((self.state.vr_kt or 0.0) + 5.0, reference - 15.0)
         return gate
 
     def _flaps_out(self, state) -> bool:
