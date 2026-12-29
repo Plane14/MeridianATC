@@ -5090,6 +5090,16 @@ class RotorcraftFlight:
                     err, getattr(self, "_turn_commit", 0))
                 gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
                 ff_pedal = 0.0
+                if airborne and self.state.stage in (
+                        "departure", "climb", "cruise", "descent") \
+                        and ias >= 30.0:
+                    # Anti-torque is not a hover-only requirement. Collective
+                    # torque is present for the whole flight; without the same
+                    # collective-to-pedal feedforward in forward flight, a
+                    # full pedal deflection is mostly spent just holding the
+                    # nose and even a modest course correction takes minutes.
+                    ff_pedal = _torque_feedforward_axis(
+                        self, state, float(coll or 0.0))
                 if airborne and (self.state.stage in (
                         "hover", "approach", "landing", "taxi")
                         or (self.state.stage == "departure" and ias < 30.0)):
