@@ -346,6 +346,7 @@ def test_a_broadcast_rotorcraft_departs_after_its_announcement(monkeypatch):
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
     heli, owner, clock = _heli(plant, "clearance", monkeypatch)
     owner.session.destination = object()
+    owner.session.departure = SimpleNamespace(ident="IN-0276")
     owner.session.current_station = SimpleNamespace(position="CTAF")
     owner.session.ifr = True
     owner._ifr_required = lambda state: True
@@ -361,6 +362,8 @@ def test_a_broadcast_rotorcraft_departs_after_its_announcement(monkeypatch):
     clock[0] += 13.0
     heli._clearance(plant.state())
     assert heli.state.stage == "start"
+    assert owner.session.squawk == "7000"
+    assert owner.session.clearance_broadcast_departure
 
 
 def test_an_unresolved_station_is_not_a_broadcast_departure_release(monkeypatch):

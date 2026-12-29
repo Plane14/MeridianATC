@@ -2309,6 +2309,13 @@ class RotorcraftFlight:
                     and now - owner.state.last_radio_at >= 12.0) \
                     or now - owner.state.phase_entered_at \
                     > owner.CLEARANCE_TIMEOUT:
+                departure = getattr(self.session, "departure", None)
+                ident = getattr(departure, "ident", "")
+                code = str(getattr(self.session, "squawk", "") or "")
+                if not code or code in ("1200", "1400", "7000"):
+                    from ..navdata.db import vfr_squawk_code
+                    self.session.squawk = vfr_squawk_code(ident)
+                self.session.clearance_broadcast_departure = True
                 self._goto("start")
             return
         if owner.state.clearance_asked_at \
