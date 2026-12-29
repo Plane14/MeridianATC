@@ -693,6 +693,9 @@ class SimTraffic:
         # ``limit`` rather than inside it: a low invented budget must not
         # take a real aeroplane off the sky.
         self.live_limit = max(0, min(300, int(live_limit)))
+        # The callsigns the sim's own ATC parks (the jetway path): they are
+        # never written or frozen -- the sim moves them -- only read back.
+        self._atc_parked: set[str] = set()
         self._sim = None
         self._dll = None
         self._handle = None
@@ -948,6 +951,102 @@ class SimTraffic:
             self._handle, title.encode("ascii", "ignore"),
             callsign.encode("ascii", "ignore")[:12], start, request)
 
+    def _create_parked_atc_one(self, position: dict) -> bool:
+        """The title-and-livery half of an ATC-parked creation, so _create
+        reads the same either way."""
+        operator = position.get("operator", "")
+        callsign = position["callsign"]
+        level = position.get("level") or ""
+        titles = [t for t in self._titles_at(level, position.get("type", ""),
+                                             operator, operator == "")
+                  if t not in self._bad_titles]
+        if not titles:
+            return False
+        title = titles[0]
+        livery = self._livery_for(title, operator, callsign)
+        return self.create_parked_atc(title, livery, callsign,
+                                      position["park_atc_airport"])
+
+    def create_parked_atc(self, title: str, livery: str, callsign: str,
+                          airport: str) -> bool:
+        """One airliner parked at ``airport``'s gates by the sim's own ATC.
+
+        No position is offered: picking the stand is the whole point, since
+        the jetway docks where the sim's ATC puts it. The answer comes back
+        on the pump like any other creation; where it actually is has to be
+        read back afterwards, because the sim parks about six metres off
+        the stand's own point and sometimes on top of what it cannot see.
+        False when the library cannot ask at all (a 2020, or nothing bound).
+        """
+        creator = getattr(self, "_create_parked_atc", None)
+        if creator is None or self._handle is None:
+            return False
+        self._next_request += 1
+        request = self._next_request
+        try:
+            tail = callsign.encode("ascii", "ignore")[:12]
+            title_b = title.encode("ascii", "ignore")
+            airport_b = airport.encode("ascii", "ignore")[:8]
+            if livery:
+                try:
+                    result = creator(self._handle, title_b,
+                                     livery.encode("ascii", "ignore"),
+                                     tail, airport_b, request)
+                except TypeError:
+                    result = creator(self._handle, title_b, tail,
+                                     airport_b, request)
+            else:
+                result = creator(self._handle, title_b, tail,
+                                 airport_b, request)
+        except Exception:
+            log.debug("could not ask the sim's ATC to park %s", callsign,
+                      exc_info=True)
+            return False
+        if result != 0:
+            log.info("the sim's ATC refused to park %s at %s (result %s)",
+                     callsign, airport, result)
+            return False
+        self._pending[request] = callsign
+        self._asked_when[request] = 0.0
+        self._asked_title[request] = title
+        self._asked_livery[request] = livery
+        self._asked_level[request] = ""
+        packet = self._last_packet()
+        if packet is not None:
+            self._packets[packet] = request
+        self._asked += 1
+        self._atc_parked.add(callsign)
+        return True
+
+    def is_atc_parked(self, callsign: str) -> bool:
+        """Whether the sim's own ATC parks this one (and so moves it)."""
+        return callsign in getattr(self, "_atc_parked", set())
+
+    def _find_parked_atc(self):
+        """The sim's own ATC parking one: SimConnect_AICreateParkedATCAircraft,
+        the only creation MSFS 2024 docks a jetway to (established on a
+        running 2024 by LocalTC: TOGGLE_JETWAY does nothing to an AI
+        aircraft, and the sim's ATC picks the stand itself). None before
+        2024, where the call does not exist."""
+        found = getattr(self._dll, "AICreateParkedATCAircraft_EX1", None)
+        if found is not None:
+            return found
+        raw = getattr(self._dll, "SimConnect", None)
+        for name, args in (("SimConnect_AICreateParkedATCAircraft_EX1", 6),
+                           ("SimConnect_AICreateParkedATCAircraft", 5)):
+            function = getattr(raw, name, None)
+            if function is None:
+                continue
+            try:
+                function.argtypes = [ctypes.c_void_p] + [
+                    ctypes.c_char_p] * (args - 2) + [ctypes.c_uint32]
+                function.restype = ctypes.c_long
+            except Exception:
+                continue
+            from ..sim.serial import locked
+            return locked(function)
+        return None
+
     def _find_ex1(self):
         """The 2024 call that takes a livery, from whichever library the
         session is on: the wrapper's own entry point where it has one, the
@@ -1057,6 +1156,10 @@ class SimTraffic:
         self._create_ex1 = self._find_ex1()
         log.info("the traffic %s ask for a livery",
                  "can" if self._create_ex1 is not None else "cannot")
+        self._create_parked_atc = self._find_parked_atc()
+        if self._create_parked_atc is not None:
+            log.info("the traffic can be parked by the sim's own ATC "
+                     "(jetways)")
         return True
 
     def _prepare_smooth(self) -> bool:
@@ -1203,7 +1306,24 @@ class SimTraffic:
                     for callsign in list(self._followers):
                         if callsign not in wanted:
                             self._followers.pop(callsign, None)
+            for callsign in list(self._atc_parked):
+                if (callsign in self._objects
+                        and callsign in wanted
+                        and not wanted[callsign].get("park_atc_airport")):
+                    # A sim-parked aeroplane given back to the traffic: the
+                    # ATC object cannot be driven, so it is taken away and
+                    # the ordinary creation puts one that can in its place.
+                    self._remove(callsign)
             for callsign, position in wanted.items():
+                if callsign in self._atc_parked and \
+                        position.get("park_atc_airport"):
+                    # The sim's own ATC moves it: writing or freezing it
+                    # here is two pilots on one yoke. Only the model swap
+                    # still applies.
+                    level = position.get("level") or ""
+                    if level and level != self.target_level(callsign):
+                        self._reskin(callsign, level, position, now)
+                    continue
                 if callsign in self._objects:
                     if self._smooth_ready:
                         self._follow(callsign, position, now)
@@ -1248,6 +1368,11 @@ class SimTraffic:
 
     def _create(self, position: dict, now: float = 0.0) -> None:
         """Ask the simulator for one aeroplane, with the best title left."""
+        if position.get("park_atc_airport"):
+            if self._create_parked_atc_one(position):
+                return
+            # The library cannot ask (a 2020): the ordinary creation puts
+            # it on the stand instead, without the jetway.
         operator = position.get("operator", "")
         light = operator == ""
         callsign = position["callsign"]
@@ -1767,6 +1892,7 @@ class SimTraffic:
         self._levels.pop(callsign, None)
         self._painted.pop(callsign, None)
         self._swap_paint.pop(callsign, None)
+        self._atc_parked.discard(callsign)
         self._no_model = {pair for pair in self._no_model if pair[0] != callsign}
         objects = [self._objects.pop(callsign, None)]
         swap = self._swapping.pop(callsign, None)

@@ -1366,6 +1366,12 @@ class TrafficConfig:
     # nothing is detected. "auto" is fsltl when FSLTL is in the Community
     # folder, else meridianatc (integrations/fsltl.traffic_source).
     source: str = "auto"           # auto | meridianatc | fsltl
+    # Jetways for the traffic at the gates (MSFS 2024 only, experimental):
+    # airliners whose models take one are parked by the sim's own ATC --
+    # the only creation it docks a jetway to -- rather than drawn where
+    # the stand is. The doors of one so parked cannot be worked (the sim
+    # keeps them shut), so this is off until asked for.
+    jetways: bool = False
     # The real aeroplanes round you. See LiveTrafficConfig; on.
     live: LiveTrafficConfig = field(default_factory=LiveTrafficConfig)
 
@@ -1414,6 +1420,7 @@ describe(
                       restart=True, label="set.traffic_callsigns",
                       help="set.traffic_callsigns_why"),
     smooth_motion=Setting("traffic", "traffic", restart=True, advanced=True),
+    jetways=Setting("traffic", "traffic", restart=True, advanced=True),
     expedite=Setting("traffic", "traffic"),
     fsltl_rules=Setting("traffic", "traffic", kind="path", restart=True,
                         advanced=True),

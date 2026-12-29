@@ -199,6 +199,37 @@ class TrafficBridgeMixin:
         self._speak_from_the_queue(station, now)
 
 
+    def _mark_jetway_stands(self, positions: list) -> None:
+        """Flag the parked airliners the sim's own ATC should park instead.
+
+        MSFS 2024 only docks a jetway to an aircraft its own ATC parked --
+        and the input-event bridge is the version probe, input events not
+        existing before 2024. The flag rides on the position dict while
+        the aeroplane is strictly parked: the moment it is booked the
+        ordinary creation takes over (an ATC object cannot be driven, and
+        the sim shuts its doors besides), which is the removal-and-recreate
+        the jetway going home needs. Experimental, and off unless
+        ``traffic.jetways`` asks for it.
+        """
+        if not getattr(self.config.traffic, "jetways", False):
+            return
+        source = getattr(self, "source", None)
+        if getattr(source, "_input_event_bridge", None) is None:
+            return
+        from ..integrations.jetways import takes_jetway
+        airport = getattr(getattr(self, "traffic", None), "field", None)
+        ident = getattr(airport, "ident", "") or ""
+        if not ident:
+            return
+        for position in positions:
+            if not position.get("static") or position.get("phase") != "parked":
+                continue
+            if not position.get("on_ground"):
+                continue
+            if takes_jetway(position.get("type", ""),
+                            operator=position.get("operator", "")):
+                position["park_atc_airport"] = ident
+
     def _keep_traffic_real(self, now: float) -> None:
         """Have the simulator draw the invented traffic, and keep only what
         it has drawn.
@@ -208,6 +239,7 @@ class TrafficBridgeMixin:
         word ever having been said about it.
         """
         positions = self.traffic.positions(invented_only=True)
+        self._mark_jetway_stands(positions)
         # The unfiltered list is kept for the systems pass below: nothing
         # moves the aeroplanes between here and there within the tick, so
         # building the snapshots a second time was the same work done twice.
