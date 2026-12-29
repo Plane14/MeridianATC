@@ -96,6 +96,10 @@ class Plant:
             "wiper_pos": 0,
             "hydraulic_pump_on": False,
             "hydraulic_pressure": 0.0,
+            "elevator_trim_pct": 0.0,
+            "aileron_trim_pct": 0.0,
+            "rudder_trim_pct": 0.0,
+            "elev_trim_control": True,
         }
         self.engines = []
         self.configure_powerplant(1, "piston")

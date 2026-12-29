@@ -413,6 +413,8 @@ class SimAdapter:
             p.systems["window_heat_on"] = on
         elif "WIPER" in root:
             p.systems["wiper_pos"] = int(round(v))
+        elif "ELECTRIC TRIM" in root:
+            p.systems["elev_trim_control"] = on
         elif "HYDRAULIC SWITCH" in root or "HYDRAULIC PUMP" in root:
             p.systems["hydraulic_pump_on"] = on
             if on and p.systems.get("battery_master"):
@@ -453,6 +455,12 @@ class SimAdapter:
             p.vs_mode = True
         elif n == "AP_VS_OFF":
             p.vs_mode = False
+        elif n in ("AXIS_ELEV_TRIM_SET", "ELEVATOR_TRIM_SET"):
+            p.systems["elevator_trim_pct"] = max(-100.0, min(100.0, v / 16383.0 * 100.0))
+        elif n in ("AXIS_AILERON_TRIM_SET", "AILERON_TRIM_SET"):
+            p.systems["aileron_trim_pct"] = max(-100.0, min(100.0, v / 16383.0 * 100.0))
+        elif n in ("AXIS_RUDDER_TRIM_SET", "RUDDER_TRIM_SET"):
+            p.systems["rudder_trim_pct"] = max(-100.0, min(100.0, v / 16383.0 * 100.0))
         elif n == "AP_SPD_VAR_SET":
             p.spd_bug = v
         elif n == "AP_SPD_VAR_SET_EX1":
