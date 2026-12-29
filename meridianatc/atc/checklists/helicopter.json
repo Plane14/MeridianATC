@@ -889,7 +889,8 @@
           "check": {
             "var": "com1_standby",
             "op": "eq",
-            "value": "$frequency"
+            "value": "$frequency",
+            "optional_reference": true
           },
           "note": "Against the frequency the controller gave; with none given, nothing is checked."
         },

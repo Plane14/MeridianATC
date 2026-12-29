@@ -434,6 +434,18 @@ def _single_check_runner(check, state, response="on"):
     return runner
 
 
+def test_an_optional_unresolved_reference_is_not_an_open_item():
+    state = SimpleNamespace(com1_standby=None, unavailable=(), engine_count=1)
+    runner = _single_check_runner(
+        Check("com1_standby", "eq", "$frequency", optional_reference=True),
+        state, response="set")
+
+    assert runner.confirm()
+    runner.tick(state)
+    assert "before_start" in runner.done
+    assert not runner.open_items
+
+
 def test_strict_verification_missing_data_is_open_not_agreement():
     state = SimpleNamespace(battery_master=None, unavailable=(), engine_count=1)
     runner = _single_check_runner(Check("battery_master", "eq", True), state)

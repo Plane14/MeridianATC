@@ -1043,7 +1043,7 @@ class ChecklistRunner:
             if expected is None:
                 self._note("unchecked", self._run, var=check.var,
                            why=f"nothing to check {check.value} against")
-                if strict:
+                if strict and not getattr(check, "optional_reference", False):
                     return False, None, expected, False, check
                 continue
             if strict:

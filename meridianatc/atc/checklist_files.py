@@ -94,6 +94,8 @@ class Check:
     tolerance: float = 0.0
     #: One engine-side line's engine, or None for an all-engines condition.
     engine: int | None = None
+    #: A reference that is simply not applicable when nothing was issued.
+    optional_reference: bool = False
 
 
 @dataclass(frozen=True)
@@ -248,7 +250,8 @@ def _check(raw, where: str, problems: list[str]) -> Check | None:
             problems.append(f"{where}: engine must be an integer from 1 to 16")
             return None
     return Check(var=var, op=op, value=value, tolerance=tolerance,
-                 engine=engine)
+                 engine=engine,
+                 optional_reference=bool(raw.get("optional_reference", False)))
 
 
 def _rules(value, where: str, problems: list[str]) -> str:

@@ -235,6 +235,10 @@ class HeliChainPlant(HeliPlant):
         st.rotor_collective_ratio = max(0.0, min(1.0, self.coll / 100.0))
         st.rotor_rpm_pct = self.rpm
         st.rotor_cyclic_friction_ratio = self.systems.get("rotor_cyclic_friction_ratio")
+        # The scripted plant implements the brake control it exposes; type
+        # files that do not trust the real model mark the variable no_check
+        # rather than relying on the harness to hide it here.
+        st.rotor_brake_available = True
         st.control_roll_ratio = self.cyc_lat / 16384.0
         st.control_pitch_ratio = self.cyc_long / 16384.0
         st.control_yaw_ratio = self.pedal / 16384.0
