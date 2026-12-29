@@ -608,12 +608,21 @@ def sync_state(source, p, engines: int = 2):
     st = p.state()
     values = {field.name: getattr(st, field.name)
               for field in fields(AircraftState)}
-    values.update(
-        engine_count=engines,
-        # Tanks read full so the turnaround's fuel check covers the leg.
-        fuel_total_gal=6400.0, fuel_capacity_gal=6400.0,
-        fuel_total_lb=6400.0 * 6.0,
-    )
+    # The scripted plant has no tunable radio stack or squawk-code panel.
+    # Those controls live in the source itself: copying the plant's default
+    # AircraftState over them every physics tick otherwise undoes every
+    # COM/NAV/squawk write before the next read. The transponder mode and
+    # altimeter setting are plant systems and deliberately are not in this
+    # preservation list.
+    current = source.read()
+    for key in (
+            "com1_active", "com1_standby", "com2_active", "com2_standby",
+            "com1_receive", "com1_transmit", "com2_receive",
+            "transponder_code", "transponder_mode",
+            "nav1_freq", "adf1_freq_khz"):
+        if hasattr(current, key):
+            values[key] = getattr(current, key)
+    values.update(engine_count=engines)
     source.update(**values)
 
 
@@ -938,6 +947,27 @@ def main():
     note("engage:", ok, msg or "(ok)")
     if not ok:
         return 2
+    if os.environ.get("CHAIN_DEBUG_WRITES"):
+        try:
+            fo = engine.autonomous_flight
+            raw_ifr_required = fo._ifr_required
+
+            def debug_ifr_required(state):
+                result = raw_ifr_required(state)
+                try:
+                    from meridianatc.atc import aircraft_class as ac
+                    cls = getattr(fo, "_aircraft_class", "") or ac.AIRLINER
+                    note("  [rules] ifr_required="
+                         f"{result} cls={cls} session_ifr={fo.session.ifr} "
+                         f"setting={fo.session.ifr_setting} "
+                         f"vmc={fo._vmc_for_vfr(state)}")
+                except Exception:
+                    note(f"  [rules] ifr_required={result}")
+                return result
+
+            fo._ifr_required = debug_ifr_required
+        except Exception as exc:
+            note(f"  [rules] debug patch failed: {exc}")
 
     # Later legs are planned, not picked. After the supplied list the chain
     # runs out -- the picker is stubbed so "no destination" ends the day
