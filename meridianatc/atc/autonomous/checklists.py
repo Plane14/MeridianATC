@@ -446,10 +446,18 @@ class ChecklistsMixin(GroundControlMixin):
         if runner is None:
             return
         done = getattr(runner, 'done', None)
+        open_items = getattr(runner, 'open_items', {})
+        if not isinstance(open_items, dict):
+            open_items = {}
         if isinstance(done, (set, frozenset)):
-            if checklist_name in done:
+            # A completed card can legitimately reopen when clearance data
+            # arrives after it -- the squawk is the common case. Treating
+            # done as final then leaves the reopened item unperformed while
+            # the readiness gate correctly refuses to accept the card.
+            if checklist_name in done and not open_items.get(checklist_name):
                 return
-        elif checklist_name in self.state.checklists_completed:
+        elif checklist_name in self.state.checklists_completed \
+                and not open_items.get(checklist_name):
             return
         if checklist_name == getattr(self, '_checklist_active', '') or checklist_name == getattr(runner, 'running', ''):
             return
@@ -469,7 +477,11 @@ class ChecklistsMixin(GroundControlMixin):
             if isinstance(available, dict) and name not in available:
                 continue
             done = getattr(runner, 'done', None)
-            if isinstance(done, (set, frozenset)) and name in done:
+            open_items = getattr(runner, 'open_items', {})
+            if not isinstance(open_items, dict):
+                open_items = {}
+            if isinstance(done, (set, frozenset)) and name in done \
+                    and not open_items.get(name):
                 continue
             runner.start(name)
             self._flight_control_check = None
