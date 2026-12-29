@@ -3970,13 +3970,19 @@ class RotorcraftFlight:
                 self._final_hdg = state.bearing_to(point[0], point[1]) % 360.0
             elif dist > 1.0:
                 self._final_hdg = None
+                # A go-around/repositioning is a new final, not a
+                # continuation of the last deceleration schedule. Keeping
+                # the minimum speed cap across it traps the helicopter at
+                # approach-end speed for the whole outbound leg and the
+                # next inbound leg.
+                self._approach_speed_cap = None
         height = HOVER_AGL_FT + dist * APPROACH_FT_PER_NM
         on_the_line = height < PATTERN_AGL_FT
-        # The speed a steady one-knot-a-second deceleration arrives at a
-        # walk from: forty-five knots still in hand at two hundred feet,
+        # The speed a conservative half-knot-a-second deceleration arrives
+        # at a walk from: about thirty-five knots in hand at two hundred feet,
         # the corner of the height-velocity curve, and off from there.
         from .trajectory import stopping_speed_kt
-        speed = stopping_speed_kt(dist, final_kt=12.0, decel_kt_s=0.9167,
+        speed = stopping_speed_kt(dist, final_kt=12.0, decel_kt_s=0.45,
                                   cap_kt=self.state.ias_approach_kt)
         # The deceleration is monotonic. Once the spot has been overshot
         # or the bearing swings, distance grows again; recomputing the
@@ -5716,6 +5722,7 @@ class RotorcraftFlight:
         self._spot_best_m = 1e9
         self._land_hdg = None
         self._final_hdg = None
+        self._approach_speed_cap = None
         target_agl = max(agl + 120.0, self._departure_safe_agl_ft())
         ias_target = max(float(self._profile.ias_approach_kt),
                          float(self._profile.transition_kt) * 0.8)
