@@ -176,6 +176,23 @@ class PoweredLiftFlight:
                 what, getattr(station, "ident", None), getattr(station, "position", None),
                 clears, entered, last_radio, now)
         if station is None:
+            # A strip with no published frequency at all has nobody to
+            # announce to and nobody to release it: after the usual settle
+            # the departure is the pilot's, the same as a glider field or a
+            # ranch strip in the real thing.
+            if self._no_radio_field() and self._settled_enough():
+                if what == "departure":
+                    self.session.cleared_takeoff = True
+                    self.session.cleared_takeoff_at = time.monotonic()
+                    self._emit("info", "No published frequency at this "
+                               "field; departing at the pilot's discretion",
+                               "autonomous.powered_lift.depart.no_radio")
+                else:
+                    self.session.cleared_landing = True
+                    self._emit("info", "No published frequency at this "
+                               "field; landing at the pilot's discretion",
+                               "autonomous.powered_lift.land.no_radio")
+                return True
             return False
         try:
             if self.owner.brain.issues_clearances(station):
@@ -217,6 +234,40 @@ class PoweredLiftFlight:
                        "landing after the final call",
                        "autonomous.powered_lift.land.broadcast")
         return True
+
+    def _settled_enough(self) -> bool:
+        """The same settle the broadcast release asks: twenty seconds in the
+        phase with the radio work done, so a frequency that exists has its
+        chance to be tuned and answered first."""
+        owner_state = getattr(self.owner, "state", None)
+        if owner_state is None:
+            return self._elapsed() >= 20.0
+        entered = float(getattr(owner_state, "phase_entered_at", 0.0) or 0.0)
+        elapsed = time.monotonic() - entered if entered > 0.0 else self._elapsed()
+        return elapsed >= 20.0
+
+    def _no_radio_field(self) -> bool:
+        """The field beneath has no published station of any kind.
+
+        Position, not the flight plan, decides: a chain that turned round
+        at a strip is sitting on it whatever the plan says.
+        """
+        try:
+            navdb = getattr(self.owner.brain, "navdb", None)
+            state_now = self.get_state() if callable(self.get_state) else None
+            if navdb is None or state_now is None:
+                return False
+            found = navdb.nearest_airports(
+                float(getattr(state_now, "latitude", 0.0) or 0.0),
+                float(getattr(state_now, "longitude", 0.0) or 0.0),
+                limit=1, max_nm=3.0)
+            if not found:
+                return False
+            airport = found[0][0]
+            return not navdb.stations(getattr(airport, "ident", "") or "")
+        except Exception:
+            log.debug("no-radio field check raised", exc_info=True)
+            return False
 
     def _departure_authorized(self) -> bool:
         if self._departure_release:
@@ -661,6 +712,17 @@ class PoweredLiftFlight:
             if (owner.state.last_radio_at > 0.0
                     and now - owner.state.last_radio_at >= 12.0) \
                     or now - owner.state.phase_entered_at > getattr(owner, "CLEARANCE_TIMEOUT", 120.0):
+                # The broadcast departure the fixed-wing path already
+                # makes: nobody assigns a squawk here, so the transponder
+                # carries the field's VFR conspicuity code and the
+                # checklist's transponder item is satisfiable at all.
+                departure = getattr(self.session, "departure", None)
+                ident = getattr(departure, "ident", "")
+                code = str(getattr(self.session, "squawk", "") or "")
+                if not code or code in ("1200", "1400", "7000"):
+                    from ...navdata.db import vfr_squawk_code
+                    self.session.squawk = vfr_squawk_code(ident)
+                self.session.clearance_broadcast_departure = True
                 self._goto("start")
             return
         timeout = getattr(owner, "CLEARANCE_TIMEOUT", 120.0)
