@@ -78,6 +78,45 @@ TYPE_MAP: dict[str, str] = {
     # controller an aircraft can call.
 }
 
+def frequency_position(raw_type: str) -> str | None:
+    """The ATC position a frequency row serves.
+
+    OurAirports normally files the service abbreviation in ``type`` but some
+    national submissions file the whole facility name there instead ("HAMAD
+    Tower", "DOHA APP RADAR"). Treating those as unmapped silently erased the
+    only tower/approach rows at major airports. Infer only positive ATC
+    service words; MISC/OPS/POST/VOLMET and friends still drop out.
+    """
+    text = (raw_type or "").strip().upper()
+    mapped = TYPE_MAP.get(text)
+    if mapped is not None:
+        return mapped
+    if not text:
+        return None
+    if "ATIS" in text:
+        return "ATIS"
+    if any(word in text for word in ("CLNC", "CLEARANCE", "DELIVERY")):
+        return "DEL"
+    if "TOWER" in text or re.search(r"(^|[ /-])TWR([ /-]|$)", text):
+        return "TWR"
+    if "GROUND" in text or re.search(r"(^|[ /-])GND([ /-]|$)", text) \
+            or re.search(r"(^|[ /-])SMC([ /-]|$)", text):
+        return "GND"
+    if any(word in text for word in ("APPROACH", "APPR", "ARRIVAL")) \
+            or re.search(r"(^|[ /-])APP([ /-]|$)", text):
+        return "APP"
+    if "DEPARTURE" in text or re.search(r"(^|[ /-])DEP([ /-]|$)", text):
+        return "DEP"
+    if any(word in text for word in ("CENTRE", "CENTER", "CONTROL", "CTRL")) \
+            or re.search(r"(^|[ /-])(ACC|CTR)([ /-]|$)", text):
+        return "CTR"
+    if any(word in text for word in ("AFIS", "FIS", "INFORMATION", "INFO")):
+        return "INFO"
+    if any(word in text for word in ("UNICOM", "CTAF", "MULTICOM", "TIBA")):
+        return "CTAF"
+    return None
+
+
 # Words stripped when turning an airport or facility name into what a
 # controller actually says on the radio.
 _NAME_NOISE = re.compile(
@@ -513,7 +552,7 @@ def build(data_dir: Path = DATA_DIR, db_path: Path = DB_PATH) -> Path:
             if mhz is None:
                 continue
             raw_type = r["type"].strip().upper()
-            position = TYPE_MAP.get(raw_type)
+            position = frequency_position(raw_type)
             if position is None:
                 dropped_type += 1
                 continue

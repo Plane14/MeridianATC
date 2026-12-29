@@ -367,6 +367,11 @@ class Campaign:
             seq = int(row["legs_completed"] or 0)
             for leg_index, (orig, dest, distance) in enumerate(chain_legs):
                 cruise = self.cruise_for(aircraft, distance)
+                endpoint_high = max(
+                    float(self.airports.get(orig, {}).get("elev_ft") or 0.0),
+                    float(self.airports.get(dest, {}).get("elev_ft") or 0.0))
+                agl_floor = 1000.0 if aircraft.mode == "rotorcraft" else 1500.0
+                cruise = max(cruise, endpoint_high + agl_floor)
                 rules = self.rules_for(aircraft, seq + leg_index)
                 self.db.execute(
                     "INSERT INTO legs(chain_id,leg_index,aircraft_key,origin,destination,cruise_ft,rules,distance_nm,status,created_at) "

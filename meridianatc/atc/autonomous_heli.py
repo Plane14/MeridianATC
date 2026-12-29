@@ -2081,8 +2081,11 @@ class RotorcraftFlight:
         # is lower than the circuit, the climb's target is the circuit.
         self.state.pattern_alt_ft = max(
             self.state.dest_elev_ft + PATTERN_AGL_FT, 1500.0)
+        departure = getattr(session, "departure", None)
+        dep_elev = float(getattr(departure, "elev_ft", 0.0) or 0.0)
+        endpoint_floor = max(dep_elev, self.state.dest_elev_ft) + 1000.0
         self.state.cruise_alt_ft = max(
-            min(cruise, ceiling), self.state.pattern_alt_ft)
+            min(cruise, ceiling), self.state.pattern_alt_ft, endpoint_floor)
         speeds = speeds_for(icao, HELICOPTER)
         self.state.ias_approach_kt = (
             float(speeds.vapp or 0.0) or self._profile.ias_approach_kt)
