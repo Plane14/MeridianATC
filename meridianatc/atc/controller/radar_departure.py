@@ -247,6 +247,24 @@ class RadarDepartureMixin:
             )
             return Reply(text, station, instruction=instruction)
 
+        if parsed.intent is Intent.AFFIRMATIVE and session.route_offer \
+                and station.position in ("CTR", "APP", "DEP"):
+            # The yes to the centre's shortcut offer: the direct the offer
+            # named is now the clearance. Two minutes is long enough to
+            # answer an offer in; after that it is conversation, not consent.
+            import time as _time
+            if _time.monotonic() - session.route_offer_at < 120.0:
+                fix = session.route_offer
+                session.route_offer = ""
+                session.route_direct = fix
+                session.route_direct_index = session.route_offer_index
+                text = p.direct_to(aircraft, fix)
+                instruction = session.remember(
+                    Instruction("direct", station_key(station), text,
+                                {"fix": fix}, readback_required=False))
+                return Reply(text, station, instruction=instruction)
+            session.route_offer = ""
+
         if parsed.intent is Intent.REQUEST_DIRECT and self.plan_fixes \
                 and station.position == "CTR":
             return self._direct_on_the_plan(parsed, session, station, p, state)

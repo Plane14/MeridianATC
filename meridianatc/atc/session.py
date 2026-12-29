@@ -388,6 +388,12 @@ class FlightSession:
     off_route_since: float = 0.0
     off_route_asked: bool = False
     shortcut_at: float = 0.0
+    # A shortcut the centre offered but has not cleared yet: the fix, and
+    # when the offer was made, so an "affirm" within a few minutes is the
+    # acceptance (after LocalTC: offered first, cleared on consent).
+    route_offer: str = ""
+    route_offer_at: float = 0.0
+    route_offer_index: int = -1
     assigned_altitude_ft: float = 0.0
     assigned_heading: float | None = None
     assigned_speed_kt: float | None = None

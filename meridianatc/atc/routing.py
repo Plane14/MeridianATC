@@ -243,16 +243,22 @@ class RouteWatch:
         saves, index, fix, direct = best
         session.advise_once(key)
         session.shortcut_at = now
-        session.route_direct = fix.ident
-        session.route_direct_index = index
-        decision("route", event="shortcut", station=station.callsign,
+        # Offered, not cleared: a direct the pilot never asked for is a
+        # readback and a reprogrammed box he did not want, so the centre
+        # names what it would save and clears it on the yes ("direct OSPOK
+        # is available, advise if you'd like it" -- the real offer, and
+        # LocalTC's refinement of the same idea).
+        session.route_offer = fix.ident
+        session.route_offer_at = now
+        session.route_offer_index = index
+        decision("route", event="shortcut offered", station=station.callsign,
                  fix=fix.ident, saves_nm=round(saves, 1),
                  direct_nm=round(direct, 1), from_leg=progress.leg_name)
-        text = p.direct_to(session.aircraft, fix.ident)
-        instruction = session.remember(Instruction(
-            "direct", station_key(station), text, {"fix": fix.ident},
-            readback_required=False))
-        return Reply(text, station, instruction=instruction)
+        miles = int(round(saves))
+        text = (f"{session.aircraft.spoken(True)}, direct {fix.ident} "
+                f"is available, it saves about {miles} miles, "
+                f"advise if you'd like it.")
+        return Reply(text, station)
 
 
 def rejoin_fix(route, progress, state):
