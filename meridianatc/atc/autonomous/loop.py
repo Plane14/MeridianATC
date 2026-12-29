@@ -251,8 +251,19 @@ class LoopMixin:
         # reference elevation as the wheels touching. Without this terminal
         # check a failed descent can roll across half a continent at full
         # power while the phase still says cruise or approach.
+        approach_at_field = False
+        if self.state.phase == AutonomousPhase.APPROACH:
+            try:
+                dest = getattr(self.session, "destination", None)
+                lat = getattr(dest, "helipad_lat", None) or getattr(dest, "lat", None)
+                lon = getattr(dest, "helipad_lon", None) or getattr(dest, "lon", None)
+                approach_at_field = lat is not None and lon is not None \
+                    and state.distance_to(float(lat), float(lon)) <= 15.0
+            except Exception:
+                approach_at_field = False
         if bool(getattr(state, "on_ground", False)) \
                 and getattr(self.state, "airborne_at", 0.0) \
+                and not approach_at_field \
                 and self.state.phase in (AutonomousPhase.CLIMB,
                                          AutonomousPhase.CRUISE,
                                          AutonomousPhase.DESCENT,
