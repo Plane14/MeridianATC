@@ -1030,6 +1030,9 @@ def main():
 
     timeout = args.timeout
     last_motion_at = time.monotonic()
+    progress_at = time.monotonic()
+    progress_signature = None
+    abort_reason = ""
     try:
         while time.monotonic() - t0 < timeout:
             now_motion = time.monotonic()
@@ -1037,6 +1040,52 @@ def main():
             last_motion_at = now_motion
             phase = fo.state.phase
             leg = fo.state.chain_flight_index
+            try:
+                runner = getattr(getattr(fo, "crew", None), "checklists", None)
+                run_obj = getattr(runner, "_run", None) if runner else None
+                pending_item = None
+                if runner:
+                    try:
+                        pending_item, _run_state = runner.pending()
+                    except Exception:
+                        pending_item = None
+                heli = getattr(fo, "_heli", None)
+                heli_state = getattr(heli, "state", None)
+                controls = ""
+                if p.ias < 2.0:
+                    controls = tuple(round(float(v), 2) for v in (
+                        getattr(p, "elev_cmd", 0.0), getattr(p, "aileron_cmd", 0.0),
+                        getattr(p, "rudder_cmd", 0.0), getattr(p, "steer_cmd", 0.0),
+                        getattr(p, "collective", 0.0) if hasattr(p, "collective") else 0.0))
+                signature = (
+                    str(phase), str(getattr(fo.state, "sub", "")), int(leg),
+                    round(p.lat, 5), round(p.lon, 5),
+                    round(p.alt / 20.0), round(p.ias / 2.0), round(p.vs / 100.0),
+                    round(p.hdg / 10.0) if p.ias >= 2.0 else 0,
+                    bool(getattr(p, "parking", False)), bool(getattr(p, "pushing", False)),
+                    tuple(bool(eng.get("combustion")) for eng in getattr(p, "engines", []) or []),
+                    getattr(heli_state, "stage", ""),
+                    getattr(runner, "running", "") if runner else "",
+                    getattr(run_obj, "index", None),
+                    getattr(pending_item, "challenge", ""),
+                    tuple(sorted(getattr(runner, "done", set()) or ())) if runner else (),
+                    tuple(sorted((str(k), repr(v)) for k, v in (getattr(runner, "open_items", {}) or {}).items())) if runner else (),
+                    controls,
+                    int(getattr(fo.state, "last_radio_at", 0.0) or 0.0),
+                    bool(getattr(fo.session, "cleared_takeoff", False)),
+                    bool(getattr(fo.session, "cleared_landing", False)),
+                )
+                if signature != progress_signature:
+                    progress_signature = signature
+                    progress_at = now_motion
+                elif now_motion - progress_at > 1200.0:
+                    abort_reason = (
+                        f"no meaningful no-sim progress for "
+                        f"{now_motion - progress_at:.0f}s in {phase}/{fo.state.sub}")
+                    note("STALL_WATCHDOG " + abort_reason)
+                    break
+            except Exception as exc:
+                log.debug("chain progress watchdog failed", exc_info=True)
             if args.speed_restriction > 0.0 \
                     and phase == AutonomousPhase.APPROACH \
                     and getattr(fo.session, "_nosim_speed_leg", None) != leg:
@@ -1360,6 +1409,7 @@ def main():
     result = {
         "ok": complete and not final_checklists["open"],
         "complete": complete,
+        "error": abort_reason,
         "checklists_done": final_checklists["done"],
         "checklists_open": final_checklists["open"],
         "phase": str(fo.state.phase),
