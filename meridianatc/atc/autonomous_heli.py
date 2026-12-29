@@ -3964,6 +3964,12 @@ class RotorcraftFlight:
         with the distance so the aircraft arrives at a walk.
         """
         gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        point = self._destination_point()
+        if point is not None and getattr(state, "has_position", False):
+            if dist <= 0.6 and getattr(self, "_final_hdg", None) is None:
+                self._final_hdg = state.bearing_to(point[0], point[1]) % 360.0
+            elif dist > 1.0:
+                self._final_hdg = None
         height = HOVER_AGL_FT + dist * APPROACH_FT_PER_NM
         on_the_line = height < PATTERN_AGL_FT
         # The speed a steady one-knot-a-second deceleration arrives at a
@@ -5709,6 +5715,7 @@ class RotorcraftFlight:
         self._spot_nearest_nm = 99.0
         self._spot_best_m = 1e9
         self._land_hdg = None
+        self._final_hdg = None
         target_agl = max(agl + 120.0, self._departure_safe_agl_ft())
         ias_target = max(float(self._profile.ias_approach_kt),
                          float(self._profile.transition_kt) * 0.8)
@@ -6274,6 +6281,13 @@ class RotorcraftFlight:
         if self.state.stage == "landing" \
                 and getattr(self, "_land_hdg", None) is not None:
             return self._land_hdg
+        if self.state.stage == "approach" \
+                and getattr(self, "_final_hdg", None) is not None:
+            # Short final is a stable approach course, not a pursuit of a
+            # bearing that flips through 180 degrees as the helicopter
+            # crosses the spot. Chasing that bearing is the powered orbit
+            # the no-sim R22 otherwise flies around the pad.
+            return float(self._final_hdg)
         owner_state0 = getattr(self.owner, "state", None)
         if owner_state0 is not None:
             raw_avoid = getattr(owner_state0, "avoid_heading", None)
