@@ -143,7 +143,7 @@ class SimLinkMixin:
             coll = getattr(self, set_attr, None)
             if isinstance(coll, set):
                 coll.clear()
-        for dict_attr in ("_ground_ready", "_runways_said"):
+        for dict_attr in ("_ground_ready", "_ground_asked_at", "_runways_said"):
             mapping = getattr(self, dict_attr, None)
             if isinstance(mapping, dict):
                 mapping.clear()

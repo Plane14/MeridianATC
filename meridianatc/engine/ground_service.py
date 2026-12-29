@@ -29,14 +29,24 @@ class GroundServiceMixin:
             self._ask_for_ground(ident)
         return layout
 
+    # A real layout read takes seconds. Past this, the worker is wedged
+    # (classically a no-simulator harness waiting on a facility API that
+    # will never answer), and the taxi logic must treat the layout as
+    # unavailable rather than hold the aeroplane on the stand for ever.
+    GROUND_READ_TIMEOUT_S = 120.0
+
     def ground_pending(self, ident: str) -> bool:
         """Whether this airport's taxiways are still being read -- an
         answer that is coming, told apart from one that never did: the
-        airport was asked, is not yet read, and its read did not fail."""
+        airport was asked recently, is not yet read, and its read did not fail."""
         ident = (ident or "").upper()
+        asked_at = getattr(self, "_ground_asked_at", {}).get(ident)
+        recent = asked_at is None \
+            or time.monotonic() - asked_at < self.GROUND_READ_TIMEOUT_S
         return (ident in self._ground_asked
                 and ident not in self._ground_ready
-                and ident not in self._ground_dead)
+                and ident not in self._ground_dead
+                and recent)
 
     # How close to the destination a layout is asked for whatever the phase
     # says. The read takes seconds on a worker; at 250 knots sixty miles is a
@@ -169,6 +179,9 @@ class GroundServiceMixin:
         else:
             return
         self._ground_asked.add(ident)
+        if not isinstance(getattr(self, "_ground_asked_at", None), dict):
+            self._ground_asked_at = {}
+        self._ground_asked_at[ident] = time.monotonic()
         gen = getattr(self, "_source_gen", 0)
 
         def read() -> None:

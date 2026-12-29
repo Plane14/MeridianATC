@@ -435,6 +435,7 @@ class Engine(RuntimeMixin, SetupMixin, SimLinkMixin, RealTrafficMixin, SessionMi
 
         self.xpground = XPlaneGround()
         self._ground_asked: set[str] = set()
+        self._ground_asked_at: dict[str, float] = {}
         # Fields whose taxiway read came back empty or failed -- dead for
         # the session, so "still coming" and "never came" tell apart.
         self._ground_dead: set[str] = set()
