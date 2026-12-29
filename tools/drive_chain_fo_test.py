@@ -1055,6 +1055,17 @@ def main():
     engine.begin_session()
 
     fo = engine.autonomous_flight
+    # Bridge the campaign inventory into the FO's performance model. The
+    # scripted plant publishes the momentary needle, which is idle flow on
+    # the ramp; dispatch pricing must use the type's cruise figure instead
+    # of the generic business-jet/airliner fallback.
+    try:
+        if args.cruise_kt > 0.0:
+            fo.performance.cruise_kt = float(args.cruise_kt)
+        if args.fuel_flow_pph > 0.0:
+            fo.performance.cruise_fuel_pph = float(args.fuel_flow_pph)
+    except Exception:
+        pass
     # the live ADS-B feed put a real aircraft on the departure runway,
     # and the FO correctly held for it. for the scripted arc emulate a
     # quiet airport: nobody in the surface picture to yield to.

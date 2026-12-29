@@ -289,7 +289,17 @@ class Campaign:
         origin = self.airport_obj(origin_ident)
         if origin is None:
             return None
-        max_range = max(2.0, aircraft.range_nm * 0.72)
+        endurance_h = float(aircraft.range_nm or 0.0) / max(
+            25.0, float(aircraft.cruise_kt or 80.0))
+        reserve_h = 0.75 if aircraft.ifr else 0.5
+        # The legal reserve is part of the leg, and taxi/climb/contingency
+        # still sit on top of the great-circle cruise figure. A nominal
+        # 72 percent of still-air range priced short-endurance jets into
+        # tanks they physically could not fill; shrink the planning band
+        # by the reserve and a realistic overhead before choosing a field.
+        usable_fraction = max(0.15, 1.0 - reserve_h / max(0.2, endurance_h))
+        max_range = max(2.0, aircraft.range_nm
+                        * min(0.72, usable_fraction * 0.82))
         candidates = self.navdb.nearest_airports(
             origin.lat, origin.lon, limit=5000, max_nm=max_range)
         usable = []
