@@ -520,6 +520,17 @@ class RadiosMixin:
                        f"Uncontrolled arrival: runway {picked} selected",
                        "autonomous.arrival.broadcast_runway")
 
+    def _radar_release_key(self, session):
+        destination = getattr(session, "destination", None)
+        ident = getattr(destination, "ident", "") or ""
+        leg = int(getattr(self.state, "chain_flight_index", 0) or 0)
+        return (ident, leg)
+
+    def _radar_release_done(self, session) -> bool:
+        """Whether this leg's VFR radar-service release was already accepted."""
+        return getattr(self, "_radar_release_done_key", None) \
+            == self._radar_release_key(session)
+
     def _frequency_change_claim(self, state, session):
         """The useful frequency a bare "frequency change approved" releases to.
 
@@ -543,6 +554,7 @@ class RadiosMixin:
             return cached[1]
         target = self._released_frequency_target(state)
         self._frequency_change_choice = (key, target)
+        self._radar_release_done_key = self._radar_release_key(session)
         return target
 
     def _released_frequency_target(self, state):
@@ -1017,8 +1029,7 @@ class RadiosMixin:
             close = phase in (AutonomousPhase.APPROACH,
                               AutonomousPhase.LANDING) \
                 or (distance is not None and distance <= 20.0)
-            last = getattr(session, "last_instruction", None)
-            already_released = getattr(last, "kind", "") == "frequency_change"
+            already_released = self._radar_release_done(session)
             current = getattr(session, "current_station", None)
             controlled_position = getattr(current, "position", "") in {
                 "APP", "DEP", "CTR", "TWR", "INFO", "CTAF"}
@@ -1115,6 +1126,14 @@ class RadiosMixin:
             controlled = self.brain.issues_clearances(current)
         except Exception:
             controlled = True
+        if controlled and self._radar_release_done(session) \
+                and not self._destination_has_terminal_control(session):
+            # A bare VFR frequency-change release is the end of the radar
+            # service, not an implicit request for the next controlled
+            # sector to identify the flight and start a new one. Monitor the
+            # chosen frequency silently until the destination broadcast
+            # channel (if any) owns the arrival.
+            return
         if not controlled and not fresh:
             # Nobody establishes a CTAF caller by answering it. Repeating the
             # first call every minute because no answer arrived is exactly the
