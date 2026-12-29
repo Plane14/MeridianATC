@@ -1083,10 +1083,9 @@
           ],
           "note": "Listed as the final item of the POH Starting Hot Engine checklist.",
           "check": {
-            "var": "eng2_alternator_on",
+            "var": "alternator_on",
             "op": "eq",
-            "value": true,
-            "engine": 2
+            "value": true
           },
           "execution": "verified"
         },

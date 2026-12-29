@@ -1270,3 +1270,17 @@ def test_c208_engine_start_does_not_run_the_external_power_alternative():
                    for row in rows)
     assert not any(row.get("challenge") == "Battery Switch"
                    and row.get("response") == "off" for row in rows)
+
+
+def test_c400_dual_alternator_row_does_not_invent_a_second_engine():
+    import json
+    from pathlib import Path
+
+    data = json.loads((Path(
+        "meridianatc/atc/checklists/types/cessna-400-corvalis-tt.json")).read_text())
+    rows = [item for card in data["checklists"].values()
+            for item in card.get("items", ())
+            if item.get("challenge") == "Left and Right Alternator Switches"]
+    assert rows
+    assert {row["check"]["var"] for row in rows} == {"alternator_on"}
+    assert all("engine" not in row["check"] for row in rows)
