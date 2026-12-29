@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 from ._shared import (
     _SUB_RESETS,
@@ -184,12 +185,15 @@ class PlumbingMixin:
             # model-specific profile resolution and after every identity-
             # driven recompute; writing the returned object once is not
             # enough because adaptation may rebuild the profile mid-start.
+            changes = {}
             for key, value in overrides.items():
                 if hasattr(self._perf, key):
                     try:
-                        setattr(self._perf, key, float(value))
+                        changes[key] = float(value)
                     except (TypeError, ValueError):
                         pass
+            if changes:
+                self._perf = replace(self._perf, **changes)
         self._perf_code = code
         return self._perf
 
