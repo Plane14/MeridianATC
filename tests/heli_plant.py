@@ -42,6 +42,8 @@ class HeliPlant:
         self.engine = engine
         self.rpm = 100.0
         self.yaw_rate = 0.0
+        self.bank = 0.0
+        self.roll_rate = 0.0
         # The pedal polarity the airframe's anti-torque requires. The
         # controller feedforward uses the opposite main-rotor reaction;
         # omitting that reaction would make correct anti-torque pedal
@@ -111,6 +113,7 @@ class HeliPlant:
                         if gs > 0.5 else self.hdg % 360.0),
             ground_speed_kt=gs, indicated_airspeed_kt=max(0.0, self.u),
             true_airspeed_kt=max(0.0, self.u), vertical_speed_fpm=self.vs,
+            bank_deg=self.bank, roll_rate_degs=self.roll_rate,
             on_ground=self.on_ground, engines_running=self.engine,
             engine_count=1, collective_position=self.coll,
             rotor_rpm_pct=self.rpm, num_main_rotors=1,
@@ -167,7 +170,21 @@ class HeliPlant:
         else:
             reaction = 0.0
         self.yaw_rate = pedal_rate + reaction
-        self.hdg = (self.hdg + self.yaw_rate * dt) % 360.0
+        # Forward cyclic is not the turn effector in cruise: lateral cyclic
+        # banks the disc, and the bank makes the coordinated turn. Without
+        # that coupling the scripted aircraft can only pivot on the tail
+        # rotor, so ordinary course corrections take minutes and the arrival
+        # is orbited rather than flown.
+        bank_want = max(-25.0, min(25.0, self.cyc_lat / 6000.0 * 20.0))
+        old_bank = self.bank
+        self.bank += (bank_want - self.bank) * min(1.0, dt / 1.2)
+        self.roll_rate = (self.bank - old_bank) / max(0.001, dt)
+        coord_rate = 0.0
+        if self.u > 10.0:
+            tas_ms = max(10.0, self.u * 0.514444)
+            coord_rate = math.degrees(
+                9.81 * math.tan(math.radians(self.bank)) / tas_ms)
+        self.hdg = (self.hdg + (self.yaw_rate + coord_rate) * dt) % 360.0
         self._move(dt)
         self.alt += self.vs / 60.0 * dt
         if self.alt <= self.elev:
