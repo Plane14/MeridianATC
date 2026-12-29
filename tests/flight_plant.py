@@ -365,7 +365,11 @@ class Plant:
             self.yaw_rate += (self.rudder_cmd * 30.0 - self.yaw_rate) \
                 * min(1.0, dt * 3.0)
             self.hdg += self.yaw_rate * dt
-            decel = 1.0 + self.brake * 8.0 - self.lever * 6.0
+            # Rolling resistance is much lower than the takeoff drag term:
+            # a tyre on pavement does not cost a knot a second once the
+            # airframe is moving, and 16-18 percent taxi thrust must be
+            # enough to break away instead of ratcheting in place.
+            decel = 0.4 + self.brake * 8.0 - self.lever * 6.0
             self.ias = max(0.0, self.ias - decel * dt)
             self.vs = 0.0
         else:
