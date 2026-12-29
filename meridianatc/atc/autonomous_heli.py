@@ -2461,22 +2461,38 @@ class RotorcraftFlight:
     def _broadcast_release(self, what: str) -> bool:
         """Whether the frequency clears nobody, so the announcement is it."""
         station = getattr(self.session, "current_station", None)
+        no_published_frequency = False
         if station is None:
-            # No station has been resolved yet is not evidence of a broadcast
-            # field. The live LOWS tower departure self-cleared precisely this
-            # way before the radio worker had put Salzburg Tower into the
-            # session: ``None`` read as an empty position, the twenty-second
-            # timer expired while the before-takeoff card was still running,
-            # and the helicopter lifted without any clearance.
-            return False
-        try:
-            if self.owner.brain.issues_clearances(station):
+            # An unresolved station is not evidence of a broadcast field.
+            # A field with no published frequency in the navigation data is,
+            # though: there is nobody to wait for and no CTAF the radio can
+            # ever be tuned to, so the pilot's own collision avoidance and
+            # intention scan are the release rather than a permanent gate.
+            airport = getattr(self.session, "departure", None) \
+                if what == "departure" else getattr(
+                    self.session, "destination", None)
+            try:
+                rows = self.owner.brain.navdb.stations(
+                    getattr(airport, "ident", "") or "")
+            except Exception:
+                rows = None
+            if rows:
                 return False
-        except Exception:
-            pass
-        if getattr(station, "position", "") not in (
-                "CTAF", "UNICOM", "INFO", "AFIS", "RDO"):
-            return False
+            if rows is None:
+                # The database itself could not answer: preserve the old
+                # fail-closed behaviour rather than inventing a release.
+                return False
+            no_published_frequency = True
+            station = None
+        if not no_published_frequency:
+            try:
+                if self.owner.brain.issues_clearances(station):
+                    return False
+            except Exception:
+                pass
+            if getattr(station, "position", "") not in (
+                    "CTAF", "UNICOM", "INFO", "AFIS", "RDO"):
+                return False
         # The shared radio worker makes ordinary calls. A rotorcraft's
         # direct final is not necessarily shaped like the fixed-wing
         # circuit that worker recognizes, so short final is announced here
@@ -2498,8 +2514,9 @@ class RotorcraftFlight:
         last_radio = float(getattr(owner_state, "last_radio_at",
                                    float("-inf")) or float("-inf"))
         elapsed = time.monotonic() - entered if entered > 0.0 else self._elapsed()
-        radio_ready = last_radio >= entered if entered > 0.0 \
-            else self._elapsed() >= 20.0
+        radio_ready = no_published_frequency or (
+            last_radio >= entered if entered > 0.0
+            else self._elapsed() >= 20.0)
         if not radio_ready or elapsed < 20.0:
             return False
         if what == "departure":

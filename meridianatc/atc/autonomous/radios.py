@@ -973,12 +973,21 @@ class RadiosMixin:
                 # the release comes to the flight, not the other way
                 # round.
                 return
-            if (getattr(session, "pending_crossing", lambda: "")()
-                    or getattr(session, "crossing_granted", "")):
+            crossing_pending = bool(
+                getattr(session, "pending_crossing", lambda: "")()
+                or getattr(session, "crossing_granted", ""))
+            heli_route_missing = bool(
+                getattr(self, "_is_helicopter", False)
+                and not getattr(session, "taxi_path", None))
+            if crossing_pending and not heli_route_missing:
                 # The route's next pavement is a runway it is cleared to
                 # cross, not the one it is leaving from: "ready for
                 # departure" is called from the departure runway's own
-                # bars, past every crossing on the way.
+                # bars, past every crossing on the way. A rotorcraft in
+                # this controller is not taxiing that fixed-wing route at
+                # all -- it departs from its pad/spot after tower release --
+                # so a crossing on a chart route it never received must not
+                # silence the ready call forever.
                 return
             if (state.ground_speed_kt or 0.0) > 1.0:
                 # Ready-for-departure is called from a stopped aeroplane.
