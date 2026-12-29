@@ -98,8 +98,12 @@ class HeliPlant:
 
     def ground_vector(self):
         h = math.radians(self.hdg)
-        return (self.u * math.cos(h) - self.v * math.sin(h),
-                self.u * math.sin(h) + self.v * math.cos(h))
+        w = math.radians(getattr(self, "wind_from", 0.0))
+        wind_kt = float(getattr(self, "wind_kt", 0.0) or 0.0)
+        return (self.u * math.cos(h) - self.v * math.sin(h)
+                - wind_kt * math.cos(w),
+                self.u * math.sin(h) + self.v * math.cos(h)
+                - wind_kt * math.sin(w))
 
     def state(self) -> AircraftState:
         n, e = self.ground_vector()

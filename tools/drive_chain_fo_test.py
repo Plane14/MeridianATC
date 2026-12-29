@@ -1007,6 +1007,9 @@ def arguments():
                         choices=("", "piston", "turboprop", "jet", "electric",
                                  "glider", "turboshaft"))
     parser.add_argument("--plant", choices=("auto", "fixed", "heli"), default="auto")
+    parser.add_argument("--no-real-weather", action="store_true",
+                        help="keep the deterministic calm-air sky instead of "
+                             "injecting live METAR winds")
     return parser.parse_args()
 
 
@@ -1185,8 +1188,44 @@ def main():
         p.power_scale = max(0.65, min(20.0, 0.45 * ratio * ratio))
     else:
         p.power_scale = 1.0
+    real_wx = not args.no_real_weather
+    wx_state = {"leg": -1, "dest_leg": -1}
+
+    def apply_real_weather(ident: str, tag: str) -> None:
+        """Put the live METAR wind on the plant for this aerodrome.
+
+        The scripted plant has no cloud, visibility, gust or pressure
+        model, so the honest scope of "real weather" here is the wind
+        field the METAR reports: drift, groundspeed and headwind on
+        final are real, the sky stays clear. Stations without their own
+        METAR fall back to the nearest reporting one.
+        """
+        if not real_wx:
+            return
+        try:
+            ap = navdb.airport(ident)
+            lat = float(getattr(ap, "lat", 0.0) or 0.0)
+            lon = float(getattr(ap, "lon", 0.0) or 0.0)
+            import sys as _sys
+            if str(ROOT / "tools") not in _sys.path:
+                _sys.path.insert(0, str(ROOT / "tools"))
+            import real_weather
+            wx = real_weather.metar_for(ident, lat, lon)
+            if wx is None:
+                note(f"weather: no METAR within reach of {ident}; calm")
+                return
+            p.wind_from = float(wx["wind_from"])
+            p.wind_kt = float(wx["wind_kt"])
+            note(f"weather ({tag}): {ident} wind "
+                 f"{wx['wind_from']:.0f}/{wx['wind_kt']:.0f} kt "
+                 f"from {wx['station']} ({wx['dist_nm']} nm) -- "
+                 f"{wx['raw'][:80]}")
+        except Exception as exc:
+            note(f"weather: METAR fetch for {ident} failed: {exc}")
+
     p.on_ground = True
     p.type_code = type_code
+    apply_real_weather(first["origin"], "departure")
     if is_heli:
         try:
             from meridianatc.atc.powerplant import limits_for
@@ -1449,6 +1488,9 @@ def main():
             if leg != last_leg:
                 note(f"=== CHAIN leg index {leg} "
                      f"t={time.monotonic()-t0:.0f}s")
+                if 0 <= leg < len(legs) and wx_state.get("leg") != leg:
+                    wx_state["leg"] = leg
+                    apply_real_weather(legs[leg]["origin"], "departure")
                 now_mono = time.monotonic()
                 for completed_index in range(last_leg, min(leg, len(legs))):
                     emit_leg_result(completed_index, now_mono)
@@ -1487,13 +1529,26 @@ def main():
                     inb = fo._runway_inbound()
                     ncon = len(fo._surface_contacts())
                     ses = fo.session
+                    try:
+                        _runner = getattr(getattr(fo, "crew", None), "checklists", None)
+                        _open = getattr(_runner, "open_items", {}) or {}
+                        _open_txt = ",".join(
+                            f"{k}:{len(v)}" for k, v in list(_open.items())[:3]
+                            if v) or "-"
+                        chk_state = (f" card={getattr(_runner, 'running', '') or '-'}"
+                                     f" open={_open_txt}"
+                                     f" defr={len(getattr(fo.state, 'checklist_deferred', []) or [])}"
+                                     f" act={getattr(fo, '_checklist_active', '') or '-'}")
+                    except Exception:
+                        chk_state = ""
                     extra = (f"cto={ses.cleared_takeoff} rej={fo.state.rejected} "
                              f"sph={ses.phase} aligned={fo.state.aligned} "
                              f"eng={p.engines_running} "
                              f"pend={getattr(getattr(ses,'pending',None),'readback_required',None)}/"
                              f"{getattr(getattr(ses,'pending',None),'read_back',None)} "
                              f"elev={getattr(p, 'elev_cmd', 0.0):.2f} "
-                             f"pitch={getattr(p.state(), 'pitch_deg', 0.0):.1f}")
+                             f"pitch={getattr(p.state(), 'pitch_deg', 0.0):.1f}"
+                             f"{chk_state}")
                     if phase in (AutonomousPhase.DESCENT,):
                         dist = fo._distance_to_destination_nm(p.state())
                         elev = fo._field_elevation(s)
@@ -1620,6 +1675,12 @@ def main():
                 close = (phase in (AutonomousPhase.APPROACH,
                                    AutonomousPhase.LANDING)
                          or dist <= 10.0)
+                if dist <= 40.0 and wx_state.get("dest_leg") != leg:
+                    # The wind the aeroplane meets on the way in is the
+                    # destination's, not the departure field's it left
+                    # hours ago.
+                    wx_state["dest_leg"] = leg
+                    apply_real_weather(ident, "arrival")
                 runway = getattr(fo.session, "arrival_runway", "") or ""
                 if close and getattr(p, "elev_dest", None) != f"{ident}/{runway}":
                     # The flare measures height above the landing runway's
