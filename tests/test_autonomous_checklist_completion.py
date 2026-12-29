@@ -721,6 +721,21 @@ def test_engine_start_starter_cut_and_generator_wait_for_their_procedure_time():
     assert not fo._engine_start_condition_pending(runner, generator, running)
 
 
+def test_finished_first_engine_start_line_is_not_held_by_the_second_engine():
+    runner = SimpleNamespace(running="engine_start")
+    cutoff = Item(
+        {"en": "Engine Start Switch"}, {"en": "off at 63% n2"},
+        checks=(Check("ignition_on", "eq", False, engine=1),))
+    state = SimpleNamespace(eng_n2_pct=58.0, eng2_n2_pct=0.0,
+                            eng_combustion=True, eng2_combustion=False)
+    fo = _Harness()
+    fo._engine_start_procedure = {"engine": 2, "stage": "prepare"}
+    assert not fo._engine_start_condition_pending(runner, cutoff, state)
+
+    fo._engine_start_procedure = {"engine": 1, "stage": "stabilize"}
+    assert fo._engine_start_condition_pending(runner, cutoff, state)
+
+
 def test_engine_start_manual_threshold_lines_wait_even_without_a_check():
     runner = SimpleNamespace(running="engine_start")
     item = Item({"en": "Engine 2 Fuel Lever"}, {"en": "open at 15% n2"})

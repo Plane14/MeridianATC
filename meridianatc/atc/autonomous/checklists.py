@@ -316,9 +316,28 @@ class ChecklistsMixin(GroundControlMixin):
             procedure_engine = int(procedure.get("engine", 0) or 0) or None
         except (TypeError, ValueError, AttributeError):
             procedure_engine = None
-        threshold_engine = item_engine or procedure_engine or 1
-        if threshold and procedure and self._start_spool_pct(
-                state, threshold_engine, text) < threshold - 0.2:
+        explicit_engine = None
+        for check in getattr(item, "checks", ()) or ():
+            try:
+                explicit_engine = int(getattr(check, "engine", 0) or 0) or None
+            except (TypeError, ValueError):
+                explicit_engine = None
+            if explicit_engine:
+                break
+            indexed = re.match(r"^eng([2-9]|1[0-6])_",
+                               str(getattr(check, "var", "") or ""))
+            if indexed:
+                explicit_engine = int(indexed.group(1))
+                break
+        threshold_engine = item_engine or explicit_engine or procedure_engine or 1
+
+        def procedure_owns(engine: int) -> bool:
+            return bool(procedure) and (
+                procedure_engine is None or procedure_engine == engine)
+
+        if threshold and procedure_owns(threshold_engine) \
+                and self._start_spool_pct(state, threshold_engine, text) \
+                < threshold - 0.2:
             # This hold is deliberately independent of whether inference
             # found a simvar for the line. Many authoritative cards read
             # "fuel lever open at fifteen percent N2" as an observational
@@ -341,11 +360,13 @@ class ChecklistsMixin(GroundControlMixin):
             fuel_introduced = base in {"condition_pct", "mixture_pct", "fuel_valve_on"} \
                 or base.endswith(("_condition_pct", "_mixture_pct", "_fuel_valve_on"))
             if fuel_introduced and positive and threshold \
+                    and procedure_owns(engine) \
                     and self._start_spool_pct(state, engine, text) < threshold - 0.2:
                 return True
             starter_cut = base in {"ignition_on", "starter_active"} \
                 or base.endswith(("_ignition_on", "_starter_active"))
             if starter_cut and not positive and threshold \
+                    and procedure_owns(engine) \
                     and self._start_spool_pct(state, engine, text) < threshold - 0.2:
                 return True
             if base == "generator_on" and positive:

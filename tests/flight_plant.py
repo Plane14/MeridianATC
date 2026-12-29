@@ -205,7 +205,11 @@ class Plant:
                     eng["combustion"] = True
                 if eng["combustion"]:
                     target_n1 = 22.0 + throttle * 78.0
-                    target_n2 = 58.0 + throttle * 42.0
+                    # Idle N2 must sit above the highest stock starter-cut
+                    # threshold the typed procedures use (the LEAP-1B's 63%);
+                    # at full power the percentage is capped rather than
+                    # allowed past a hundred.
+                    target_n2 = min(100.0, 66.0 + throttle * 42.0)
                 elif eng["starter"] and eng["ignition"]:
                     target_n1 = 24.0
                     target_n2 = 30.0
