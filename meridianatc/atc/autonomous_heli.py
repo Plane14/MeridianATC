@@ -4022,10 +4022,16 @@ class RotorcraftFlight:
         # landing; a fast or steep low arrival was sent around above.
         low_arrival = low_close and energy_ok and sink_ok
         over = over or low_arrival
-        # Gone past it low and slow: the landing is made here, a few
-        # yards on, not after a pedal turn back at hover height.
-        past = (dist > nearest + 0.02 and nearest < 0.15 and agl < 150.0
-                and energy_ok and sink_ok)
+        # Once the closest point is behind it the approach is over. Low
+        # and slow the machine is put down a few yards on; otherwise the
+        # growing distance must not be followed back up the angle as a
+        # powered outbound orbit -- that is a missed approach and a new
+        # final.
+        past_spot = dist > nearest + 0.02 and nearest < 0.15
+        past = (past_spot and agl < 150.0 and energy_ok and sink_ok)
+        if past_spot and not past:
+            self._missed_approach(state, agl, speed, "spot overshot")
+            return
         if over or past:
             self._checklist("before_landing")
             if not self._checklist_ready("before_landing") \
@@ -4161,7 +4167,7 @@ class RotorcraftFlight:
         if taxi:
             self._fly(state, agl_target=max(HOVER_AGL_FT * 0.5,
                                             min(agl, HOVER_AGL_FT)),
-                      ias_target=_clamp(ahead * 0.15, -8.0, 15.0),
+                      ias_target=_clamp(ahead * 0.15, -3.0, 15.0),
                       vs_target=0.0, throttle=THROTTLE_CRUISE)
         elif moving and agl > 6.0:
             self._fly(state, agl_target=max(HOVER_AGL_FT * 0.5,
@@ -4898,8 +4904,16 @@ class RotorcraftFlight:
                     base = CYCLIC_TRIM_HOVER + (base - CYCLIC_TRIM_HOVER) \
                         * ias_target / fade_kt
                 err = ias_target - measured
+                if arriving and err < 0.0:
+                    # Cruise trim is a forward-stick bias for staying fast.
+                    # Carrying it into a deceleration cancels the first
+                    # forty knots of aft-cyclic demand, which is exactly
+                    # how a straight-in approach arrived over the spot
+                    # still twenty knots hot. Deceleration starts from
+                    # the hover reference instead.
+                    base = max(base, CYCLIC_TRIM_HOVER)
                 if arriving and err < -4.0:
-                    err = -4.0 + (err + 4.0) * 3.0
+                    err = -4.0 + (err + 4.0) * 8.0
                 low_speed = measured < 30.0 or slow
                 precision = low_speed and (self.state.stage in (
                     "hover", "approach", "landing", "taxi")
@@ -5146,10 +5160,15 @@ class RotorcraftFlight:
                     # Dropping it at the hover handoff made the post-liftoff
                     # R22 yaw through sixty degrees in five seconds even
                     # though the capture itself had just found the trim.
-                    ff_pedal = _clamp(
+                    capture_ff = _clamp(
                         float(getattr(self, "_yaw_trim_err", 0.0) or 0.0)
                         / 50.0 * PEDAL_MAX,
                         -PEDAL_MAX * 0.8, PEDAL_MAX * 0.8)
+                    torque_ff = _torque_feedforward_axis(
+                        self, state, float(coll or 0.0))
+                    forward_weight = _clamp((ias - 15.0) / 15.0, 0.0, 1.0)
+                    ff_pedal = (capture_ff * (1.0 - forward_weight)
+                                + torque_ff * forward_weight)
                     last_yaw_hdg = getattr(self, "_air_yaw_hdg", None)
                     last_yaw_at = float(getattr(self, "_air_yaw_at", 0.0) or 0.0)
                     yaw_rate = 0.0
@@ -5683,7 +5702,9 @@ class RotorcraftFlight:
         now = time.monotonic()
         stage = self.state.stage
         airborne = not bool(getattr(state, "on_ground", True))
-        if airborne and self._in_hv_avoid(agl, ias):
+        vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+        descending_final = stage in ("approach", "landing") and vs < -50.0
+        if airborne and self._in_hv_avoid(agl, ias) and not descending_final:
             if getattr(self, "_hv_dwell_stage", "") != stage \
                     or not getattr(self, "_hv_dwell_since", 0.0):
                 self._hv_dwell_stage = stage
