@@ -927,8 +927,16 @@ class SharedHelpersMixin:
         aeroplane climbing instead of porpoising along into the hillside.
         """
         if getattr(state, "on_ground", True) or self.state.phase not in (
-                AutonomousPhase.CRUISE, AutonomousPhase.DESCENT,
-                AutonomousPhase.APPROACH):
+                AutonomousPhase.CRUISE, AutonomousPhase.DESCENT):
+            # En-route logic only, as the docstring says. An approach is
+            # a controlled descent towards the ground by design: the
+            # floor cannot tell "low on the final" from "in trouble",
+            # and its escape climb on short final is the violent
+            # pitch-up the UTKA chain traced -- +1600 fpm at 390 ft,
+            # the final destroyed, the recovery dive into the terrain
+            # behind it. Terminal clearance is the path's and the
+            # go-around gates' job, not a climb invented under the
+            # aeroplane.
             return 0.0
         alt = float(self._flown_altitude_ft(state) or 0.0)
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
