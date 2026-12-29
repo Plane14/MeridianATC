@@ -3913,6 +3913,21 @@ class RotorcraftFlight:
         self._check_wind_limits(state, "approach")
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
         ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
+        if bool(getattr(state, "on_ground", False)):
+            # Contact is the end of the approach, not a trigger for the
+            # approach height loop to keep the lever pulled against the
+            # skids. A gentle low-energy touch commits to the landing
+            # stage, whose first job is to lower the collective; a fast
+            # or heavy one is a go-around rather than a powered bounce.
+            vs_contact = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+            gs_contact = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+            bank_contact = abs(float(getattr(state, "bank_deg", 0.0) or 0.0))
+            if vs_contact > -700.0 and gs_contact < 15.0 and bank_contact < 15.0:
+                self._goto("landing")
+            else:
+                self._missed_approach(state, agl, ias,
+                                      "contact before the landing spot")
+            return
         dist = self._distance_nm(state)
         if dist is not None:
             self._approach_to_the_spot(state, agl, dist)

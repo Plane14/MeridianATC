@@ -103,6 +103,17 @@ def test_the_approach_ends_on_the_spot_not_short_of_it(monkeypatch, pids):
     assert abs(plant.touchdown["v"]) < 6.0
 
 
+def test_a_gentle_approach_contact_commits_instead_of_bouncing(monkeypatch):
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 135.0, 4.0)
+    plant.on_ground = True
+    heli, owner, clock = _heli(plant, "approach", monkeypatch)
+    _run(plant, heli, clock, 2.0)
+    assert heli.state.stage in ("landing", "shutdown", "done")
+    assert plant.on_ground
+    assert plant.coll <= 6.0
+    owner._set_error.assert_not_called()
+
+
 def test_the_approach_holds_its_height_until_the_spot_is_in_reach(
         monkeypatch):
     from meridianatc.atc.autonomous_heli import PATTERN_AGL_FT
