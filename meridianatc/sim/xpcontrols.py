@@ -404,6 +404,19 @@ class XPlaneControls:
             # Rotors, lift fans and cyclic VTOL props are not constant-speed
             # blue levers; their dedicated control paths own them.
             return ok
+        with self.source._lock:
+            engine_type = self.source._values.get("xp_engine_type")
+        if int(engine_type or -1) in (0, 1):
+            # A piston constant-speed prop: write the lever and nothing
+            # else. X-Plane derives this governor's input from the lever
+            # itself -- mouse-dragging it is the proof -- and the live
+            # Baron evidence is that adding the mode/requested-speed
+            # writes leaves the blades coarse at 1300 rpm with every
+            # channel reading back exactly as written, while the mouse
+            # governs fine. Whatever those two channels mean to a stock
+            # piston twin in this build, writing them is what breaks it.
+            self._prop_lever_native.pop(index, None)
+            return ok
         if ratio <= 0.01:
             self._prop_lever_native.pop(index, None)
             ok = self.source._dref(
