@@ -141,12 +141,8 @@
           "accept": [
             "off"
           ],
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": false
-          },
-          "execution": "verified"
+          "note": "No stock simulator variable or event exposes the guarded alternate-flaps master switch; verify it by the challenge-response flow rather than masquerading as the battery switch.",
+          "execution": "manual"
         },
         {
           "challenge": "Windshield Wiper Selectors",
