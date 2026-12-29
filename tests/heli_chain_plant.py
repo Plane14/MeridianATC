@@ -185,7 +185,8 @@ class HeliChainPlant(HeliPlant):
         # validated by this fixture start at 101%. Govern inside that band,
         # not asymptotically at its edge: a first-order approach to exactly
         # 101.0 never quite reaches the minimum the powerplant gate tests.
-        target = 102.0 if running and self.systems.get("rotor_clutch_active") else 0.0
+        target = (float(getattr(self, "governed_rotor_pct", 102.0) or 102.0)
+                  if running and self.systems.get("rotor_clutch_active") else 0.0)
         if self.systems.get("rotor_brake_active"):
             target = 0.0
         self.rpm += (target - self.rpm) * min(1.0, dt / 8.0)
