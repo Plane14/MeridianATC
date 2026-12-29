@@ -940,7 +940,13 @@ class PoweredLiftFlight:
         # the field that settled in the countryside beyond it.
         dist_m = self._dist_nm(state)
         dist_m = dist_m * 1852.0 if dist_m is not None else None
-        brg = self._dest_bearing_true(state)
+        brg = None
+        if getattr(state, "has_position", False) and self.state.dest_lat:
+            try:
+                brg = float(state.bearing_to(self.state.dest_lat,
+                                             self.state.dest_lon))
+            except Exception:
+                brg = None
         closing = dist_m is not None
         # Deceleration schedule: thirty knots well out, walking pace over
         # the pad, zero inside thirty metres.

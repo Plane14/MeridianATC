@@ -682,13 +682,15 @@ def test_checklist_gates_can_be_relaxed_without_hiding_open_items_from_the_runne
 
 
 def test_takeoff_flap_retraction_waits_until_safely_airborne():
+    fo = _Harness()
+    fo.state = AutonomousState()
     item = SimpleNamespace(checks=(Check("flaps_index", "eq", 0),))
     runner = SimpleNamespace(running="takeoff",
                              _expected=lambda check: check.value)
     ground = SimpleNamespace(on_ground=True, altitude_agl_ft=0.0)
     airborne = SimpleNamespace(on_ground=False, altitude_agl_ft=500.0)
-    assert ChecklistsMixin._phase_condition_pending(runner, item, ground)
-    assert not ChecklistsMixin._phase_condition_pending(runner, item, airborne)
+    assert fo._phase_condition_pending(runner, item, ground)
+    assert not fo._phase_condition_pending(runner, item, airborne)
 
 
 def test_shutdown_cooldown_line_is_a_timed_hold_not_an_instant_answer():
