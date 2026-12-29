@@ -244,3 +244,12 @@
 2026-12-29T17:54:16+00:00 INFO launch chain 55: msfs-volocity NV86:NV34:3596:vfr,NV34:NV53:3596:vfr timeout=8609s
 2026-12-29T17:54:31+00:00 INFO coverage 9/72816 airports; reserved=10; legs=6; chains done/failed=0/50
 2026-12-29T17:59:31+00:00 INFO coverage 9/72816 airports; reserved=10; legs=6; chains done/failed=0/50
+2026-12-29T18:01:51+00:00 ERROR chain 52 failed: msfs-midnight exit=3 result={'altitude_ft': 0.0, 'checklists_done': ['before_start', 'preflight'], 'checklists_open': {}, 'complete': False, 'error': 'no meaningful no-sim progress for 1200s in preflight/', 'lat': 25.166077, 'leg_count': 2, 'leg_index': 0, 'legs': [], 'lon': 51.589824, 'ok': False, 'phase': 'preflight', 'seconds': 1486.716, 'touchdown_fpm': None, 'writes': 7847}
+2026-12-29T18:01:51+00:00 INFO reserved chain 56: msfs-midnight QA-0004:QA-0007,QA-0007:QA-0010
+2026-12-29T18:01:51+00:00 INFO launch chain 56: msfs-midnight QA-0004:QA-0007:2500:ifr,QA-0007:QA-0010:2500:vfr timeout=9204s
+2026-12-29T18:04:31+00:00 INFO coverage 9/72816 airports; reserved=10; legs=6; chains done/failed=0/51
+2026-12-29T18:07:02+00:00 ERROR chain 53 failed: msfs-do31 exit=3 result={'altitude_ft': 377.0, 'checklists_done': ['before_start', 'preflight'], 'checklists_open': {}, 'complete': False, 'error': 'no meaningful no-sim progress for 1200s in preflight/', 'lat': 55.553299, 'leg_count': 2, 'leg_index': 0, 'legs': [], 'lon': 38.150002, 'ok': False, 'phase': 'preflight', 'seconds': 1501.223, 'touchdown_fpm': None, 'writes': 55229}
+2026-12-29T18:07:06+00:00 INFO reserved chain 57: msfs-do31 UUBW:RU-0248,RU-0248:RU-0366
+2026-12-29T18:07:06+00:00 INFO launch chain 57: msfs-do31 UUBW:RU-0248:18000:ifr,RU-0248:RU-0366:18000:vfr timeout=9395s
+2026-12-29T18:09:31+00:00 INFO coverage 9/72816 airports; reserved=10; legs=6; chains done/failed=0/52
+2026-12-29T18:14:31+00:00 INFO coverage 9/72816 airports; reserved=10; legs=6; chains done/failed=0/52

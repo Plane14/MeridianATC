@@ -63,6 +63,20 @@ def adapter_for(model: str, director) -> AircraftAdapter | None:
         return BoeingAdapter(director, model=model)
     if model in _ROTOR_MODELS:
         return RotorcraftAdapter(director, model=model)
+    # No hand-written adapter knows this aircraft: the ported control
+    # profiles (LocalTC's reverse-engineered L:var/input-event bindings)
+    # cover the study-level MSFS add-ons that have none -- FSLabs's
+    # Airbus, Headwind's A330neo among them. Only a profile more specific
+    # than "stock" is worth the adapter; stock is the generic events the
+    # caller already uses.
+    try:
+        from .profile_data import profile_for
+        from .profiled import ProfiledAdapter
+        profile = profile_for("", model)
+        if profile is not None and profile.name.lower() != "stock":
+            return ProfiledAdapter(director, profile)
+    except Exception:
+        pass
     return None
 
 

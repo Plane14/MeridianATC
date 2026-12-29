@@ -1,0 +1,76 @@
+# The MSFS 2024 stock Airbus A350-900/-1000. Flaps by the handle (FLAPS_SET); VFE per configuration from the A350's
+# limitations. Mapped against the sim on 2026-10-08 (localtc debug aircraft / hands).
+[aircraft]
+name = "Airbus A350"
+match = ["A350", "A359", "A35K"]
+# Neither shows in the sim's variables: the APU reads 100% from the gate to the gate ("Getting the APU going" sent nothing,
+# it was taken as running already, and the engines stopped left the aircraft dark), the seatbelt sign always off.
+unread = ["apu_pct", "seatbelt"]
+flaps = "set"
+detents = ["up", "1", "2", "3", "full"]
+aliases = { "one plus f" = "1", "1 plus f" = "1", "1+f" = "1", "config full" = "full", "zero" = "up", "0" = "up" }
+vfe = [0, 255, 212, 195, 186]
+first_detent_ground = "1+F"
+speed_check_kt = 100
+rollout_call_kt = 70
+spoilers = true
+landing_detent = "3"
+reversers = true
+ceiling_ft = 43100
+
+# The landing lights ignore LANDING_LIGHTS_SET: the switch's input event (1 on, 0 off).
+[actions.light_landing]
+input = "AIRLINER_LIGHTS_EXT_LANDING"
+on = 1
+off = 0
+
+# The FCU ignores the autopilot key events: its knobs turn a step at a time (sim_bridge/knob.py).
+[actions.heading]
+knob = "AIRLINER_FCU_HDG_KNOB"
+
+[actions.speed]
+knob = "AIRLINER_FCU_SPD_KNOB"
+
+[actions.altitude]
+knob = "AIRLINER_FCU_ALT_KNOB"
+step = 1000
+
+# Pushed once the new altitude shows, in the air: the climb or descent managed.
+[actions.altitude_push]
+input = "AIRLINER_FCU_ALT_KNOB_PUSH"
+on = 1
+
+# The first officer's baro knob: pulled for STD, pushed back to QNH (the altimeter itself by KOHLSMAN_SET).
+[actions.altimeter_std]
+input = "AIRLINER_EFIS_QNH_PRESSURE_SELECTOR_LEFT_PULL, AIRLINER_EFIS_QNH_PRESSURE_SELECTOR_RIGHT_PULL"
+on = 1
+
+[actions.altimeter_qnh]
+input = "AIRLINER_EFIS_QNH_PRESSURE_SELECTOR_LEFT_PUSH, AIRLINER_EFIS_QNH_PRESSURE_SELECTOR_RIGHT_PUSH"
+on = 1
+
+[actions.seatbelt]
+input = "AIRLINER_SIGNS_SEAT_BELTS"
+on = 1
+off = 0
+
+# The APU: master on, then start, and its bleed on the air panel. From the aircraft's own list of input events
+# (2026-12-18); not yet tried in the sim.
+[actions.apu_start]
+input = "AIRLINER_APU_MASTER_SWITCH, AIRLINER_APU_START"
+on = 1
+
+[actions.apu_stop]
+input = "AIRLINER_APU_MASTER_SWITCH"
+on = 1
+off = 0
+
+[actions.apu_bleed_on]
+input = "AIRLINER_AIR_APU_BLEED"
+on = 1
+off = 0
+
+[actions.apu_bleed_off]
+input = "AIRLINER_AIR_APU_BLEED"
+on = 1
+off = 0
