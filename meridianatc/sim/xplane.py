@@ -1909,6 +1909,7 @@ class XPlaneSource:
             self._last_geo = (state.latitude, state.longitude, now)
         state.relocated = now < self._relocated_until
         self._controls.tick_starters()
+        self._controls.tick_prop_levers()
         return state
 
     def read_now(self, attribute):

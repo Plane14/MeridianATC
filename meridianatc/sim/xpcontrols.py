@@ -16,8 +16,11 @@ leaves a working yoke, not a dead one.
 
 from __future__ import annotations
 
+import logging
 import math
 import time
+
+log = logging.getLogger(__name__)
 
 AP = "sim/cockpit2/autopilot/"
 HSI = "sim/cockpit2/radios/actuators/HSI_source_select_pilot"
@@ -231,6 +234,8 @@ class XPlaneControls:
         self._last_collective_ratio: float | None = None
         # Active sustained starter holds keyed by 0-based engine index -> release deadline.
         self._starter_until: dict[int, float] = {}
+        self._prop_lever_native: dict[int, float] = {}
+        self._prop_lever_at = 0.0
 
     def clear(self):
         self.pending.clear()
@@ -400,14 +405,27 @@ class XPlaneControls:
             # blue levers; their dedicated control paths own them.
             return ok
         if ratio <= 0.01:
+            self._prop_lever_native.pop(index, None)
             ok = self.source._dref(
                 f"{ACT}prop_rotation_speed_rad_sec[{index}]", 0.0) and ok
             return self.source._dref(f"{ACT}prop_mode[{index}]", 0) and ok
+        self._prop_lever_native[index] = ratio
+        return self._write_prop_governor(index, ratio) and ok
+
+    def _write_prop_governor(self, index, ratio) -> bool:
+        """The lever's half that the governor listens to: mode plus the
+        requested speed in radians/second."""
         lo, hi = self._prop_speed_range(index)
         target = lo + ratio * (hi - lo)
-        ok = self.source._dref(f"{ACT}prop_mode[{index}]", 1) and ok
-        return self.source._dref(
+        ok = self.source._dref(f"{ACT}prop_mode[{index}]", 1)
+        written = self.source._dref(
             f"{ACT}prop_rotation_speed_rad_sec[{index}]", target) and ok
+        if not written:
+            # The write the governor listens to refused: say so once per
+            # lever movement rather than discovering it from the blades.
+            log.warning("prop lever %d: governor channel write failed "
+                        "(mode/rad_sec, target %.0f rad/s)", index + 1, target)
+        return written
 
     def _pitch_range(self, index):
         """The pitch stops for a prop, as the .acf publishes."""
@@ -439,6 +457,29 @@ class XPlaneControls:
                 for i in range(16)
                 if (val := self.source._values.get(f"prop_type{i}")) is not None
             )
+
+    def tick_prop_levers(self) -> None:
+        """Re-write the constant-speed governor channels while a lever is set.
+
+        X-Plane re-reads its own inputs under a cockpit2 actuator write --
+        the live Baron drew both blue levers full forward and still governed
+        coarse at 1300 rpm: the one-shot mode/requested-speed writes had not
+        survived to the governor. Where the lever sits is this program's
+        decision for as long as it is set, so the write is repeated, the
+        same contract the throttle channels already keep.
+        """
+        if not self._prop_lever_native:
+            return
+        now = time.monotonic()
+        if now - self._prop_lever_at < 0.5:
+            return
+        self._prop_lever_at = now
+        for index, ratio in list(self._prop_lever_native.items()):
+            try:
+                self._write_prop_governor(index, ratio)
+                self.source._dref(f"{ACT}prop_ratio[{index}]", ratio)
+            except Exception:
+                log.debug("prop governor refresh failed", exc_info=True)
 
     def tick_starters(self) -> None:
         """Maintain active sustained starter cranks and release when running or expired."""
@@ -743,6 +784,12 @@ class XPlaneControls:
                     # and constant-speed governing, which is what trapped the
                     # live King Air's blades at the 45-degree feather stop.
                     self.release_override("override_prop_pitch")
+                    # One line per lever movement, not per tick: the live
+                    # Baron lugged at 1300 rpm against coarse blades with
+                    # every lever drawn forward, and the log said nothing
+                    # about which channel the write had taken.
+                    log.info("prop lever %d -> %.0f%% (prop_type %s)",
+                             index + 1, value, prop_type)
                     return self._native_prop_lever(
                         index, value / 100, prop_type)
                 if flag:
