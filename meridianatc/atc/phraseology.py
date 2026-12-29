@@ -396,7 +396,10 @@ class Phraseology:
         if self.region != "metric":
             return self.alt(feet, transition)
         metres = int(round(float(feet) * 0.3048 / 50.0) * 50)
-        return f"{sp.altitude(metres, self.digit_dialect, 10 ** 6)} metres"
+        # ``sp.altitude`` is a feet/flight-level renderer and quantizes to
+        # whole hundreds. Metric levels are published in fifty-metre steps,
+        # so say the exact rounded figure instead of rounding 750 to 800.
+        return f"{sp.cardinal(metres)} metres"
 
     # The field or sector whose airspace decides how a frequency is said
     # (channels.spoken_channel): set by language.phraseology_for. Empty, a
