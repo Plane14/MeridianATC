@@ -214,13 +214,18 @@ class TakeoffLandingMixin:
         if asked and airport is not None:
             ends = {normalize_runway(name) for name, _hdg, _rw
                     in self.navdb.runway_ends(airport.ident)}
-            # A runway the field does not have is not granted: the ask is
-            # ignored and the wind's runway is used instead -- clearing
-            # somebody for takeoff on pavement that does not exist is how
-            # the request for a 36 at a field with one strip reads as
-            # approved.
             if ends and normalize_runway(str(asked)) not in ends:
-                asked = None
+                # A runway the field does not have is not granted, and it is
+                # not silently ignored either: a pilot holding short of
+                # pavement that does not exist is lost, and the tower knows
+                # its runways -- the correction names the one in use so the
+                # answer is the way out of the mistake. No takeoff clearance
+                # rides on a runway nobody is at.
+                in_use = (session.departure_runway
+                          or self._departure_runway(airport, weather))
+                return Reply(
+                    p.no_such_runway(session.aircraft, str(asked), in_use),
+                    station)
         runway = (
             session.departure_runway
             or asked

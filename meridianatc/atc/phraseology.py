@@ -2521,6 +2521,19 @@ class Phraseology:
         return _join(aircraft.spoken(True), "you are on the ground",
                      "say intentions") + "."
 
+    def no_such_runway(self, aircraft: Aircraft, runway: str,
+                       in_use: str = "") -> str:
+        """The correction when a pilot names pavement the field does not
+        have -- "32R" at Calgary. Said plain, with the runway in use so
+        the answer is the way out of the mistake and not only the mistake
+        (a pilot holding short of a runway that does not exist is lost,
+        not slow)."""
+        parts = [aircraft.spoken(True),
+                 f"there is no runway {self.rwy(runway)} at this airport"]
+        if in_use:
+            parts.append(f"runway in use {self.rwy(in_use)}")
+        return _join(*parts) + "."
+
     def already_cleared_for_takeoff(self, aircraft: Aircraft, runway: str) -> str:
         return _join(aircraft.spoken(True), "you are already cleared for takeoff",
                      f"runway {self.rwy(runway)}") + "."

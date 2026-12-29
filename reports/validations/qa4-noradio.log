@@ -1,0 +1,94 @@
+LOG meridianatc.security.secrets: DPAPI is unavailable on this platform; secrets are stored in an owner-only file instead
+  [info] Loading voices...
+  [info] Ready.
+  [info] No simulator, so placing the aircraft at QA-0004.
+  [info] Flight NOS9999 (Moonflower niner niner niner niner) at QA-0004, destination OTBD.
+LOG meridianatc.atc.autonomous._shared: Aircraft MDNT: estimated range 450 NM
+LOG meridianatc.atc.autonomous.powered_lift: powered-lift stage: preflight
+  [info] Understanding: rules only.
+LOG meridianatc.engine._shared: state trace: full snapshot
+LOG meridianatc.integrations.gwscenery: gateway: OTBD pack installed (160 kb)
+LOG meridianatc.integrations.xpground: OTBD: 73 stands and 283 taxi nodes from apt.dat
+ground layout OTBD: 73 stands, 283 taxi nodes
+LOG meridianatc.engine._shared: state trace: 1 parameter changes
+LOG meridianatc.engine._shared: state trace: 1 parameter changes
+LOG meridianatc.engine._shared: state trace: 1 parameter changes
+weather: no METAR within reach of QA-0004; calm
+  [info] Flight NOS9999 (Moonflower niner niner niner niner) at QA-0004, destination OTBD.
+LOG meridianatc.atc.autonomous._shared: Aircraft MDNT: estimated range 450 NM
+LOG meridianatc.atc.autonomous.powered_lift: powered-lift stage: preflight
+LOG meridianatc.atc.autofly: autofly: 35 profile(s) loaded
+LOG meridianatc.atc.autofly: autofly: no profile for 'Archer Midnight' (MDNT); flying it as Bell Boeing V-22 Osprey (class match)
+rules first=ifr config=ifr session=ifr
+LOG meridianatc.atc.autonomous._shared: Aircraft MDNT: estimated range 450 NM
+LOG meridianatc.atc.autonomous.powered_lift: powered-lift stage: preflight
+  [info] Autonomous flight started
+  [info] First Officer flying
+engage: True (ok)
+scenario=qa4-noradio aircraft=MDNT legs=QA-0004:OTBD:2500:ifr
+=== phase preflight sub=systems t=0s pos=25.1661,51.5898 alt=0 ias=0 hdg=0
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 0.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.atc.autonomous._shared: chain: phase=preflight sub=systems gs=0.0kt lat=25.16608 lon=51.58982 parkbrake=True trap=None thr=0.00
+LOG meridianatc.engine._shared: state trace: 227 parameter changes
+  [info] ground handling: nothing connected
+  [info] The radio has no power: nothing is heard and nothing goes out until the battery and the avionics are on.
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 0.0 gnd 1 ap 0 wind 0@0
+  .. preflight/systems pos=25.1661,51.5898 ias=0 alt=0 vs=0 hdg=0 lever=0.00 brake=0.00 park=True blk=False inb=False contacts=0 cto=False rej=False sph=preflight aligned=False eng=False pend=None/None elev=0.00 pitch=0.0 card=preflight open=- defr=0 act=preflight writes=21 chk=preflight/preflight/queued:{'en': 'Weight, balance and performance'} idx=1 obj=False/False since=1.1/1.1 done=[] open={} eo=(12, 12) cls=powered_lift proc=None defd=[] e1=(False,0.0,0.0) e2=(False,0.0,0.0) xpdr=1
+LOG meridianatc.engine._shared: state trace: 1 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 0.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 1 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 0.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 1 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 0.0 gnd 1 ap 0 wind 0@0
+  .. preflight/systems pos=25.1661,51.5898 ias=0 alt=0 vs=0 hdg=0 lever=0.00 brake=0.00 park=True blk=False inb=False contacts=0 cto=False rej=False sph=preflight aligned=False eng=False pend=None/None elev=0.00 pitch=0.0 card=preflight open=- defr=0 act=preflight writes=81 chk=preflight/preflight/queued:{'en': 'Lights and pitot and static ports'} idx=5 obj=False/False since=1.2/1.2 done=[] open={} eo=(12, 12) cls=powered_lift proc=None defd=[] e1=(False,0.0,0.0) e2=(False,0.0,0.0) xpdr=1
+LOG meridianatc.engine._shared: state trace: 1 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 0.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 1 parameter changes
+  [info] The radio has power.
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 72 parameter changes
+LOG meridianatc.atc.autonomous._shared: Autonomous phase: preflight -> request_clearance (deterministic)
+  [info] Autonomous: request_clearance
+LOG meridianatc.atc.autonomous.powered_lift: powered-lift stage: clearance
+=== phase request_clearance sub= t=34s pos=25.1661,51.5898 alt=0 ias=0 hdg=0
+  .. request_clearance/ pos=25.1661,51.5898 ias=0 alt=0 vs=0 hdg=0 lever=0.00 brake=0.00 park=True blk=False inb=False contacts=0 cto=False rej=False sph=preflight aligned=False eng=True pend=None/None elev=0.00 pitch=0.0 card=- open=- defr=0 act=- writes=196 chk=//:- idx=? obj=?/? since=1.7/3.8 done=['before_start', 'preflight'] open={} eo=(0, 12) cls=powered_lift proc=None defd=[] e1=(True,18.6,55.7) e2=(True,18.6,55.7) xpdr=1
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 46 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 37 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 37 parameter changes
+  .. request_clearance/ pos=25.1661,51.5898 ias=0 alt=0 vs=0 hdg=0 lever=0.00 brake=0.00 park=True blk=False inb=False contacts=0 cto=False rej=False sph=preflight aligned=False eng=True pend=None/None elev=0.00 pitch=0.0 card=- open=- defr=0 act=- writes=373 chk=//:- idx=? obj=?/? since=16.7/18.9 done=['before_start', 'preflight'] open={} eo=(0, 12) cls=powered_lift proc=None defd=[] e1=(True,21.9,65.6) e2=(True,21.9,65.6) xpdr=1
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 37 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 37 parameter changes
+LOG meridianatc.atc.autonomous._shared: chain: phase=request_clearance sub= gs=0.0kt lat=25.16608 lon=51.58982 parkbrake=True trap=None thr=0.00
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 37 parameter changes
+  .. request_clearance/ pos=25.1661,51.5898 ias=0 alt=0 vs=0 hdg=0 lever=0.00 brake=0.00 park=True blk=False inb=False contacts=0 cto=False rej=False sph=preflight aligned=False eng=True pend=None/None elev=0.00 pitch=0.0 card=- open=- defr=0 act=- writes=550 chk=//:- idx=? obj=?/? since=31.7/33.9 done=['before_start', 'preflight'] open={} eo=(0, 12) cls=powered_lift proc=None defd=[] e1=(True,22.0,66.0) e2=(True,22.0,66.0) xpdr=1
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 37 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 37 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 37 parameter changes
+  .. request_clearance/ pos=25.1661,51.5898 ias=0 alt=0 vs=0 hdg=0 lever=0.00 brake=0.00 park=True blk=False inb=False contacts=0 cto=False rej=False sph=preflight aligned=False eng=True pend=None/None elev=0.00 pitch=0.0 card=- open=- defr=0 act=- writes=727 chk=//:- idx=? obj=?/? since=46.8/48.9 done=['before_start', 'preflight'] open={} eo=(0, 12) cls=powered_lift proc=None defd=[] e1=(True,22.0,66.0) e2=(True,22.0,66.0) xpdr=1
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 37 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 37 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 37 parameter changes
+  .. request_clearance/ pos=25.1661,51.5898 ias=0 alt=0 vs=0 hdg=0 lever=0.00 brake=0.00 park=True blk=False inb=False contacts=0 cto=False rej=False sph=preflight aligned=False eng=True pend=None/None elev=0.00 pitch=0.0 card=- open=- defr=0 act=- writes=904 chk=//:- idx=? obj=?/? since=61.9/64.0 done=['before_start', 'preflight'] open={} eo=(0, 12) cls=powered_lift proc=None defd=[] e1=(True,22.0,66.0) e2=(True,22.0,66.0) xpdr=1
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 37 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 37 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 37 parameter changes
+  .. request_clearance/ pos=25.1661,51.5898 ias=0 alt=0 vs=0 hdg=0 lever=0.00 brake=0.00 park=True blk=False inb=False contacts=0 cto=False rej=False sph=preflight aligned=False eng=True pend=None/None elev=0.00 pitch=0.0 card=- open=- defr=0 act=- writes=1081 chk=//:- idx=? obj=?/? since=76.9/79.0 done=['before_start', 'preflight'] open={} eo=(0, 12) cls=powered_lift proc=None defd=[] e1=(True,22.0,66.0) e2=(True,22.0,66.0) xpdr=1
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 37 parameter changes
+LOG meridianatc.atc.autonomous._shared: telem: lat 25.16608 lon 51.58982 hdg 0 trk 0 gs 0.0 ias 0 vs +0 alt 0 agl 0 pitch +0.0 bank +0.0 thr 0% v 24.0 gnd 1 ap 0 wind 0@0
+LOG meridianatc.engine._shared: state trace: 37 parameter changes

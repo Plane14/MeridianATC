@@ -1,13 +1,13 @@
 # Worldwide no-sim chained-flight campaign
 
-Snapshot: 2026-12-29T18:34:32+00:00
+Snapshot: 2026-12-29T18:39:32+00:00
 
 - Airport coverage: **9 / 72816**
 - Reserved in active chains: 10
 - Completed legs: 6
-- Chains complete/failed: 0 / 56
-- Airport attempts/failures: 121 / 53
-- Active chains: 40, 58, 59, 60, 61
+- Chains complete/failed: 0 / 57
+- Airport attempts/failures: 123 / 54
+- Active chains: 40, 59, 60, 61, 62
 
 Real-time rule: no virtual-time acceleration; every child leg is flown by an independent wall-clock process.
 
@@ -17,7 +17,7 @@ Real-time rule: no virtual-time acceleration; every child leg is flown by an ind
 |---|---:|---:|---:|---:|---|
 | msfs-joby | FVIO | 2 | 4 | 0/8 | exit=3 result={'altitude_ft': 4770.0, 'checklists_done': ['before_start', 'preflight'], 'checklists_open': {}, 'complete': False, 'error': 'no meaningful no-sim progress for 1200s in preflight/', 'lat': -17.674238, 'leg_count': 2, 'leg_index': 0, 'legs': [], 'lon': 30.742022, 'ok': False, 'phase': 'preflight', 'seconds': 1486.351, 'touchdown_fpm': None, 'writes': 7835} |
 | msfs-midnight | QA-0004 | 2 | 3 | 0/9 | exit=3 result={'altitude_ft': 0.0, 'checklists_done': ['before_start', 'preflight'], 'checklists_open': {}, 'complete': False, 'error': 'no meaningful no-sim progress for 1200s in preflight/', 'lat': 25.166077, 'leg_count': 2, 'leg_index': 0, 'legs': [], 'lon': 51.589824, 'ok': False, 'phase': 'preflight', 'seconds': 1485.668, 'touchdown_fpm': None, 'writes': 7877} |
-| msfs-volocity | NV86 | 2 | 3 | 0/17 | exit=3 result={'altitude_ft': 2037.0, 'checklists_done': ['after_start', 'before_start', 'before_takeoff', 'preflight'], 'checklists_open': {}, 'complete': False, 'error': 'no meaningful no-sim progress for 1200s in holding_short/', 'lat': 36.132624, 'leg_count': 2, 'leg_index': 0, 'legs': [], 'lon': -115.135511, 'ok': False, 'phase': 'holding_short', 'seconds': 1257.884, 'touchdown_fpm': None, 'writes': 79906} |
+| msfs-volocity | NV86 | 2 | 3 | 0/18 | exit=3 result={'altitude_ft': 2037.0, 'checklists_done': ['after_start', 'before_start', 'before_takeoff', 'preflight'], 'checklists_open': {}, 'complete': False, 'error': 'no meaningful no-sim progress for 1200s in holding_short/', 'lat': 36.132624, 'leg_count': 2, 'leg_index': 0, 'legs': [], 'lon': -115.135511, 'ok': False, 'phase': 'holding_short', 'seconds': 1257.896, 'touchdown_fpm': None, 'writes': 79819} |
 | msfs-do31 | UUBW | 0 | 0 | 0/18 | exit=3 result={'altitude_ft': 377.0, 'checklists_done': ['before_start', 'preflight'], 'checklists_open': {}, 'complete': False, 'error': 'no meaningful no-sim progress for 1200s in preflight/', 'lat': 55.553299, 'leg_count': 2, 'leg_index': 0, 'legs': [], 'lon': 38.150002, 'ok': False, 'phase': 'preflight', 'seconds': 1500.764, 'touchdown_fpm': None, 'writes': 55262} |
 | msfs-jetson | UUBW | 0 | 0 | 0/0 |  |
 | xp12-alia | KDEN | 0 | 0 | 0/4 | exit=-15 result=missing |
@@ -26,10 +26,11 @@ Real-time rule: no virtual-time acceleration; every child leg is flown by an ind
 
 | Chain | Aircraft | Status | Created | Finished | Error |
 |---:|---|---|---|---|---|
+| 62 | msfs-volocity | running | 2026-12-29T18:36:32+00:00 |  |  |
 | 61 | msfs-do31 | running | 2026-12-29T18:32:12+00:00 |  |  |
 | 60 | msfs-midnight | running | 2026-12-29T18:26:52+00:00 |  |  |
 | 59 | msfs-joby | running | 2026-12-29T18:16:41+00:00 |  |  |
-| 58 | msfs-volocity | running | 2026-12-29T18:15:21+00:00 |  |  |
+| 58 | msfs-volocity | failed | 2026-12-29T18:15:21+00:00 | 2026-12-29T18:36:29+00:00 | exit=3 result={'altitude_ft': 2037.0, 'checklists_done': ['after_start', 'before_start', 'before_takeoff', 'preflight'], 'checklists_open': {}, 'complete': False, 'error': 'no meaningful no-sim progress for 1200s in holding_short/', 'lat': 36.132624, 'leg_count': 2, 'leg_index': 0, 'legs': [], 'lon': -115.135511, 'ok': False, 'phase': 'holding_short', 'seconds': 1257.896, 'touchdown_fpm': None, 'writes': 79819} |
 | 57 | msfs-do31 | failed | 2026-12-29T18:07:06+00:00 | 2026-12-29T18:32:11+00:00 | exit=3 result={'altitude_ft': 377.0, 'checklists_done': ['before_start', 'preflight'], 'checklists_open': {}, 'complete': False, 'error': 'no meaningful no-sim progress for 1200s in preflight/', 'lat': 55.553299, 'leg_count': 2, 'leg_index': 0, 'legs': [], 'lon': 38.150002, 'ok': False, 'phase': 'preflight', 'seconds': 1500.764, 'touchdown_fpm': None, 'writes': 55262} |
 | 56 | msfs-midnight | failed | 2026-12-29T18:01:51+00:00 | 2026-12-29T18:26:47+00:00 | exit=3 result={'altitude_ft': 0.0, 'checklists_done': ['before_start', 'preflight'], 'checklists_open': {}, 'complete': False, 'error': 'no meaningful no-sim progress for 1200s in preflight/', 'lat': 25.166077, 'leg_count': 2, 'leg_index': 0, 'legs': [], 'lon': 51.589824, 'ok': False, 'phase': 'preflight', 'seconds': 1485.668, 'touchdown_fpm': None, 'writes': 7877} |
 | 55 | msfs-volocity | failed | 2026-12-29T17:54:16+00:00 | 2026-12-29T18:15:18+00:00 | exit=3 result={'altitude_ft': 2037.0, 'checklists_done': ['after_start', 'before_start', 'before_takeoff', 'preflight'], 'checklists_open': {}, 'complete': False, 'error': 'no meaningful no-sim progress for 1200s in holding_short/', 'lat': 36.132624, 'leg_count': 2, 'leg_index': 0, 'legs': [], 'lon': -115.135511, 'ok': False, 'phase': 'holding_short', 'seconds': 1257.884, 'touchdown_fpm': None, 'writes': 79906} |
@@ -45,7 +46,6 @@ Real-time rule: no virtual-time acceleration; every child leg is flown by an ind
 | 45 | msfs-do31 | failed | 2026-12-29T16:26:30+00:00 | 2026-12-29T16:51:44+00:00 | exit=3 result={'altitude_ft': 377.0, 'checklists_done': ['before_start', 'preflight'], 'checklists_open': {}, 'complete': False, 'error': 'no meaningful no-sim progress for 1200s in preflight/', 'lat': 55.553299, 'leg_count': 2, 'leg_index': 0, 'legs': [], 'lon': 38.150002, 'ok': False, 'phase': 'preflight', 'seconds': 1500.041, 'touchdown_fpm': None, 'writes': 55279} |
 | 44 | msfs-do31 | failed | 2026-12-29T16:01:24+00:00 | 2026-12-29T16:26:29+00:00 | exit=3 result={'altitude_ft': 377.0, 'checklists_done': ['before_start', 'preflight'], 'checklists_open': {}, 'complete': False, 'error': 'no meaningful no-sim progress for 1200s in preflight/', 'lat': 55.553299, 'leg_count': 2, 'leg_index': 0, 'legs': [], 'lon': 38.150002, 'ok': False, 'phase': 'preflight', 'seconds': 1500.725, 'touchdown_fpm': None, 'writes': 55274} |
 | 43 | msfs-volocity | failed | 2026-12-29T16:01:24+00:00 | 2026-12-29T17:11:46+00:00 | exit=-15 result={'legs': [{'checklists_done': ['after_landing', 'after_start', 'after_takeoff', 'approach', 'before_landing', 'before_start', 'before_takeoff', 'cruise', 'descent', 'preflight', 'shutdown'], 'checklists_open': {}, 'destination': '3NV1', 'index': 0, 'origin': 'KLAS', 'seconds': 552.58, 'status': 'done', 'touchdown': {'fpm': -121.45843184569823, 'ias_kt': 28.11157369745642, 'lat': 36.08493637978254, 'lon': -115.13628697924065, 'seconds': 538.947}, 'writes': 29904}, {'checklists_done': ['after_landing', 'after_start', 'after_takeoff', 'approach', 'before_landing', 'before_start', 'before_takeoff', 'cruise', 'descent', 'preflight', 'shutdown'], 'checklists_open': {}, 'destination': 'NV86', 'index': 1, 'origin': '3NV1', 'seconds': 860.753, 'status': 'done', 'touchdown': {'fpm': -121.48874213158663, 'ias_kt': 28.111626144129794, 'lat': 36.16023058837623, 'lon': -115.13239922277671, 'seconds': 503.1}, 'writes': 26846}]} |
-| 42 | msfs-joby | failed | 2026-12-29T16:01:24+00:00 | 2026-12-29T17:11:46+00:00 | exit=-15 result={'legs': [{'checklists_done': ['after_landing', 'after_start', 'after_takeoff', 'approach', 'before_landing', 'before_start', 'before_takeoff', 'cruise', 'descent', 'preflight', 'shutdown'], 'checklists_open': {}, 'destination': 'FVCP', 'index': 0, 'origin': 'FVHA', 'seconds': 2284.297, 'status': 'done', 'touchdown': {'fpm': -59.801068841550745, 'ias_kt': 9.966675671520697, 'lat': -17.75164935150222, 'lon': 30.924426707696966, 'seconds': 2270.693}, 'writes': 33854}]} |
 
 ## Most repeated airport failures
 
