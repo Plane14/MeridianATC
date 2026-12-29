@@ -436,6 +436,11 @@ class Plant:
             if self.autothrottle and self.ap:
                 lever = max(0.0, min(1.0, 0.45 + (self.spd_bug - self.ias)
                                      * 0.05))
+                # The simple servos move the lever they own. Leaving the
+                # lever at the FO's last manual hundred percent while the
+                # autothrottle secretly flies idle made validation logs
+                # claim full power through a stall.
+                self.lever = lever
             drag = 1.5 * (self.ias / self.vref) ** 2 * (
                 1.0 + 0.25 * self.flaps + (0.1 if self.gear else 0.0))
             power_scale = getattr(self, "power_scale", 1.0)
@@ -478,7 +483,20 @@ class PlantDirector:
         return lambda *a, **k: True
 
     def autopilot(self, on=True):
+        was_on = self.p.ap
         self.p.ap = bool(on)
+        if on and not was_on:
+            # Engagement captures the state the crew hands over. Without a
+            # later mode write, a fixture born with a zero speed/vertical-speed
+            # bug otherwise interprets the first AP click as "stop climbing
+            # and slow to zero" -- an artifact no transport autopilot has.
+            if float(getattr(self.p, "spd_bug", 0.0) or 0.0) <= 1.0:
+                self.p.spd_bug = max(float(self.p.ias or 0.0),
+                                     float(self.p.stall_kt or 0.0) * 1.2)
+            if self.p.alt_bug is None and not self.p.vs_mode \
+                    and abs(float(self.p.vs or 0.0)) > 100.0:
+                self.p.vs_bug = float(self.p.vs)
+                self.p.vs_mode = True
         return True
 
     def heading(self, degrees):

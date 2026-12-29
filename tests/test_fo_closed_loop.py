@@ -309,6 +309,23 @@ def test_a_climb_under_the_transport_gate_still_comes_clean():
     assert plant.flaps == 0
 
 
+def test_no_sim_autopilot_engagement_captures_speed_and_climb():
+    """A premature or early AP click must not mean zero speed/zero VS."""
+    from flight_plant import Plant, PlantDirector
+
+    plant = Plant(50.0, 6.0, 1000.0, 90.0, 0.0, stall_kt=115.0,
+                  autothrottle=True)
+    plant.on_ground = False
+    plant.ias = 250.0
+    plant.vs = 800.0
+    director = PlantDirector(plant)
+    assert plant.spd_bug == 0.0
+    director.autopilot(True)
+    assert plant.spd_bug == 250.0
+    assert plant.vs_bug == 800.0
+    assert plant.vs_mode
+
+
 def test_a_climb_retracts_a_stale_flap_ask_even_when_telemetry_says_clean():
     """The live Baron climb logged ``flaps 1.00/0`` all the way to 10,000
     ft: the takeoff ask was still recorded while the telemetry read the
