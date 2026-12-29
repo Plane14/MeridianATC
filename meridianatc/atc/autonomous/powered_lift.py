@@ -894,6 +894,13 @@ class PoweredLiftFlight:
         self._gov_throttle_set = False
         d.elevator(max(-0.25, min(0.25, (ias - 45.0) * 0.005)))
         d.aileron(max(-0.25, min(0.25, -float(getattr(state, "bank_deg", 0.0) or 0.0) * 0.03)))
+        if getattr(state, "on_ground", False):
+            # Touchdown during the conversion or the clearance hold is a
+            # landing that has already happened: the landing stage owns
+            # the rollout and shutdown from here, whatever the radio
+            # state is.
+            self._goto("landing")
+            return
         ready_to_land = (
             (ias <= 45.0 and ratio >= 0.90)
             or (agl <= 80.0 and ratio >= 0.70)
