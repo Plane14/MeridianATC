@@ -963,21 +963,28 @@ class PhasesGroundMixin:
         started = getattr(self, "_unmapped_vacate_at", None)
         if started is None:
             self._unmapped_vacate_at = now
-            self._unmapped_vacate_hdg = ((state.heading_true or 0.0) + 65.0) % 360.0
+            # Turn toward the side the aeroplane is already on. The old
+            # fixed right turn could first carry a left-of-centreline
+            # arrival back across the pavement it was meant to leave.
+            off0 = self._centreline_offset_m(state)
+            side = 1.0 if off0 is None or off0 >= 0.0 else -1.0
+            self._unmapped_vacate_hdg = (
+                (state.heading_true or 0.0) + side * 65.0) % 360.0
             self._emit("info", "No stand route at the field; vacating the "
                        "runway clear of the centreline",
                        "autonomous.taxi_in.unmapped_vacate")
             started = now
         elapsed = now - started
-        if elapsed < 15.0:
-            # Turn away from the strip through the normal taxi servo. The
-            # servo owns speed as well as nosewheel demand; raw low throttle
-            # plus a fixed steering input merely pivots a heavy aeroplane in
-            # place without ever buying lateral distance.
+        if elapsed < 180.0:
+            # Hold one fixed vacate heading until the centreline margin is
+            # made. Restarting the manoeuvre after a timer added another
+            # 65 degrees every minute, so the aeroplane wound a tightening
+            # circle beside the strip instead of taxiing away from it.
+            # Six knots is still a cautious off-runway taxi speed but buys
+            # enough lateral distance inside a real-time validation leg.
             self._steer(state, float(getattr(
-                self, "_unmapped_vacate_hdg", state.heading_true or 0.0)), 4.0)
-        elif elapsed < 55.0:
-            self._steer(state, (state.heading_true or 0.0) % 360.0, 4.0)
+                self, "_unmapped_vacate_hdg", state.heading_true or 0.0)),
+                6.0)
         else:
             self._stop(state)
             if hasattr(self.director, "steering"):
