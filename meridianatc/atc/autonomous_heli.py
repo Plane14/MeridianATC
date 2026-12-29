@@ -5074,8 +5074,9 @@ class RotorcraftFlight:
             # -- cyclic lateral: bank-to-turn in cruise + drift/roll damping ----
             lat = self._lateral_trim_axis(state)
             lat_base = lat
-            if airborne and ias >= 25.0 and self.state.stage in (
-                    "departure", "climb", "cruise", "descent"):
+            if airborne and ias >= 25.0 and (self.state.stage in (
+                    "departure", "climb", "cruise", "descent")
+                    or (self.state.stage == "approach" and ias >= 30.0)):
                 # Coordinated bank-to-turn on turns > 5 deg, damped on roll rate.
                 bank_want = _clamp(hdg_err * 0.7, -20.0, 20.0) if abs(hdg_err) > 5.0 else 0.0
                 raw_hdg_t = getattr(state, "heading_true", None)
@@ -5171,7 +5172,7 @@ class RotorcraftFlight:
                 gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
                 ff_pedal = 0.0
                 if airborne and self.state.stage in (
-                        "departure", "climb", "cruise", "descent") \
+                        "departure", "climb", "cruise", "descent", "approach") \
                         and ias >= 30.0:
                     # Anti-torque is not a hover-only requirement. Collective
                     # torque is present for the whole flight; without the same
@@ -5180,9 +5181,10 @@ class RotorcraftFlight:
                     # nose and even a modest course correction takes minutes.
                     ff_pedal = _torque_feedforward_axis(
                         self, state, float(coll or 0.0))
-                if airborne and (self.state.stage in (
-                        "hover", "approach", "landing", "taxi")
-                        or (self.state.stage == "departure" and ias < 30.0)):
+                precision_stage = self.state.stage in ("hover", "landing", "taxi") \
+                    or (self.state.stage == "approach" and ias < 30.0) \
+                    or (self.state.stage == "departure" and ias < 30.0)
+                if airborne and precision_stage:
                     # The capture's learned anti-torque trim remains the
                     # steady pedal the rotor needs after the capture ends.
                     # Dropping it at the hover handoff made the post-liftoff
@@ -5232,8 +5234,12 @@ class RotorcraftFlight:
                         demand = int(_clamp(pid_out + ff_pedal,
                                             -pedal_max, pedal_max))
                     else:
+                        forward_bank_turn = airborne and ias >= 25.0 \
+                            and self.state.stage in (
+                                "departure", "climb", "cruise", "descent", "approach")
+                        pedal_heading_gain = 0.0 if forward_bank_turn else PEDAL_DEG_PER_AXIS
                         demand = int(_clamp(
-                            PEDAL_DEG_PER_AXIS * err + ff_pedal, -pedal_max, pedal_max))
+                            pedal_heading_gain * err + ff_pedal, -pedal_max, pedal_max))
                     demand = int(_clamp(demand * auth_scale, -pedal_max, pedal_max))
                     demand_base = demand
                 if not airborne and self.state.stage in ("hover", "departure"):

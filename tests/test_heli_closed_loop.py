@@ -252,10 +252,28 @@ def test_pedal_turns_toward_heading_target(monkeypatch, pids):
     plant.hdg = 0.0
     heli, owner, clock = _heli(plant, "cruise", monkeypatch, pids)
     heli.state.cruise_alt_ft = PATTERN_AGL_FT
-    _run(plant, heli, clock, 45.0)
+    _run(plant, heli, clock, 70.0)
     want = plant.state().bearing_to(SPOT_LAT, SPOT_LON)
     err = abs(((plant.hdg - want + 180.0) % 360.0) - 180.0)
     assert err < 25.0, f"expected convergence toward {want:.1f} deg, got {plant.hdg:.1f}"
+
+
+@pytest.mark.parametrize("pids", [False, True])
+def test_a_fast_approach_turns_with_bank_not_a_pedal_spin(monkeypatch, pids):
+    """Fifty knots on the inbound leg is still forward flight.
+
+    The exact R22 hospital approach otherwise yawed round and round on the
+    tail rotor while trying to acquire the final course.
+    """
+    from meridianatc.atc.autonomous_heli import PATTERN_AGL_FT
+    plant = _inbound(2.5, PATTERN_AGL_FT, 55.0, bearing_from=270.0)
+    plant.hdg = 0.0
+    heli, owner, clock = _heli(plant, "approach", monkeypatch, pids)
+    _run(plant, heli, clock, 70.0)
+    want = plant.state().bearing_to(SPOT_LAT, SPOT_LON)
+    err = abs(((plant.hdg - want + 180.0) % 360.0) - 180.0)
+    assert err < 35.0, f"expected convergence toward {want:.1f}, got {plant.hdg:.1f}"
+    assert abs(float(getattr(plant, "yaw_rate", 0.0) or 0.0)) < 20.0
 
 
 def test_an_ifr_rotorcraft_session_is_not_downgraded(monkeypatch):
