@@ -1329,6 +1329,16 @@ class SharedHelpersMixin:
                        f"Climb rate reduced: {ias:.0f} kt is close to "
                        "the stall", "autonomous.limits.climb_speed")
         if ias <= floor:
+            agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+            if 0.0 < agl < 1000.0:
+                # Below the acceleration altitude there is no height to
+                # trade for speed: the -300 fpm stall-recovery dive is
+                # the correct answer with altitude in the bank, and the
+                # controlled flight into terrain the no-sim Hawk Arrow
+                # fleet kept dying to without it. Low and slow the crew
+                # holds the shallowest climb the speed allows and lets
+                # the aeroplane accelerate in level-ish flight instead.
+                return 100.0
             return -300.0
         return max(100.0, vs_fpm * (ias - floor) / margin)
 
