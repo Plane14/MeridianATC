@@ -933,7 +933,8 @@ class RadiosMixin:
             kind = "ready"
         elif not getattr(state, "on_ground", False) \
                 and not getattr(session, "ifr", False) \
-                and phase in (AutonomousPhase.DESCENT,
+                and phase in (AutonomousPhase.CRUISE,
+                              AutonomousPhase.DESCENT,
                               AutonomousPhase.APPROACH,
                               AutonomousPhase.LANDING):
             # A VFR arrival at a field with no tower and no usable traffic/

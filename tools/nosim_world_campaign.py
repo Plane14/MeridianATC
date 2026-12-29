@@ -221,6 +221,11 @@ class Campaign:
         if typ == "heliport":
             return mode in {"rotorcraft", "powered_lift", "gyroplane", "airship", "balloon"}
         if typ == "seaplane_base":
+            # Rotorcraft and powered lift can use the shore/pad at a seaplane
+            # base even where no land runway is published; fixed-wing access
+            # remains watercraft-only.
+            if mode in {"rotorcraft", "powered_lift"}:
+                return True
             return watercraft and mode == "fixed"
         if typ not in {"small_airport", "medium_airport", "large_airport"}:
             return False
