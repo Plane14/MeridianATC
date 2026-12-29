@@ -253,3 +253,9 @@
 2026-12-29T18:07:06+00:00 INFO launch chain 57: msfs-do31 UUBW:RU-0248:18000:ifr,RU-0248:RU-0366:18000:vfr timeout=9395s
 2026-12-29T18:09:31+00:00 INFO coverage 9/72816 airports; reserved=10; legs=6; chains done/failed=0/52
 2026-12-29T18:14:31+00:00 INFO coverage 9/72816 airports; reserved=10; legs=6; chains done/failed=0/52
+2026-12-29T18:15:18+00:00 ERROR chain 55 failed: msfs-volocity exit=3 result={'altitude_ft': 2037.0, 'checklists_done': ['after_start', 'before_start', 'before_takeoff', 'preflight'], 'checklists_open': {}, 'complete': False, 'error': 'no meaningful no-sim progress for 1200s in holding_short/', 'lat': 36.132624, 'leg_count': 2, 'leg_index': 0, 'legs': [], 'lon': -115.135511, 'ok': False, 'phase': 'holding_short', 'seconds': 1257.884, 'touchdown_fpm': None, 'writes': 79906}
+2026-12-29T18:15:21+00:00 INFO reserved chain 58: msfs-volocity NV86:US-3762,US-3762:NV53
+2026-12-29T18:15:21+00:00 INFO launch chain 58: msfs-volocity NV86:US-3762:3537:vfr,US-3762:NV53:3555:vfr timeout=8611s
+2026-12-29T18:16:41+00:00 ERROR chain 54 failed: msfs-joby exit=3 result={'altitude_ft': 4770.0, 'checklists_done': ['before_start', 'preflight'], 'checklists_open': {}, 'complete': False, 'error': 'no meaningful no-sim progress for 1200s in preflight/', 'lat': -17.674238, 'leg_count': 2, 'leg_index': 0, 'legs': [], 'lon': 30.742022, 'ok': False, 'phase': 'preflight', 'seconds': 1486.351, 'touchdown_fpm': None, 'writes': 7835}
+2026-12-29T18:16:41+00:00 INFO reserved chain 59: msfs-joby FVIO:FVCE,FVCE:FVCP
+2026-12-29T18:16:41+00:00 INFO launch chain 59: msfs-joby FVIO:FVCE:6270:ifr,FVCE:FVCP:6345:vfr timeout=9175s
