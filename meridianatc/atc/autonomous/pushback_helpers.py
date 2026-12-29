@@ -6,6 +6,7 @@ import re
 from ._shared import (
     AutonomousPhase,
     FlightSession,
+    Phase,
     engine_number_from_text,
     log,
     real_adapter,
@@ -128,6 +129,32 @@ class PushbackHelpersMixin:
             self.state.turbine_cooldown_at = self.state.phase_entered_at
         elif new_phase in (AutonomousPhase.TAKEOFF, AutonomousPhase.CLIMB):
             self.state.turbine_cooldown_at = 0.0
+        elif new_phase == AutonomousPhase.TAXI_OUT:
+            # Strobes and the landing light belong to a departure or a
+            # runway occupancy, and their state survives both sessions
+            # and checklist cards that never switch them back: a taxi
+            # out that is neither starts dark. Anything legitimately lit
+            # (a crossing grant, a takeoff clearance, the strip itself)
+            # gets relit by the clearance strobes on its own tick.
+            session = getattr(self, "session", None)
+            lit_reason = session is not None and (
+                getattr(session, "lined_up", False)
+                or getattr(session, "cleared_takeoff", False)
+                or getattr(session, "phase", None) in (
+                    Phase.LINED_UP, Phase.TAKEOFF)
+                or bool(getattr(session, "crossing_granted", ""))
+                or bool(getattr(session, "occupying_runway", "")))
+            if not lit_reason:
+                self.director.strobes(False)
+                self.director.landing_light(False)
+        elif new_phase in (AutonomousPhase.PARKED, AutonomousPhase.SHUTDOWN):
+            # Nothing burns on the ramp: the takeoff set left lit by an
+            # interrupted flow (rejected roll, killed app) otherwise
+            # reaches the next flight still on -- the shutdown cards own
+            # the switches but most have no light items at all.
+            self.director.strobes(False)
+            self.director.landing_light(False)
+            self.director.taxi_light(False)
         self.state.sub = ""
         self.state.sub_entered_at = time.monotonic()
         # A blank sub is read by the phase handler as its default sub

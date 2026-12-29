@@ -568,9 +568,15 @@ for _engine in range(16):
         f"sim/aircraft/prop/acf_des_rpm_prp[{_engine}]"
     EXTRA[f"rsc{_engine}"] = \
         f"sim/cockpit2/engine/actuators/prop_rotation_speed_rad_sec[{_engine}]"
-    # The flightmodel's half of the lever: the commanded speed and mode
-    # the governor actually runs on. The cockpit handles can read back
-    # full while these sit stale -- the readback that proved it.
+    # The governor's working side: the requested speed it is actually
+    # holding (the lever->request pipeline freezes at min-governor
+    # whenever a prop override is latched -- every command channel can
+    # read full while this sits ~122 rad/s) and the blades' true angle,
+    # which a latched override pins at a stop.
+    EXTRA[f"prop_rsc_req{_engine}"] = \
+        f"sim/cockpit2/engine/indicators/prop_speed_rsc[{_engine}]"
+    EXTRA[f"pitch_deg_act{_engine}"] = \
+        f"sim/flightmodel/engine/POINT_pitch_deg[{_engine}]"
     EXTRA[f"engn_prop{_engine}"] = \
         f"sim/flightmodel/engine/ENGN_prop[{_engine}]"
     EXTRA[f"engn_propmode{_engine}"] = \
