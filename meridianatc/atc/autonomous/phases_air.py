@@ -1901,6 +1901,14 @@ class PhasesAirMixin:
             # the leg is hand-flown by the rate-damped, energy-governed
             # climb controller with trim offload and a continuous-hold
             # stability gate before autopilot handover.
+            if state.on_ground:
+                # This substate is entered only after liftoff was confirmed.
+                # Weight back on the wheels is therefore a takeoff that
+                # settled again, not a normal continuation: keeping full
+                # power commanded while the harness rolls off the runway
+                # forever is the campaign's manufactured infinite flight.
+                self._set_error("Takeoff settled back onto the ground")
+                return
             agl = float(state.altitude_agl_ft or 0.0)
             ias = float(state.indicated_airspeed_kt or 0.0)
             vs_now = float(state.vertical_speed_fpm or 0.0)

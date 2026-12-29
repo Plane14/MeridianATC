@@ -1358,6 +1358,18 @@ def test_vapp_floor_uses_landing_stall_not_clean_stall():
     assert fo.state.vapp_kt == pytest.approx(80.0)
 
 
+def test_initial_climb_weight_back_on_wheels_is_not_flown_forever():
+    """Once initial climb was entered, ground contact is a settled takeoff.
+
+    The no-sim campaign otherwise kept takeoff power commanded while the
+    airframe rolled beyond the strip at a drag equilibrium for hours.
+    """
+    fo, state = _fo_in_initial_climb(on_ground=True)
+    fo._phase_takeoff(state, time.monotonic())
+    assert "settled" in fo.state.error_message.lower()
+    assert fo.state.fallback_action
+
+
 def test_fo_initial_climb_holds_power_and_flies_the_attitude():
     # The crash in the log: the sub issued nothing at all, so the
     # rotation's pull stayed latched on the stick and nothing held the

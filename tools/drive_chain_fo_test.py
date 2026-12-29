@@ -1687,7 +1687,7 @@ def main():
                 # past Vr it answers.
                 vr = getattr(fo.state, "rotate_speed_kt", None) \
                     or getattr(fo.state, "vr_kt", None) or 135.0
-                if p.ias >= vr * 0.95 and p.elev_cmd > 0.02 \
+                if p.ias >= vr and p.elev_cmd > 0.02 \
                         and not getattr(p, "landed_once", False):
                     p.on_ground = False
                     p.landed_once = False
