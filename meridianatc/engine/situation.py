@@ -204,6 +204,19 @@ class SituationMixin:
                 retuned = True
         if retuned:
             self.tune(state.com1_active)
+        elif session is not None and state.com1_active \
+                and getattr(session, "current_station", None) is None:
+            # The station write lives inside tune(), and tune() runs when
+            # the frequency changes. Any path that clears the session's
+            # station without moving the dial -- a chained leg resetting
+            # the session fields on a radio already tuned for the new
+            # departure, a session rebuilt mid-flight -- would otherwise
+            # leave the station unknown until somebody retunes, and the
+            # broadcast field's release check gates on it forever.
+            now = time.monotonic()
+            if now - getattr(self, "_station_reresolve_at", 0.0) >= 5.0:
+                self._station_reresolve_at = now
+                self.tune(state.com1_active)
         # And COM2, which hears rather than speaks: its station is kept for
         # the panel's second radio and for ATIS, and it never decides who
         # the pilot is talking to.
