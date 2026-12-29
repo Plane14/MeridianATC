@@ -1969,15 +1969,21 @@ class SharedHelpersMixin:
         if o and (o == w or o == (w + 17) % 36 + 1):
             # The assigned end or the far end of the same strip.
             return ""
+        from ..traffic._shared import _runway_key
         allowed = (getattr(session, "cleared_runway", "") or "").upper()
-        if allowed:
-            from ..traffic._shared import _runway_key
-            if _runway_key(on) == _runway_key(allowed):
-                # A crossing clearance is permission to occupy its own
-                # strip on the way to the departure runway. It is not a
-                # wrong-pavement incursion merely because the aeroplane
-                # is crossing 01L/19R while ultimately cleared for 08L.
-                return ""
+        if allowed and _runway_key(on) == _runway_key(allowed):
+            # A crossing clearance is permission to occupy its own
+            # strip on the way to the departure runway. It is not a
+            # wrong-pavement incursion merely because the aeroplane
+            # is crossing 01L/19R while ultimately cleared for 08L.
+            return ""
+        crossing = (getattr(session, "crossing_granted", "") or "").upper()
+        if crossing and _runway_key(on) == _runway_key(crossing):
+            # The takeoff clearance overwrites ``cleared_runway`` with the
+            # departure strip, but the crossing grant it is carried into
+            # is not spent until the crossing is behind: both permissions
+            # are live at once on the way there.
+            return ""
         return on
 
     def _runway_blocked(self, runway: str = "", airport=None) -> bool:
