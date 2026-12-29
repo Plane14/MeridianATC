@@ -487,9 +487,13 @@ def test_director_center_controls_does_not_relatch_pitch_override(xp):
 
 
 def test_engine_levers_latch_and_release_their_overrides(xp):
-    # Throttle and mixture still own their use paths through X-Plane's
-    # overrides. Propeller levers deliberately do not: overriding prop pitch
-    # disables the native feather/constant-speed logic they are inputs to.
+    # Throttle and mixture own their use paths through X-Plane's
+    # overrides, and the constant-speed prop lever latches
+    # override_prop_pitch too: XP12.4.4's native path maps the lever
+    # onto blade angle (full lever -> coarse stop, ~1200 rpm on the
+    # live Baron), so the software governor owns POINT_pitch_deg_use.
+    # override_prop_mode is never latched -- its latch freezes the
+    # lever->governor pipeline outright.
     peer, source = xp
     for i in range(16):
         peer.values[f"sim/aircraft/prop/acf_prop_type[{i}]"] = 1.0
@@ -501,8 +505,9 @@ def test_engine_levers_latch_and_release_their_overrides(xp):
     assert source._send(b"FLAPS_SET", 8192)
     assert source._send(b"SPOILERS_SET", 8192)
     assert source.set_variable("RECIP ENG COWL FLAP POSITION:1", 50)
-    latched = ("override_throttles", "override_mixture")
-    assert not any(path == override + "override_prop_pitch" and value == 1
+    latched = ("override_throttles", "override_mixture",
+               "override_prop_pitch")
+    assert not any(path == override + "override_prop_mode" and value == 1
                    for path, value in peer.writes)
     invented = ("override_flap_handle", "override_speedbrakes",
                 "override_cowl_flaps")
@@ -556,8 +561,8 @@ def test_lever_writes_reach_the_engines_use_path(xp):
                and wrote(eng + "ENGN_thro_use[1]", .75)
                and wrote(eng + "ENGN_mixt[0]", .9)
                # A constant-speed prop lever commands alpha mode and the
-               # governing-speed channel; Meridian does not replace the
-               # governor by owning blade pitch.
+               # governing-speed channel, and the software governor owns
+               # blade pitch under override_prop_pitch.
                and wrote(act + "prop_mode[0]", 1)
                and wrote(act + "prop_rotation_speed_rad_sec[0]", 260.0))
     # The levers still move -- the cockpit's handle and the engine's
@@ -570,8 +575,9 @@ def test_lever_writes_reach_the_engines_use_path(xp):
     # THROTTLE_SET fans out to every engine, and collective up is more
     # blade, the RPM lever's other direction.
     assert source._send(b"THROTTLE_SET", 8192)
-    assert not any(path == "sim/operation/override/override_prop_pitch" and value == 1
-                   for path, value in peer.writes)
+    # The software governor's latch is already down from the lever write.
+    assert any(path == "sim/operation/override/override_prop_pitch" and value == 1
+               for path, value in peer.writes)
     assert source._send(b"AXIS_COLLECTIVE_SET", 8192)
     eventually(lambda: wrote(eng + "ENGN_thro_use[7]", 8192 / 16383)
                and wrote(eng + "POINT_pitch_deg_use[0]",
@@ -614,9 +620,12 @@ def test_the_condition_lever_rides_the_mixture_channel(xp):
 
 
 def test_constant_speed_prop_lever_uses_native_governor_inputs(xp):
-    # X-Plane's prop-pitch override disables unfeathering and the native
-    # constant-speed governor. The blue lever therefore writes alpha mode
-    # and requested speed, the inputs that governor actually consumes.
+    # XP12.4.4's native path maps the lever straight onto blade angle --
+    # a full lever parked the live Baron's blades at the coarse stop and
+    # lugged the engine at ~1200 rpm -- so the blue lever runs a
+    # software governor: it latches override_prop_pitch and servos
+    # POINT_pitch_deg_use on the measured prop rpm, alongside the
+    # mode/requested-speed cockpit writes.
     peer, source = xp
     for i in range(16):
         peer.values[f"sim/aircraft/prop/acf_prop_type[{i}]"] = 1.0
@@ -625,6 +634,7 @@ def test_constant_speed_prop_lever_uses_native_governor_inputs(xp):
     eventually(lambda: source._values.get("prop_type0") == 1.0
                and source._values.get("acf_rsc_redline") == 260.0)
     act = "sim/cockpit2/engine/actuators/"
+    eng = "sim/flightmodel/engine/"
 
     assert source.set_variable(
         "GENERAL ENG PROPELLER LEVER POSITION:1", 100)
@@ -635,16 +645,21 @@ def test_constant_speed_prop_lever_uses_native_governor_inputs(xp):
 
     eventually(lambda: wrote(act + "prop_mode[0]", 1)
                and wrote(act + "prop_rotation_speed_rad_sec[0]", 260.0)
-               and wrote(act + "prop_ratio[0]", 1.0))
-    assert not any(path == "sim/operation/override/override_prop_pitch" and value == 1
-                   for path, value in peer.writes)
-    assert not any(path.startswith("sim/flightmodel/engine/POINT_pitch_deg_use")
-                   for path, _value in peer.writes)
+               and wrote(act + "prop_ratio[0]", 1.0)
+               and ("sim/operation/override/override_prop_pitch", 1)
+               in peer.writes
+               # A stopped prop: the servo flattens the command to the
+               # fine stop and holds it there.
+               and wrote(eng + "POINT_pitch_deg_use[0]", 8.0))
 
+    # Lever to zero feathers the prop and hands pitch back: the latch
+    # comes up so the sim's own feather/idle logic owns the blades.
     assert source.set_variable(
         "GENERAL ENG PROPELLER LEVER POSITION:1", 0)
     eventually(lambda: wrote(act + "prop_mode[0]", 0)
-               and wrote(act + "prop_rotation_speed_rad_sec[0]", 0.0))
+               and wrote(act + "prop_rotation_speed_rad_sec[0]", 0.0)
+               and ("sim/operation/override/override_prop_pitch", 0)
+               in peer.writes)
 
 
 def test_steering_scales_by_nosewheel_authority(xp):

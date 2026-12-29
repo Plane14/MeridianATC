@@ -253,6 +253,7 @@ class XPlaneControls:
         # Active sustained starter holds keyed by 0-based engine index -> release deadline.
         self._starter_until: dict[int, float] = {}
         self._prop_lever_native: dict[int, float] = {}
+        self._prop_gov: dict[int, float] = {}
         self._prop_lever_at = 0.0
 
     def clear(self):
@@ -262,6 +263,7 @@ class XPlaneControls:
             self._vs_dial_written = None
         self._release_starters()
         self._prop_lever_native.clear()
+        self._prop_gov.clear()
         self._release_overrides()
 
     def release_override(self, flag: str) -> None:
@@ -271,6 +273,7 @@ class XPlaneControls:
             self._latched_overrides.discard(flag)
             if flag == "override_prop_pitch":
                 self._last_collective_ratio = None
+                self._prop_gov.clear()
 
     def _release_heli_override(self, source, flag: str = "override_throttles") -> None:
         """The helicopter's levers go in raw: the override is released
@@ -405,13 +408,14 @@ class XPlaneControls:
         return 100.0, 260.0
 
     def _native_prop_lever(self, index, ratio, prop_type):
-        """Move a fixed-wing prop lever through X-Plane's native prop logic.
+        """Move a fixed-wing prop lever and govern its prop speed.
 
-        ``override_prop_pitch`` bypasses exactly the systems this lever needs:
-        automatic feathering, alpha/beta mode handling and the constant-speed
-        governor. A prop-lever write therefore uses the documented cockpit
-        inputs instead -- requested speed for constant-speed props and direct
-        angle for manual-pitch props -- rather than owning blade pitch itself.
+        Manual-pitch props and rotors keep their dedicated channels.
+        Constant-speed props get the cockpit lever plus _govern_prop:
+        XP12.4.4's native path maps the lever onto blade angle outright
+        (the live Baron's full lever parked the blades at the 45-degree
+        coarse stop and lugged the engine at ~1200 rpm), so blade pitch
+        is owned in software under override_prop_pitch instead.
         """
         ok = self.source._dref(f"{ACT}prop_ratio[{index}]", ratio)
         if prop_type == 2:  # manual-pitch propeller
@@ -423,18 +427,18 @@ class XPlaneControls:
             # Rotors, lift fans and cyclic VTOL props are not constant-speed
             # blue levers; their dedicated control paths own them.
             return ok
-        # Either prop override left latched suspends the lever's path to
-        # the governor. Release both every pass -- set by this backend's
-        # helicopter collective, an older build, or anything else that
-        # shares the sim process; the flags survive sessions and
-        # aircraft loads, and the release is a harmless write when
-        # already clear.
-        self._release_heli_override(self.source, "override_prop_pitch")
+        # override_prop_mode latched suspends the lever's path to the
+        # governor outright (the live-Baron freeze). Release it on every
+        # pass -- the flag survives sessions and aircraft loads and
+        # nobody in this backend ever wants it down. override_prop_pitch
+        # is different: _govern_prop latches it on purpose below.
         self._release_heli_override(self.source, "override_prop_mode")
         with self.source._lock:
             engine_type = self.source._values.get("xp_engine_type")
         if ratio <= 0.01:
             self._prop_lever_native.pop(index, None)
+            self._prop_gov.pop(index, None)
+            self._release_heli_override(self.source, "override_prop_pitch")
             if int(engine_type or -1) not in (0, 1):
                 ok = self.source._dref(
                     f"{ACT}prop_rotation_speed_rad_sec[{index}]",
@@ -443,13 +447,50 @@ class XPlaneControls:
                     f"{ACT}prop_mode[{index}]", 0) and ok
             return ok
         self._prop_lever_native[index] = ratio
-        if int(engine_type or -1) in (0, 1):
-            # A piston constant-speed prop runs the lever alone: with
-            # the overrides released, prop_ratio -> requested speed ->
-            # governor is X-Plane's own pipeline, the same one the
-            # mouse-dragged quadrant uses.
-            return ok
-        return self._write_prop_governor(index, ratio) and ok
+        if int(engine_type or -1) not in (0, 1):
+            self._write_prop_governor(index, ratio)
+        return self._govern_prop(index, ratio) and ok
+
+    # The governor servo's integrating gain: degrees of commanded pitch
+    # per radian/second of speed error per pass, and the per-pass slew
+    # cap that keeps the blade from snapping between stops.
+    _PROP_GOV_GAIN = 0.1
+    _PROP_GOV_STEP = 4.0
+
+    def _govern_prop(self, index, ratio) -> bool:
+        """Constant-speed governing, in software.
+
+        XP12.4.4's native path maps the prop lever straight onto blade
+        angle -- POINT_pitch_deg reads ~min_pitch + ratio*(max-min) --
+        so a full lever parked the live Baron's blades on the 45-degree
+        coarse stop and the engine lugged at ~1200 rpm whatever the
+        request channels said. Own the blade instead: latch
+        override_prop_pitch and write POINT_pitch_deg_use -- the same
+        channel the helicopter collective already runs -- integrating
+        the speed error into the pitch command until measured prop rpm
+        meets the lever's request.
+        """
+        self._latch_override("override_prop_pitch")
+        lo, hi = self._prop_speed_range(index)
+        target = lo + ratio * (hi - lo)
+        pmin, pmax = self._pitch_range(index)
+        with self.source._lock:
+            rpm = self.source._values.get(f"prop_rpm{index}")
+            deg = self.source._values.get(f"pitch_deg_act{index}")
+        prev = self._prop_gov.get(index)
+        if prev is None:
+            prev = deg if deg is not None else pmin
+        if rpm is None:
+            cmd = prev
+        else:
+            actual = float(rpm) * math.tau / 60.0
+            # Slow prop -> flatten the blades toward the fine stop;
+            # overspeed -> coarsen. The command integrates the error.
+            step = self._PROP_GOV_GAIN * (actual - target)
+            step = max(-self._PROP_GOV_STEP, min(self._PROP_GOV_STEP, step))
+            cmd = max(pmin, min(pmax, prev + step))
+        self._prop_gov[index] = cmd
+        return self.source._dref(f"{PITCH_USE}[{index}]", cmd)
 
     def _write_prop_governor(self, index, ratio) -> bool:
         """The lever's half that the governor listens to: mode plus the
@@ -502,11 +543,10 @@ class XPlaneControls:
 
         prop_ratio sags between events -- the live Baron's read back
         ~0.85 mid-roll though written 1.0 -- so tracked positions are
-        refreshed twice a second, and the prop-mode override flags are
-        released on the same pass: a latch from anywhere freezes the
-        governor's requested speed, which is the failure the
-        rejected-takeoff watchdog kept seeing. Turbines keep their
-        mode/rad_sec governor writes; pistons need only the lever.
+        refreshed twice a second. The same pass runs the software
+        governor's servo step and releases override_prop_mode: latched
+        from anywhere it freezes the requested speed, which is the
+        failure the rejected-takeoff watchdog kept seeing.
         """
         if not self._prop_lever_native:
             return
@@ -523,9 +563,8 @@ class XPlaneControls:
                     self._write_prop_governor(index, ratio)
                 self.source._dref(f"{ACT}prop_ratio[{index}]", ratio)
                 self._release_heli_override(
-                    self.source, "override_prop_pitch")
-                self._release_heli_override(
                     self.source, "override_prop_mode")
+                self._govern_prop(index, ratio)
             except Exception:
                 log.debug("prop governor refresh failed", exc_info=True)
 
@@ -826,15 +865,9 @@ class XPlaneControls:
                     if prop_type == 0:
                         # A fixed-pitch propeller has no rpm lever.
                         return True
-                    # A prop lever is an input to X-Plane's governor, not
-                    # direct blade pitch. Never leave a stale pitch override
-                    # active here: with it up X-Plane disables unfeathering
-                    # and constant-speed governing, which is what trapped the
-                    # live King Air's blades at the 45-degree feather stop.
-                    # The flag can outlive whichever backend latched it, so
-                    # release it whether or not the latch was this one's.
-                    self._release_heli_override(
-                        self.source, "override_prop_pitch")
+                    # override_prop_pitch stays: the software governor in
+                    # _native_prop_lever latches it deliberately and owns
+                    # POINT_pitch_deg_use while the lever is forward.
                     # One line per lever movement, not per tick: the live
                     # Baron lugged at 1300 rpm against coarse blades with
                     # every lever drawn forward, and the log said nothing
