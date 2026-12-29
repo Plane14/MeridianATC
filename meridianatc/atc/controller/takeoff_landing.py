@@ -270,9 +270,13 @@ class TakeoffLandingMixin:
         # is not reported at all this cannot be told, so the ask is trusted
         # the way it always was. `lined_up` and the engine's own holding
         # point skip the check: the aeroplane's place is already known.
-        from ..aircraft_class import HELICOPTER, classify
+        from ..aircraft_class import HELICOPTER, POWERED_LIFT, classify
 
-        rotorcraft = classify(getattr(session.aircraft, "type_code", "")).name == HELICOPTER
+        # Powered lift shares the helicopter's surface privilege in
+        # JO 7110.65 3-11: a VTOL aircraft lifting vertically from its
+        # present position does not taxi to the runway first.
+        rotorcraft = classify(getattr(session.aircraft, "type_code", "")).name in (
+            HELICOPTER, POWERED_LIFT)
         if (state is not None and getattr(state, "has_position", False)
                 and airport is not None and not session.lined_up
                 and not rotorcraft
