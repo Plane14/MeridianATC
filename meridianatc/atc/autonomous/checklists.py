@@ -1536,7 +1536,8 @@ class ChecklistsMixin(GroundControlMixin):
                 continue
             expected = getattr(check, "value", None)
             if expected is False and any(bool(flag) for flag in combustion(state)):
-                return True
+                if not getattr(state, "is_electric", False):
+                    return True
         return False
 
     def _checklist_battery_allowed(self, state, want_on: bool) -> bool:
@@ -1544,7 +1545,11 @@ class ChecklistsMixin(GroundControlMixin):
         if want_on:
             return True
         if any(bool(flag) for flag in combustion(state)):
-            return False
+            # An electric powertrain has no combustion cycle: the
+            # battery contactor *is* the power cutoff, so gating the
+            # cutoff on combustion being out holds the card forever.
+            if not getattr(state, "is_electric", False):
+                return False
         if self._is_rotorcraft_state(state):
             unavailable = tuple(getattr(state, "unavailable", ()) or ())
             raw_rpm = getattr(state, "rotor_rpm_pct", None)
