@@ -846,6 +846,39 @@ class TaxiMixin:
             return None
         return found[0][0] if found else None
 
+
+    def _offside_runway_hold_point(self, state):
+        """A no-chart holding point beside the departure threshold.
+
+        The runway threshold itself is pavement the taxi clearance does not
+        authorise. With no taxiway graph the crow-line to it joins the strip
+        long before the holding point -- exactly a runway incursion. Keep the
+        invented taxi on the same side of the centreline as the aeroplane and
+        aim for a point clear of the edge, just short of the threshold.
+        """
+        rwy_lat = getattr(self.state, "runway_lat", None)
+        rwy_lon = getattr(self.state, "runway_lon", None)
+        course = float(getattr(self.state, "runway_heading", 0.0) or 0.0)
+        if rwy_lat is None or rwy_lon is None or not (rwy_lat or rwy_lon) \
+                or course <= 0.0:
+            return None
+        try:
+            from ..circuit import runway_frame
+            _along, across = runway_frame(
+                state.latitude, state.longitude, rwy_lat, rwy_lon, course)
+        except Exception:
+            across = 0.0
+        side = 1.0 if across >= 0.0 else -1.0
+        width_m = (float(getattr(self.state, "runway_width_ft", 0.0)
+                          or 100.0) * 0.3048)
+        lateral_m = max(self._clear_of_runway_m(), width_m * 0.5 + 25.0)
+        back_m = max(20.0, self._bars_stop_m())
+        back = auto_nav.project(rwy_lat, rwy_lon,
+                                (course + 180.0) % 360.0, back_m / 1852.0)
+        side_hdg = (course + (90.0 if side > 0.0 else -90.0)) % 360.0
+        return auto_nav.project(back[0], back[1], side_hdg,
+                                lateral_m / 1852.0)
+
     def _taxi_without_path(self, state, outbound: bool) -> None:
         """No simulator taxiway route: steer at the runway, hold short."""
         self._clearance_strobes(state)
@@ -874,21 +907,24 @@ class TaxiMixin:
             rwy_lon = self.state.runway_lon
             if rwy_lat is not None and rwy_lon is not None \
                     and (rwy_lat or rwy_lon):
-                # A heading is not a route: the runway's bearing from
-                # where the aeroplane sits is what reaches it, and the
-                # threshold itself is what it holds short of. ``hold_point``
-                # does the stopping and the move to HOLDING_SHORT, the
-                # same end a planned route arrives at.
+                # A heading is not a route, and the threshold itself is
+                # runway pavement. Invent the hold beside it instead: the
+                # crow-line to the threshold otherwise taxies straight onto
+                # the strip the clearance only allows the aeroplane to hold
+                # short of.
+                hold = self._offside_runway_hold_point(state)
+                target_lat, target_lon = (hold if hold is not None
+                                          else (rwy_lat, rwy_lon))
                 if haversine_nm(state.latitude, state.longitude,
-                                rwy_lat, rwy_lon) * 1852.0 <= 90.0:
+                                target_lat, target_lon) * 1852.0 <= 35.0:
                     self._goto_sub("hold_point")
                     return
                 # No route, so the corridor is the way being steered.
                 hdg = auto_nav.bearing_deg(state.latitude, state.longitude,
-                                           rwy_lat, rwy_lon)
+                                           target_lat, target_lon)
                 if self._yield_to_traffic(
                         state, [(state.latitude, state.longitude),
-                                (rwy_lat, rwy_lon)]):
+                                (target_lat, target_lon)]):
                     self._stop(state)
                     return
                 target_kt = self._expedite_kt(
