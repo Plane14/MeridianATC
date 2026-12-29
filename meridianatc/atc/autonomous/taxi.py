@@ -196,6 +196,80 @@ class TaxiMixin:
                       exc_info=True)
             return None
 
+    def _crossing_strip_position(self, state, runway: str):
+        """Distance, half-width, side and lateral extent on a crossing runway."""
+        session = self.session
+        airport = (getattr(session, "departure", None)
+                   or self._get_current_airport())
+        ask = getattr(getattr(self, "brain", None), "ground_layout", None)
+        if airport is None or self.navdb is None:
+            return None
+        try:
+            layout = ask(airport.ident) if callable(ask) else None
+            if layout is None:
+                from ..ground import GroundLayout
+                layout = GroundLayout(airport.ident, airport.lat,
+                                      airport.lon, [], [], [], [])
+            from ...navdata.db import normalize_runway
+            from .. import taxi as taxiplan
+            wanted = normalize_runway(runway)
+            lines = taxiplan.runway_lines(
+                layout, self.navdb.runways(airport.ident))
+            line = next((one for one in lines if wanted in one.ends), None)
+            if line is None:
+                return None
+            point = layout.to_xy(state.latitude, state.longitude)
+            dx, dz = line.b[0] - line.a[0], line.b[1] - line.a[1]
+            length = math.hypot(dx, dz)
+            if length <= 0.0:
+                return None
+            along = ((point[0] - line.a[0]) * dx
+                     + (point[1] - line.a[1]) * dz) / length
+            signed = ((point[0] - line.a[0]) * dz
+                      - (point[1] - line.a[1]) * dx) / length
+            extent = -15.0 <= along <= length + 15.0
+            side = 0 if abs(signed) < 1.0 else (1 if signed > 0.0 else -1)
+            distance = (taxiplan.distance_to_line(
+                layout, line, state.latitude, state.longitude)
+                if not extent or along < 0.0 or along > length
+                else abs(signed))
+            return distance, line.half_width_m, side, extent
+        except Exception:
+            log.debug("could not measure the crossing runway", exc_info=True)
+            return None
+
+    def _report_crossing_vacated(self, state) -> None:
+        """Report a granted crossing vacated only after reaching the far side.
+
+        The controller spends a crossing when it hears the required report.
+        Merely leaving the strip back on the near side is not a crossing, so
+        the report is keyed to the side the grant was received on flipping.
+        """
+        runway = str(getattr(self.session, "crossing_granted", "") or "")
+        if not runway:
+            self._crossing_vacate = None
+            return
+        measured = self._crossing_strip_position(state, runway)
+        if measured is None:
+            return
+        distance, half_width_m, side, extent = measured
+        track = getattr(self, "_crossing_vacate", None)
+        if not isinstance(track, dict) or track.get("runway") != runway:
+            track = {"runway": runway, "start": 0, "inside": False,
+                     "reported": False}
+            self._crossing_vacate = track
+        if side and not track.get("start"):
+            track["start"] = side
+        if extent and distance <= half_width_m + 2.0:
+            track["inside"] = True
+        if track.get("reported") or not track.get("inside") \
+                or not track.get("start") or not extent:
+            return
+        if side and side != int(track["start"]) \
+                and distance > half_width_m + 15.0:
+            if self._fo_say("vacated"):
+                track["reported"] = True
+
     def _taxi_along_path(self, state, outbound: bool) -> None:
         """Follow ``session.taxi_path`` at taxi speed, or hold short.
 
@@ -221,6 +295,8 @@ class TaxiMixin:
         # A runway crossed on the way, granted or simply met, is strobes
         # on until the far side is behind it.
         self._clearance_strobes(state)
+        if outbound:
+            self._report_crossing_vacated(state)
         if getattr(self.session, "hold_position", False):
             # "Hold position" is a stop where you are, not a hold at the
             # route's end: the brakes go on until the next movement
