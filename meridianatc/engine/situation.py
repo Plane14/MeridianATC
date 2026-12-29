@@ -189,6 +189,19 @@ class SituationMixin:
         # The pilot changed frequency: work out who is now listening.
         retuned = bool(state.com1_active) \
             and abs(state.com1_active - self._last_com1) > 0.004
+        if not retuned and state.com1_active and session is not None:
+            # Shared channels are physical frequency, logical position. At
+            # fields where delivery and ground (or tower and ground) publish
+            # the same MHz there is no radio retune to observe, but the
+            # handoff still moves the conversation to another position.
+            # Re-resolve the channel so the position the pilot was sent to
+            # answers instead of the one already in the radio.
+            handed = getattr(session, "handoff_pending", None)
+            current = getattr(self, "station", None)
+            if handed is not None and getattr(handed, "mhz", 0.0) \
+                    and abs(float(handed.mhz) - float(state.com1_active)) <= 0.004 \
+                    and getattr(handed, "position", "") != getattr(current, "position", ""):
+                retuned = True
         if retuned:
             self.tune(state.com1_active)
         # And COM2, which hears rather than speaks: its station is kept for
