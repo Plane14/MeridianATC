@@ -1545,6 +1545,17 @@ def main():
                                  f"e1=({st_now.engines_running},{pct(st_now.eng_n1_pct):.1f},{pct(st_now.eng_n2_pct):.1f}) "
                                  f"e2=({st_now.eng2_combustion},{pct(st_now.eng2_n1_pct):.1f},{pct(st_now.eng2_n2_pct):.1f}) "
                                  f"xpdr={st_now.transponder_state}")
+                    if phase == AutonomousPhase.TAXI_OUT:
+                        try:
+                            stand_clear, stand_why = fo._stand_clear()
+                        except Exception:
+                            stand_clear, stand_why = "?", "?"
+                        internals += (
+                            f" ctc={fo._cleared_to_taxi()} subage={fo._sub_age():.0f}"
+                            f" rwy=({getattr(s, 'runway_lat', None)},{getattr(s, 'runway_lon', None)},{getattr(s, 'runway_heading', 0.0):.0f})"
+                            f" layoutpend={fo._layout_still_coming()}"
+                            f" stand=({stand_clear},{stand_why})"
+                            f" issue={getattr(fo._taxi_issuing_position(), 'position', None)}")
                     if is_heli:
                         heli = getattr(fo, "_heli", None)
                         heli_state = getattr(heli, "state", None)

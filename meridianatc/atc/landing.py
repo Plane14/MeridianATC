@@ -105,6 +105,9 @@ def touchdown_rate(previous, state) -> float:
     Negative for a descent, as the simulator reports it. See the module
     docstring for why it is these two readings and in this order.
     """
+    measured = getattr(state, "last_touchdown_vertical_speed_fpm", None)
+    if measured is not None:
+        return min(0.0, float(measured))
     on_the_ground = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
     if on_the_ground < 0.0:
         return on_the_ground

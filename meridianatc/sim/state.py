@@ -90,6 +90,10 @@ class AircraftState(_ExtraEngines):
     # telemetry can still show a level parked aircraft, so downstream
     # landing/ATC logic must treat this as terminal rather than a rollout.
     crashed: bool = False
+    # The exact vertical speed measured at the most recent wheel contact,
+    # where the backing simulation can publish it. Live vertical speed is
+    # often already zero on the first on-ground sample.
+    last_touchdown_vertical_speed_fpm: float | None = None
 
     # --- radios ---
     com1_active: float = 0.0

@@ -275,6 +275,7 @@ class Plant:
             track_true=math.degrees(math.atan2(e, n)) % 360.0,
             ground_speed_kt=gs, indicated_airspeed_kt=self.ias,
             true_airspeed_kt=self.ias, vertical_speed_fpm=self.vs,
+            last_touchdown_vertical_speed_fpm=self.touchdown_fpm,
             on_ground=self.on_ground, gear_down=self.gear,
             flaps_index=self.flaps, flaps_detents=4, autopilot=self.ap,
             pitch_deg=pitch_deg, bank_deg=self.bank,

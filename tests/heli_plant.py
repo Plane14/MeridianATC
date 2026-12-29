@@ -113,6 +113,8 @@ class HeliPlant:
                         if gs > 0.5 else self.hdg % 360.0),
             ground_speed_kt=gs, indicated_airspeed_kt=max(0.0, self.u),
             true_airspeed_kt=max(0.0, self.u), vertical_speed_fpm=self.vs,
+            last_touchdown_vertical_speed_fpm=(
+                self.touchdown.get("vs") if self.touchdown else None),
             bank_deg=self.bank, roll_rate_degs=self.roll_rate,
             on_ground=self.on_ground, engines_running=self.engine,
             engine_count=1, collective_position=self.coll,
