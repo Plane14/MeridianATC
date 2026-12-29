@@ -1614,10 +1614,27 @@ def main():
                 close = (phase in (AutonomousPhase.APPROACH,
                                    AutonomousPhase.LANDING)
                          or dist <= 10.0)
-                if close and getattr(p, "elev_dest", None) != ident:
-                    p.elev = float(getattr(airport, "elev_ft", 175.0)
+                runway = getattr(fo.session, "arrival_runway", "") or ""
+                if close and getattr(p, "elev_dest", None) != f"{ident}/{runway}":
+                    # The flare measures height above the landing runway's
+                    # threshold, so the flat ground plane must be that
+                    # threshold's elevation, not the airport reference:
+                    # at ETAD the pair are 69 ft apart, enough to keep the
+                    # flare window shut all the way into the runway.
+                    ground = float(getattr(airport, "elev_ft", 175.0)
                                    or 175.0)
-                    p.elev_dest = ident
+                    if runway:
+                        try:
+                            from meridianatc.atc.final import (
+                                threshold_elevation_ft)
+                            thr = threshold_elevation_ft(
+                                engine.navdb, ident, runway)
+                            if thr is not None:
+                                ground = float(thr)
+                        except Exception:
+                            pass
+                    p.elev = ground
+                    p.elev_dest = f"{ident}/{runway}"
             if getattr(fo.session, "held_for_landing", ""):
                 fo.session.held_for_landing = ""
             # the ramp approved the push but in no-sim nothing moves us:
