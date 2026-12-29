@@ -630,6 +630,7 @@ class SetupMixin:
         """Connect everything and begin the situation loop."""
         self._prepare_for_start()
         self.player.start()
+        self.player2.start()
         # The simulator's runways kept from earlier sessions, ahead of the
         # database's (navdata/runway_cache.py). Here and not in __init__, so
         # an engine a test builds reads the database whatever is cached.

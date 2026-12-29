@@ -49,7 +49,7 @@ class SpeechOutMixin:
         return as_written(text)
 
     def speak(self, text: str, station: Station, atis: bool = False,
-              language: str = "en") -> None:
+              language: str = "en", lane: str = "") -> None:
         """Render and queue a controller transmission.
 
         The render runs on the synthesiser's own lane: a CPU engine takes
@@ -85,13 +85,15 @@ class SpeechOutMixin:
         try:
             self.synth.render_soon(
                 render,
-                on_done=lambda tr, err: self._spoken(tr, err, station),
+                on_done=lambda tr, err: self._spoken(tr, err, station,
+                                                     lane=lane),
                 priority=0)
         except Exception as exc:
             _render_count(self, -1)
             log.error("could not queue synthesis: %s", exc, exc_info=True)
 
-    def _spoken(self, transmission, error, station: Station) -> None:
+    def _spoken(self, transmission, error, station: Station,
+                lane: str = "") -> None:
         """A rendered transmission handed back on the loop: play it."""
         _render_count(self, -1)
         if isinstance(error, VoicesMissing):
@@ -121,7 +123,13 @@ class SpeechOutMixin:
             return
         if transmission is None:
             return
-        self.player.play(
+        # COM2's lane overlaps the first radio: the two receivers feed one
+        # headset, so the second radio's broadcast is heard under the
+        # first's traffic rather than queued behind it. Everything else
+        # keeps the single-frequency discipline.
+        player = (getattr(self, "player2", None) or self.player) \
+            if lane == "com2" else self.player
+        player.play(
             transmission.audio, transmission.sample_rate, label=station.callsign
         )
 
@@ -192,7 +200,8 @@ class SpeechOutMixin:
             log.error("could not queue first officer synthesis: %s", exc, exc_info=True)
 
     def play_atis(self, airport_ident: str | None = None,
-                  language: str | None = None) -> AtisReport | None:
+                  language: str | None = None,
+                  lane: str = "") -> AtisReport | None:
         """Broadcast the ATIS for a field."""
         if airport_ident is None:
             station = self.station
@@ -225,6 +234,7 @@ class SpeechOutMixin:
             )
 
         self.emit("atis", report.text, f"{airport_ident} ATIS {report.letter}")
-        self.speak(report.text, atis_station, atis=True, language=spoken)
+        self.speak(report.text, atis_station, atis=True, language=spoken,
+                   lane=lane)
         return report
 

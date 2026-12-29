@@ -186,6 +186,17 @@ class Engine(RuntimeMixin, SetupMixin, SimLinkMixin, RealTrafficMixin, SessionMi
             volume=self.config.audio.volume,
             on_trouble=self._radio_trouble,
         )
+        # COM2's lane. The radio serialises onto one frequency because two
+        # controllers blocking each other is what a real channel does, but
+        # COM1 and COM2 are two receivers feeding one headset: the ATIS the
+        # second radio is monitoring is heard UNDER the first radio's
+        # traffic, not after it. A second player is the honest model of
+        # that; nothing but the COM2 watch plays down it.
+        self.player2 = RadioPlayer(
+            device=self.config.audio.output_device,
+            volume=self.config.audio.volume,
+            on_trouble=self._radio_trouble,
+        )
         self.microphone = MicrophoneCapture(
             device=self.config.audio.input_device,
             sample_rate=self.config.audio.capture_rate,

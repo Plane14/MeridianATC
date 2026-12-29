@@ -242,6 +242,16 @@ class WatchRunnerMixin:
         station2 = self.station2
         if station2 is None or station2.position != "ATIS" \
                 or not getattr(state, "com2_receive", False):
+            if self._atis2_played:
+                # Leaving the frequency, or the receive switch off, is the
+                # audio going quiet at once -- a receiver does not finish
+                # the transmission it was carrying after it is detuned.
+                player2 = getattr(self, "player2", None)
+                if player2 is not None:
+                    try:
+                        player2.stop()
+                    except Exception:
+                        pass
             self._atis2_played = ""
             return
         try:
@@ -255,7 +265,7 @@ class WatchRunnerMixin:
         key = f"{station2.ident}:{report.letter if report else ''}"
         if key == self._atis2_played:
             return
-        if self.play_atis(station2.ident) is not None:
+        if self.play_atis(station2.ident, lane="com2") is not None:
             self._atis2_played = key
 
     def _watch_deviation(self, state: AircraftState,
