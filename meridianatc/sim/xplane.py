@@ -568,6 +568,17 @@ for _engine in range(16):
         f"sim/aircraft/prop/acf_des_rpm_prp[{_engine}]"
     EXTRA[f"rsc{_engine}"] = \
         f"sim/cockpit2/engine/actuators/prop_rotation_speed_rad_sec[{_engine}]"
+    # The flightmodel's half of the lever: the commanded speed and mode
+    # the governor actually runs on. The cockpit handles can read back
+    # full while these sit stale -- the readback that proved it.
+    EXTRA[f"engn_prop{_engine}"] = \
+        f"sim/flightmodel/engine/ENGN_prop[{_engine}]"
+    EXTRA[f"engn_propmode{_engine}"] = \
+        f"sim/flightmodel/engine/ENGN_propmode[{_engine}]"
+# The prop overrides themselves: each one latched uncouples a lever the
+# governor needs, and the flags outlive whichever backend set them.
+EXTRA["ovr_prop_pitch"] = "sim/operation/override/override_prop_pitch"
+EXTRA["ovr_prop_mode"] = "sim/operation/override/override_prop_mode"
 for _engine in range(1, 16):
     # Engines two through sixteen's own gauges and levers: engine one's
     # figures keep the scalar names in DATAREFS, these land under the

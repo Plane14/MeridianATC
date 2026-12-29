@@ -138,7 +138,7 @@ STICK_OVERRIDES = ("override_joystick_pitch", "override_joystick_roll",
 # 12.4.5: `sim/operation/override/override_flap_handle` and friends are
 # not registered, so their writes were discarded by the sim.
 LEVER_OVERRIDES = ("override_throttles", "override_prop_pitch",
-                   "override_mixture")
+                   "override_mixture", "override_prop_mode")
 OVERRIDES = STICK_OVERRIDES + LEVER_OVERRIDES
 # The input channels each stick override hands to whoever latched it. The
 # rewrite loops (the plugin's per-frame reapplication, the Web API's sticky
@@ -163,6 +163,15 @@ THRO_USE = "sim/flightmodel/engine/ENGN_thro_use"
 MIX_USE = "sim/flightmodel/engine/ENGN_mixt"
 PITCH_USE = "sim/flightmodel/engine/POINT_pitch_deg_use"
 COWL_USE = "sim/flightmodel/engine/ENGN_cowl"
+# The prop lever's pair on the engine's side of the wall, per
+# DataRefs.txt: ENGN_prop is the governor's commanded prop speed in
+# rad/sec, ENGN_propmode the mode it holds (feather/normal/beta/
+# reverse) -- edited under override_prop_mode. The cockpit handles
+# (prop_ratio, prop_mode, prop_rotation_speed_rad_sec) all read back
+# exactly as written while the Baron's and King Air's governors held
+# half of design rpm: the flightmodel half nobody had written.
+PROP_USE = "sim/flightmodel/engine/ENGN_prop"
+PROPMODE_USE = "sim/flightmodel/engine/ENGN_propmode"
 BRAKES = {
     "AXIS_LEFT_BRAKE_SET": "sim/cockpit2/controls/left_brake_ratio",
     "AXIS_RIGHT_BRAKE_SET": "sim/cockpit2/controls/right_brake_ratio",
@@ -243,6 +252,7 @@ class XPlaneControls:
         if hasattr(self, "_vs_dial_written"):
             self._vs_dial_written = None
         self._release_starters()
+        self._prop_lever_native.clear()
         self._release_overrides()
 
     def release_override(self, flag: str) -> None:
@@ -406,24 +416,41 @@ class XPlaneControls:
             return ok
         with self.source._lock:
             engine_type = self.source._values.get("xp_engine_type")
-        if int(engine_type or -1) in (0, 1):
-            # A piston constant-speed prop: write the lever and nothing
-            # else. X-Plane derives this governor's input from the lever
-            # itself -- mouse-dragging it is the proof -- and the live
-            # Baron evidence is that adding the mode/requested-speed
-            # writes leaves the blades coarse at 1300 rpm with every
-            # channel reading back exactly as written, while the mouse
-            # governs fine. Whatever those two channels mean to a stock
-            # piston twin in this build, writing them is what breaks it.
-            self._prop_lever_native.pop(index, None)
-            return ok
         if ratio <= 0.01:
             self._prop_lever_native.pop(index, None)
-            ok = self.source._dref(
-                f"{ACT}prop_rotation_speed_rad_sec[{index}]", 0.0) and ok
-            return self.source._dref(f"{ACT}prop_mode[{index}]", 0) and ok
+            if int(engine_type or -1) not in (0, 1):
+                ok = self.source._dref(
+                    f"{ACT}prop_rotation_speed_rad_sec[{index}]",
+                    0.0) and ok
+                ok = self.source._dref(
+                    f"{ACT}prop_mode[{index}]", 0) and ok
+            return self._write_engine_prop(index, 0.0, 0) and ok
         self._prop_lever_native[index] = ratio
-        return self._write_prop_governor(index, ratio) and ok
+        lo, hi = self._prop_speed_range(index)
+        target = lo + ratio * (hi - lo)
+        if int(engine_type or -1) in (0, 1):
+            # A piston constant-speed prop: the cockpit lever plus the
+            # flightmodel's commanded-speed/mode pair. The mode and
+            # requested-speed cockpit channels stay unwritten on a stock
+            # piston twin -- the live Baron evidence is that touching
+            # them leaves the blades coarse at 1300 rpm.
+            return self._write_engine_prop(index, target, 1) and ok
+        return (self._write_prop_governor(index, ratio)
+                and self._write_engine_prop(index, target, 1) and ok)
+
+    def _write_engine_prop(self, index, rad_sec, mode) -> bool:
+        """The constant-speed lever's engine half: commanded prop speed
+        and mode on the flightmodel's own channels.
+
+        The cockpit actuators are the quadrant's drawing of the lever;
+        the engine runs on ENGN_prop/ENGN_propmode the way it runs on
+        ENGN_thro_use and ENGN_mixt. Every cockpit channel on the live
+        Baron and King Air read back exactly as written while their
+        governors held half of design rpm -- this is the half nobody
+        had written."""
+        self._latch_override("override_prop_mode")
+        ok = self.source._dref(f"{PROPMODE_USE}[{index}]", mode)
+        return self.source._dref(f"{PROP_USE}[{index}]", rad_sec) and ok
 
     def _write_prop_governor(self, index, ratio) -> bool:
         """The lever's half that the governor listens to: mode plus the
@@ -479,7 +506,10 @@ class XPlaneControls:
         coarse at 1300 rpm: the one-shot mode/requested-speed writes had not
         survived to the governor. Where the lever sits is this program's
         decision for as long as it is set, so the write is repeated, the
-        same contract the throttle channels already keep.
+        same contract the throttle channels already keep. The engine's own
+        ENGN_prop/ENGN_propmode pair is refreshed on the same pass; the
+        cockpit mode/rad_sec channels stay untouched on piston models,
+        where writing them is what lugs the engines.
         """
         if not self._prop_lever_native:
             return
@@ -487,9 +517,16 @@ class XPlaneControls:
         if now - self._prop_lever_at < 0.5:
             return
         self._prop_lever_at = now
+        with self.source._lock:
+            piston = int(self.source._values.get("xp_engine_type")
+                         or -1) in (0, 1)
         for index, ratio in list(self._prop_lever_native.items()):
             try:
-                self._write_prop_governor(index, ratio)
+                lo, hi = self._prop_speed_range(index)
+                target = lo + ratio * (hi - lo)
+                if not piston:
+                    self._write_prop_governor(index, ratio)
+                self._write_engine_prop(index, target, 1)
                 self.source._dref(f"{ACT}prop_ratio[{index}]", ratio)
             except Exception:
                 log.debug("prop governor refresh failed", exc_info=True)
@@ -796,7 +833,10 @@ class XPlaneControls:
                     # active here: with it up X-Plane disables unfeathering
                     # and constant-speed governing, which is what trapped the
                     # live King Air's blades at the 45-degree feather stop.
-                    self.release_override("override_prop_pitch")
+                    # The flag can outlive whichever backend latched it, so
+                    # release it whether or not the latch was this one's.
+                    self._release_heli_override(
+                        self.source, "override_prop_pitch")
                     # One line per lever movement, not per tick: the live
                     # Baron lugged at 1300 rpm against coarse blades with
                     # every lever drawn forward, and the log said nothing
