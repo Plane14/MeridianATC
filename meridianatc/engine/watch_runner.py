@@ -264,9 +264,52 @@ class WatchRunnerMixin:
             return
         key = f"{station2.ident}:{report.letter if report else ''}"
         if key == self._atis2_played:
+            self._loop_com2_atis(state)
             return
         if self.play_atis(station2.ident, lane="com2") is not None:
             self._atis2_played = key
+            self._atis2_done_at = 0.0
+        return
+
+    def _loop_com2_atis(self, state) -> None:
+        """Keep the second radio's ATIS going round.
+
+        The broadcast on the real frequency never stops: it finishes the
+        readout and begins it again, and a pilot monitoring it expects the
+        loop, not one readout and then silence. Replayed only once the
+        player has actually finished it -- ``busy`` -- and never on top of
+        itself. The letter changing starts the new one instead, which the
+        watch above already keys.
+        """
+        if not getattr(self, "_atis2_played", ""):
+            return
+        player2 = getattr(self, "player2", None)
+        if player2 is None:
+            return
+        try:
+            if player2.busy:
+                return
+        except Exception:
+            return
+        now = time.monotonic()
+        # A breath between readouts, not a hard splice: the loop on the
+        # frequency pauses a second or two before the identifier comes
+        # round again.
+        done_at = getattr(self, "_atis2_done_at", 0.0)
+        if not done_at:
+            self._atis2_done_at = now
+            return
+        if now - done_at < 3.0:
+            return
+        station2 = self.station2
+        if station2 is None or station2.position != "ATIS" \
+                or not getattr(state, "com2_receive", False):
+            return
+        key = f"{station2.ident}:{self._atis2_played.split(':', 1)[-1]}"
+        if key != self._atis2_played:
+            return
+        if self.play_atis(station2.ident, lane="com2") is not None:
+            self._atis2_done_at = 0.0
 
     def _watch_deviation(self, state: AircraftState,
                          session: FlightSession) -> None:
