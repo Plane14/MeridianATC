@@ -663,12 +663,28 @@ class Campaign:
                                      busy_modes.get(x.mode, 0),
                                      order.get(x.key, 9999)))
 
+    def worker_target(self) -> int:
+        """Current concurrency target, adjustable without restarting chains."""
+        target = max(1, int(self.args.workers))
+        try:
+            text = (self.out / "workers").read_text().strip()
+            if text:
+                target = max(1, min(96, int(text)))
+        except (OSError, ValueError):
+            pass
+        return target
+
     def run(self) -> int:
         self.recover_interrupted()
         self.log("info", f"campaign start: fleet={len(self.fleet)} workers={self.args.workers} chain_legs={self.args.chain_legs}")
         last_status = 0.0
+        workers = self.worker_target()
         while not self.stop_event.is_set():
-            while len(self.active_threads) < self.args.workers:
+            workers_now = self.worker_target()
+            if workers_now != workers:
+                self.log("info", f"worker target {workers} -> {workers_now}; active={len(self.active_threads)}")
+                workers = workers_now
+            while len(self.active_threads) < workers:
                 planned = False
                 for aircraft in self.aircraft_available():
                     chain_id = self.reserve_chain(aircraft)
