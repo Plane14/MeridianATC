@@ -123,6 +123,31 @@ def _choose_runway(navdb: NavDB, ident: str,
     return candidates[0]
 
 
+
+def _crossing_direction(state, contact) -> str:
+    """"left to right" or "right to left" across the pilot's nose.
+
+    The traffic's velocity split on the pilot's frame: the part square to
+    the pilot's heading says which way it passes, when it is crossing at
+    all -- under about thirty degrees off the nose-to-nose line it is head
+    on or following, and nothing is said.
+    """
+    pilot_hdg = math.radians(getattr(state, "heading_deg", 0.0) or
+                             getattr(state, "heading", 0.0) or 0.0)
+    track = math.radians(getattr(contact, "track_deg", 0.0) or
+                         getattr(contact, "heading_deg", 0.0) or
+                         getattr(contact, "heading", 0.0) or 0.0)
+    rel = (track - pilot_hdg + math.pi) % (2.0 * math.pi) - math.pi
+    deg = math.degrees(rel)
+    # Crossing enough to name a side: between 30 and 150 degrees off the
+    # pilot's heading either way.
+    if 30.0 <= deg <= 150.0:
+        return "left to right"
+    if -150.0 <= deg <= -30.0:
+        return "right to left"
+    return ""
+
+
 class SurfaceWatch:
     """Watches the aircraft and speaks when it does something uncleared."""
 
@@ -851,8 +876,14 @@ class TaxiWatch:
             decision("taxi_give_way", station=station.callsign,
                      traffic=key,
                      ahead_m=round(relevant[0][1]))
+            crossing = ""
+            try:
+                crossing = _crossing_direction(state, contact)
+            except Exception:
+                pass
             return Reply(p.give_way(session.aircraft,
-                                    contact.describe(language)), station)
+                                    contact.describe(language),
+                                    crossing), station)
         if self._advised:
             self._advised.clear()
             return Reply(p.continue_taxi(session.aircraft), station)

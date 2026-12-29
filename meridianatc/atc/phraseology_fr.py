@@ -410,7 +410,8 @@ class FrenchPhraseology:
                          f"continuez par {fr.taxi_route(route)}") + "."
         return _join(aircraft.spoken(True), "continuez le roulage") + "."
 
-    def give_way(self, aircraft: Aircraft, traffic: str) -> str:
+    def give_way(self, aircraft: Aircraft, traffic: str,
+                 crossing: str = "") -> str:
         return _join(aircraft.spoken(True), f"cédez le passage à {traffic}",
                      "puis continuez") + "."
 

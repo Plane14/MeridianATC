@@ -102,7 +102,7 @@ def test_traffic_ahead_respects_look_distance():
 def _phraseology():
     return SimpleNamespace(
         language="en",
-        give_way=lambda aircraft, traffic: f"give way to {traffic}",
+        give_way=lambda aircraft, traffic, crossing="": f"give way to {traffic}" + (f" crossing {crossing}" if crossing else ""),
         continue_taxi=lambda aircraft, route=(): "continue taxi",
         taxi_off_route=lambda aircraft: "are you off route")
 

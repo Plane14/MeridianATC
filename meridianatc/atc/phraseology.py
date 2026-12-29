@@ -686,7 +686,13 @@ class Phraseology:
                          f"continue taxi via {sp.taxi_route(route)}") + "."
         return _join(aircraft.spoken(True), "continue taxi") + "."
 
-    def give_way(self, aircraft: Aircraft, traffic: str) -> str:
+    def give_way(self, aircraft: Aircraft, traffic: str,
+                 crossing: str = "") -> str:
+        """"give way to the Delta Airbus crossing left to right": the way
+        the traffic passes the pilot's nose, when it crosses (the FAA's
+        traffic-call form), nothing when it is head on or ahead."""
+        if crossing:
+            traffic = f"{traffic} crossing {crossing}"
         return _join(aircraft.spoken(True), f"give way to {traffic}",
                      "then continue taxi") + "."
 
