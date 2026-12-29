@@ -232,10 +232,12 @@ class SimAdapter:
             p.systems["exits_open_pct"] = self._percent(v)
         elif root.startswith("BRAKE LEFT"):
             p.brake_left = max(0.0, min(100.0, self._percent(v)))
-            p.brake = max(p.brake, p.brake_left / 100.0)
+            p.brake = max(float(getattr(p, "brake_left", 0.0) or 0.0),
+                          float(getattr(p, "brake_right", 0.0) or 0.0)) / 100.0
         elif root.startswith("BRAKE RIGHT"):
             p.brake_right = max(0.0, min(100.0, self._percent(v)))
-            p.brake = max(p.brake, p.brake_right / 100.0)
+            p.brake = max(float(getattr(p, "brake_left", 0.0) or 0.0),
+                          float(getattr(p, "brake_right", 0.0) or 0.0)) / 100.0
         elif "ROTOR CYCLIC FRICTION" in root:
             p.systems["rotor_cyclic_friction_ratio"] = max(0.0, min(1.0, v))
         elif "ROTOR GOV" in root or "ROTOR_GOV" in root:
