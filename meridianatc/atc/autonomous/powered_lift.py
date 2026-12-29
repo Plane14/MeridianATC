@@ -954,13 +954,23 @@ class PoweredLiftFlight:
         if closing:
             tgt_kt = max(0.0, min(30.0, dist_m / 15.0))
         over_spot = bool(closing and dist_m < 120.0)
-        slow = ias <= max(8.0, tgt_kt + 5.0)
+        # The descent gate must not hover-lock on the last knots: the
+        # pitch brake's authority fades as the speed decays, so a strict
+        # floor holds the aircraft at altitude over the pad indefinitely.
+        # Fifteen knots over the spot is still a vertical landing -- the
+        # horizontal stop is the flare's work near the ground, not a
+        # reason to never come down.
+        slow = ias <= max(15.0, tgt_kt + 5.0)
         if closing and not over_spot:
             # Height is the brake's friend: skimming lower while still
             # fast is the exposure the H-V curve exists for.
             want_vs = 0.0 if agl > 60.0 else 60.0
         elif slow or not closing:
             want_vs = -300.0 if agl > 25.0 else -100.0
+        elif ias <= 22.0 and closing and over_spot:
+            # Faster than the flare likes but over the pad: come down
+            # gently rather than hold height forever.
+            want_vs = -150.0 if agl > 40.0 else 0.0
         else:
             want_vs = 0.0
         coll = max(0.15, min(0.85, 0.52 + (want_vs - vs) * 0.0006))
