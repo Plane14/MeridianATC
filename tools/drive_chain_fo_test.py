@@ -1058,6 +1058,8 @@ def main():
                         getattr(p, "elev_cmd", 0.0), getattr(p, "aileron_cmd", 0.0),
                         getattr(p, "rudder_cmd", 0.0), getattr(p, "steer_cmd", 0.0),
                         getattr(p, "collective", 0.0) if hasattr(p, "collective") else 0.0))
+                last_radio_at = float(getattr(fo.state, "last_radio_at", 0.0) or 0.0)
+                radio_mark = int(last_radio_at) if math.isfinite(last_radio_at) else -1
                 signature = (
                     str(phase), str(getattr(fo.state, "sub", "")), int(leg),
                     round(p.lat, 5), round(p.lon, 5),
@@ -1072,7 +1074,7 @@ def main():
                     tuple(sorted(getattr(runner, "done", set()) or ())) if runner else (),
                     tuple(sorted((str(k), repr(v)) for k, v in (getattr(runner, "open_items", {}) or {}).items())) if runner else (),
                     controls,
-                    int(getattr(fo.state, "last_radio_at", 0.0) or 0.0),
+                    radio_mark,
                     bool(getattr(fo.session, "cleared_takeoff", False)),
                     bool(getattr(fo.session, "cleared_landing", False)),
                 )
@@ -1086,7 +1088,7 @@ def main():
                     note("STALL_WATCHDOG " + abort_reason)
                     break
             except Exception as exc:
-                log.debug("chain progress watchdog failed", exc_info=True)
+                logging.debug("chain progress watchdog failed", exc_info=True)
             if args.speed_restriction > 0.0 \
                     and phase == AutonomousPhase.APPROACH \
                     and getattr(fo.session, "_nosim_speed_leg", None) != leg:
