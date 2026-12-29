@@ -201,6 +201,22 @@ def test_runway_lookup_estimates_light_airport_thresholds_from_the_reference():
     assert auto_nav.runway_end([row], "14") is None
 
 
+def test_runway_lookup_infers_heading_from_the_designator_when_unsurveyed():
+    row = SimpleNamespace(le_ident="06R", he_ident="24L", le_lat=None,
+                          le_lon=None, he_lat=None, he_lon=None,
+                          le_heading=None, he_heading=None,
+                          length_ft=13123.0, width_ft=197.0)
+    le = auto_nav.runway_end([row], "06R", reference_lat=-9.0507,
+                             reference_lon=13.4991)
+    he = auto_nav.runway_end([row], "24L", reference_lat=-9.0507,
+                             reference_lon=13.4991)
+    assert le is not None and he is not None
+    assert le[2] == pytest.approx(60.0)
+    assert he[2] == pytest.approx(240.0)
+    assert auto_nav.haversine_nm(le[0], le[1], he[0], he[1]) * 6076.12 \
+        == pytest.approx(13123.0, rel=0.02)
+
+
 def test_the_ground_intercept_aims_down_the_line_not_at_the_threshold():
     # A kilometre down the strip and a wingspan off the line: the
     # threshold-angle law corrects by a degree -- parallel grass for the

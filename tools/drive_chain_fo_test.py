@@ -325,7 +325,8 @@ class SimAdapter:
             eng["alternator"] = bool(v)
             if index == 1:
                 p.systems["alternator_on"] = bool(v)
-        elif "ANTI ICE POSITION" in root and "GENERAL ENG" in root:
+        elif (("ANTI ICE POSITION" in root and "GENERAL ENG" in root)
+              or "ENG ANTI ICE" in root or "ENGINE ANTI ICE" in root):
             if getattr(p, "propulsion", "piston") == "piston":
                 eng["carb_heat"] = self._percent(v)
                 if index == 1:
@@ -354,6 +355,8 @@ class SimAdapter:
             p.systems["avionics_master"] = on
         elif "SEATBELT" in root:
             p.systems["seatbelt_sign"] = on
+        elif "NO SMOKING" in root:
+            p.systems["no_smoking_sign"] = on
         elif "PITOT HEAT" in root:
             p.systems["pitot_heat"] = on
         elif "TRANSPONDER STATE" in root:

@@ -476,6 +476,18 @@ def runway_end(runways, runway: str,
             le_heading = (float(he_heading) + 180.0) % 360.0
         if he_heading is None and le_heading is not None:
             he_heading = (float(le_heading) + 180.0) % 360.0
+        def designator_heading(ident):
+            try:
+                number = int(str(ident or "")[:2])
+            except ValueError:
+                return None
+            if not 1 <= number <= 36:
+                return None
+            return float(number * 10 % 360)
+        if le_heading is None:
+            le_heading = designator_heading(le)
+        if he_heading is None:
+            he_heading = designator_heading(he)
         if None not in coords:
             # Which end is the named threshold: the end whose own designation
             # matches first, the magnetic heading as the check after it.
