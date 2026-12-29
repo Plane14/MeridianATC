@@ -3966,7 +3966,13 @@ class RotorcraftFlight:
         gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
         point = self._destination_point()
         if point is not None and getattr(state, "has_position", False):
-            if dist <= 0.6 and getattr(self, "_final_hdg", None) is None:
+            if dist <= 0.2 and getattr(self, "_final_hdg", None) is None:
+                # Freeze only the last few hundred yards. Locking the
+                # bearing six tenths out makes the turn onto it drift
+                # onto a parallel line the heading hold can never
+                # re-intercept; earlier than this the bearing is the
+                # interception. Inside it the speed is already low and
+                # the frozen course is what prevents the powered orbit.
                 self._final_hdg = state.bearing_to(point[0], point[1]) % 360.0
             elif dist > 1.0:
                 self._final_hdg = None
