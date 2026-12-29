@@ -302,6 +302,16 @@ class PoweredLiftFlight:
 
     def _corridor_clamp(self, target_ratio: float, ias_kt: float | None,
                         agl_ft: float | None = None) -> float:
+        if self.state.vtol_kind == "multicopter":
+            # No wing ever carries a multicopter, so the conversion
+            # corridor -- "the wing cannot hold you below this speed at
+            # this tilt" -- constrains nothing. Lift is rotor thrust at
+            # every attitude; the vector may go anywhere at any speed.
+            cur = max(0.0, min(1.0, self.state.vector_ratio))
+            if (target_ratio < 0.5 and agl_ft is not None
+                    and agl_ft < 30.0):
+                target_ratio = max(target_ratio, 0.5)
+            return max(0.0, min(1.0, target_ratio))
         if ias_kt is None:
             return max(0.0, min(1.0, target_ratio))
         cur = max(0.0, min(1.0, self.state.vector_ratio))
@@ -443,6 +453,8 @@ class PoweredLiftFlight:
             trans_kt, def_cruise = 125.0, 320.0
         elif vtol == "gyrodyne":
             trans_kt, def_cruise = 85.0, 145.0
+        elif vtol == "multicopter":
+            trans_kt, def_cruise = 35.0, 60.0
         else:
             trans_kt, def_cruise = 95.0, 145.0
 
@@ -459,6 +471,15 @@ class PoweredLiftFlight:
             dest_elev_ft=float(getattr(dest, "elev_ft", 0.0) or 0.0),
             dest_ident=getattr(dest, "ident", "") or "",
         )
+        if vtol == "multicopter":
+            # A multicopter has no wing and no wingborne speed: the lift
+            # comes from the rotors at every attitude, so conversion is
+            # only the thrust reallocating forward as the frame pitches.
+            # Completion on speed must therefore sit inside the type's
+            # actual cruise envelope, not at a wingborne V2.
+            self.state.transition_kt = min(
+                self.state.transition_kt,
+                max(30.0, self.state.cruise_kt * 0.7))
         self._vector_at = time.monotonic()
         self._departure_release = False
         self._final_announced = False

@@ -70,6 +70,8 @@ def _vtol_kind(code: str, title: str, ac_class: str, state=None) -> str:
         return "gyrodyne"
     if code in _TILTROTOR_CODES or "osprey" in said or "tiltrotor" in said or "aw609" in said:
         return "tiltrotor"
+    if code in ("VOLO", "VOL") or "volocity" in said or "volocopter" in said:
+        return "multicopter"
     if code in _STOVL_CODES or (code == "F35" and ("f35b" in said.replace(" ", "") or "stovl" in said)) or "harrier" in said:
         return "stovl"
     return "lift_cruise"
