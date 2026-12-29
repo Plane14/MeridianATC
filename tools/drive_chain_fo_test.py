@@ -590,7 +590,14 @@ class SimAdapter:
     def set_nav(self, mhz, radio=1):
         return self._source.set_nav(mhz, radio=radio)
 
+    @property
+    def connected(self):
+        return True
+
     def set_fuel(self, gallons):
+        capacity = float(getattr(self.p, "fuel_capacity_gal", 0.0) or 0.0)
+        value = max(0.0, float(gallons or 0.0))
+        self.p.fuel_total_gal = min(value, capacity) if capacity else value
         return True
 
     def pushback(self):
