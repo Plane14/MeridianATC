@@ -826,9 +826,24 @@ class PhasesGroundMixin:
         # machine's name for "the runway may be taken", and on CTAF the
         # person granting that is the one flying.
         station = getattr(self.session, "current_station", None)
-        if getattr(station, "position", "") in (
-                "CTAF", "UNICOM", "INFO", "AFIS", "RDO") \
-                and self.state.last_radio_at >= self.state.phase_entered_at \
+        no_published_frequency = False
+        if station is None:
+            # A field with no published frequency in the navigation data
+            # has nobody to wait for and no CTAF the radio can ever tune.
+            # Treat the pilot's own collision-avoidance scan as the release
+            # rather than fail-closing forever on ``station is None``.
+            airport = getattr(self.session, "departure", None)
+            try:
+                rows = self.navdb.stations(getattr(airport, "ident", "") or "")
+            except Exception:
+                rows = None
+            no_published_frequency = rows is not None and not rows
+        broadcast = no_published_frequency or getattr(
+            station, "position", "") in (
+                "CTAF", "UNICOM", "INFO", "AFIS", "RDO")
+        radio_ready = no_published_frequency \
+            or self.state.last_radio_at >= self.state.phase_entered_at
+        if broadcast and radio_ready \
                 and now - self.state.phase_entered_at > 20.0:
             if not self._departure_possible(state):
                 return
