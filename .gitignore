@@ -65,3 +65,4 @@ history.db
 # SQLite sidecars can contain transcript text
 history.db-shm
 history.db-wal
+gateway-scenery/

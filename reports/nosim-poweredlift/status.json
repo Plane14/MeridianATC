@@ -1,0 +1,23 @@
+{
+  "active_chains": [
+    40,
+    52,
+    53,
+    54,
+    55
+  ],
+  "airport_attempts": 109,
+  "airport_failures": 47,
+  "at": "2026-12-29T17:59:31+00:00",
+  "chains": {
+    "failed": 50,
+    "running": 5
+  },
+  "chains_completed": 0,
+  "chains_failed": 50,
+  "covered": 9,
+  "fleet_count": 6,
+  "legs_completed": 6,
+  "reserved": 10,
+  "total": 72816
+}

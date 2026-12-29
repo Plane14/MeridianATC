@@ -190,6 +190,19 @@ class GroundServiceMixin:
             except Exception:
                 log.debug("could not read %s's taxiways", ident, exc_info=True)
                 found = None
+            if found is None and reader is not self.xpground \
+                    and self.xpground is not None:
+                # The simulator's own answer came back empty -- or, in a
+                # no-sim harness, never comes at all. The apt.dat reader
+                # fills the gap from the install it has or the Scenery
+                # Gateway it downloads, so the taxi is still the airport's
+                # own rather than the invented straight line.
+                try:
+                    found = self.xpground.layout(ident)
+                except Exception:
+                    log.debug("the apt.dat fallback for %s raised", ident,
+                              exc_info=True)
+                    found = None
             if gen != getattr(self, "_source_gen", 0):
                 return
             if found is not None:

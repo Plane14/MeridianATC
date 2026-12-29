@@ -428,6 +428,15 @@ class XPlaneGround:
         except Exception:
             log.debug("no X-Plane install found", exc_info=True)
             self._roots = []
+        if not self._roots and root is None:
+            # No X-Plane on this machine at all (a no-sim validation host):
+            # the synthetic root the Scenery Gateway downloads land in, so
+            # apt.dat answers exist here the same as beside the simulator.
+            try:
+                from . import gwscenery
+                self._roots = [gwscenery.gateway_root()]
+            except Exception:
+                log.debug("no gateway scenery root either", exc_info=True)
         self._cache: dict[str, GroundLayout | None] = {}
         self._blocks: dict[str, _AirportBlock | None] = {}
         self._packs: list[Path] | None = None
@@ -601,6 +610,32 @@ class XPlaneGround:
         with self._io_lock:
             if ident in self._blocks:
                 return self._blocks[ident]
+        block = self._scan_packs(ident)
+        if block is None:
+            # No installed pack describes the field. The Scenery Gateway
+            # serves the same community airports X-Plane's global file is
+            # built from, so the gap is filled from there into the synthetic
+            # scenery root and scanned again -- once per airport ever, with
+            # the misses remembered beside the packs.
+            try:
+                from . import gwscenery
+                root = gwscenery.gateway_root()
+                if gwscenery.ensure_pack(root, ident):
+                    with self._io_lock:
+                        self._packs = None
+                        self._indices.pop(ident, None)
+                        # The pack list is re-read on the next _files();
+                        # drop every cached scan so the new file is seen.
+                        self._indices.clear()
+                    block = self._scan_packs(ident)
+            except Exception:
+                log.debug("the gateway fill for %s raised", ident,
+                          exc_info=True)
+        with self._io_lock:
+            self._blocks[ident] = block
+        return block
+
+    def _scan_packs(self, ident: str) -> _AirportBlock | None:
         block = None
         for path in self._files():
             index = self._index_for(path)
@@ -615,8 +650,6 @@ class XPlaneGround:
                 continue
             block = _parse_block(raw.decode("utf-8", "replace"))
             break
-        with self._io_lock:
-            self._blocks[ident] = block
         return block
 
     def _find(self, ident: str) -> GroundLayout | None:
