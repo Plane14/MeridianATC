@@ -10,12 +10,15 @@ The descent lines print dist / 3-degree path / vs so the continuous
 descent is visible in the transcript.
 """
 import argparse
+import contextlib
 import json
 import logging
 import math
 import os
+import queue
 import sys
 import tempfile
+import threading
 import time
 from dataclasses import fields
 from pathlib import Path
@@ -99,6 +102,119 @@ def aircraft_model_key(type_code: str, title: str, sim_source: str) -> str:
         return msfs_model_key(title)
     except Exception:
         return ""
+
+
+
+
+class VirtualPlayer:
+    """Cadence-faithful audio playback without an audio device.
+
+    The no-sim campaign validates who transmits, when, and for how long; it
+    does not validate the host's sound card. A real player still serialises
+    the frequency, so this one keeps the same queue/busy contract while
+    sleeping out each transmission instead of writing samples through ALSA.
+    """
+
+    def __init__(self, device=None, volume=1.0, on_trouble=None):
+        self.device = device
+        self.volume = volume
+        self.on_trouble = on_trouble
+        self.ducked = False
+        self._queue = queue.Queue(maxsize=32)
+        self._thread = None
+        self._stop = threading.Event()
+        self._playing = threading.Event()
+        self._start_lock = threading.Lock()
+        self._current = ""
+        self._stopping = False
+
+    @property
+    def busy(self):
+        return self._queue.unfinished_tasks > 0 or self._playing.is_set()
+
+    @property
+    def now_playing(self):
+        return self._current
+
+    def start(self):
+        with self._start_lock:
+            if self._stopping or (self._thread is not None and self._thread.is_alive()):
+                return
+            self._stop.clear()
+            self._thread = threading.Thread(target=self._run, daemon=True)
+            self._thread.start()
+
+    def _run(self):
+        while not self._stop.is_set():
+            try:
+                item = self._queue.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            if item is None:
+                self._queue.task_done()
+                break
+            audio, rate, label, on_start, on_done = item
+            self._current = label
+            self._playing.set()
+            try:
+                if on_start is not None:
+                    on_start()
+                duration = max(0.05, float(len(audio)) / max(1.0, float(rate)))
+                end = time.monotonic() + duration
+                while not self._stop.is_set():
+                    left = end - time.monotonic()
+                    if left <= 0.0:
+                        break
+                    time.sleep(min(0.1, left))
+                if on_done is not None and not self._stop.is_set():
+                    on_done()
+            except Exception:
+                log.debug("virtual playback failed", exc_info=True)
+            finally:
+                self._playing.clear()
+                self._current = ""
+                self._queue.task_done()
+
+    def play(self, audio, sample_rate, label="", on_start=None, on_done=None):
+        self.start()
+        try:
+            self._queue.put_nowait((audio, sample_rate, label, on_start, on_done))
+        except queue.Full:
+            try:
+                self._queue.get_nowait()
+                self._queue.task_done()
+            except queue.Empty:
+                pass
+            with contextlib.suppress(queue.Full):
+                self._queue.put_nowait((audio, sample_rate, label, on_start, on_done))
+
+    def wait_until_idle(self, timeout=60.0):
+        deadline = time.monotonic() + timeout
+        while self.busy and time.monotonic() < deadline:
+            time.sleep(0.05)
+        return not self.busy
+
+    def clear(self):
+        while True:
+            try:
+                item = self._queue.get_nowait()
+                self._queue.task_done()
+                if item is None:
+                    break
+            except queue.Empty:
+                break
+
+    def stop(self):
+        with self._start_lock:
+            self._stopping = True
+            self._stop.set()
+        self.clear()
+        thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=1.0)
+        with self._start_lock:
+            if thread is None or not thread.is_alive():
+                self._stopping = False
 
 
 class SimAdapter:
@@ -916,6 +1032,15 @@ def main():
     else:
         config.flight.profile = "general_aviation"
     navdb = NavDB()
+    if os.environ.get("CHAIN_REAL_TTS") != "1":
+        # Replace the device-backed players before Engine constructs them.
+        # The silence waveform above carries the same duration, but writing
+        # it through dozens of ALSA streams is wasted CPU and has crashed
+        # workers; the virtual player keeps the radio cadence without a
+        # sound device.
+        import meridianatc.engine.core as engine_core
+        engine_core.RadioPlayer = VirtualPlayer
+        engine_core.CabinPlayer = VirtualPlayer
     engine = Engine(config, navdb, sink)
     if os.environ.get("CHAIN_REAL_TTS") != "1":
         # The campaign validates phraseology, timing and control, not neural
