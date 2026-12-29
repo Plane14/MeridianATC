@@ -12,6 +12,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from meridianatc.atc.autonomous.taxi import TaxiMixin
 from meridianatc.atc.intents import Intent, IntentParser
 from meridianatc.atc.phraseology import Aircraft, Phraseology
 from meridianatc.atc.session import FlightSession
@@ -570,3 +571,34 @@ def test_tower_answers_a_crossing_instead_of_takeoff_before_it():
     assert "takeoff" not in reply.text.lower()
     assert not session.cleared_takeoff
     assert session.crossing_granted == "09"
+
+
+def _fo_crossing_harness():
+    fo = TaxiMixin.__new__(TaxiMixin)
+    session = _session(("09",))
+    session.departure = SimpleNamespace(ident="TEST", lat=50.0, lon=3.0)
+    session.crossing_index = 0
+    session.crossing_granted = "09"
+    fo.session = session
+    fo.navdb = _navdb()
+    fo.brain = SimpleNamespace(ground_layout=lambda ident: _layout())
+    fo._get_current_airport = lambda: None
+    calls = []
+    fo._fo_say = lambda kind: calls.append(kind) or True
+    return fo, calls
+
+
+def test_first_officer_reports_a_crossing_vacated_on_the_far_side():
+    fo, calls = _fo_crossing_harness()
+    for state in (HOLD, ON, OFF):
+        fo._report_crossing_vacated(state)
+    assert calls == ["vacated"]
+
+
+def test_first_officer_does_not_report_a_crossing_back_on_the_near_side():
+    fo, calls = _fo_crossing_harness()
+    near_again = AircraftState(latitude=50.10, longitude=3.010,
+                               on_ground=True)
+    for state in (HOLD, ON, near_again):
+        fo._report_crossing_vacated(state)
+    assert calls == []
