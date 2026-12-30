@@ -957,7 +957,7 @@ def resolver(navdb, sim: Resolver | None = None,
                 found = None
             if found is not None:
                 return found
-        if kind in ("", "apt") and navdb is not None:
+        if kind == "apt" and navdb is not None:
             airport = navdb.airport(ident)
             if airport is not None:
                 return airport.lat, airport.lon
