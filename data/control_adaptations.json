@@ -90,33 +90,33 @@
  "c172": {
   "schema": 4,
   "trims": {
-   "taxi": 0.18668682496744693
+   "taxi": 0.07508438017661964
   },
   "scales": {},
   "signs": {
    "steer": 5
   },
   "values": {
-   "taxi.breakaway": 0.2394385116155296,
-   "steer.authority.0": 23.669620732395597,
-   "steer.authority": 23.669620732395597,
-   "brake.authority.0": 112.99623589550168
+   "taxi.breakaway": 0.3222192558077648,
+   "steer.authority.0": 23.588339892053163,
+   "steer.authority": 23.588339892053163,
+   "brake.authority.0": 104.97313499336549
   }
  },
  "a320": {
   "schema": 4,
   "trims": {
-   "taxi": 0.14503563072686232
+   "taxi": 0.06534824180543758
   },
   "scales": {},
   "signs": {
    "steer": 5
   },
   "values": {
-   "steer.authority.0": 24.560518079873503,
-   "steer.authority": 24.560518079873503,
-   "brake.authority.0": 102.54223240231453,
-   "taxi.breakaway": 0.2447086187064366
+   "steer.authority.0": 22.988068463401145,
+   "steer.authority": 22.988068463401145,
+   "brake.authority.0": 86.12847301635885,
+   "taxi.breakaway": 0.15000000008820424
   }
  }
 }

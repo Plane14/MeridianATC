@@ -223,10 +223,10 @@ def test_handoff_stops_fast_thread_and_no_write_follows_release():
     release = threading.Event()
     original = heli._collective
 
-    def slow_collective(pct):
+    def slow_collective(pct, **kwargs):
         entered.set()
         release.wait(2.0)
-        return original(pct)
+        return original(pct, **kwargs)
 
     heli._collective = slow_collective
     heli._ensure_fast_loop()

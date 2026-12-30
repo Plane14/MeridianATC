@@ -4034,7 +4034,7 @@ class RotorcraftFlight:
         sink_floor = -max(600.0, abs(float(
             getattr(self._profile, "landing_vs_fpm", -300.0))) * 2.5)
         sink_ok = vs_now >= sink_floor
-        low_close = dist <= SPOT_NM and agl <= FLARE_AGL_FT + 10.0
+        low_close = dist <= 0.1 and agl <= FLARE_AGL_FT + 10.0
         if low_close and not (energy_ok and sink_ok):
             reason = "sink rate" if not sink_ok else "speed not decayed"
             self._missed_approach(state, agl, speed, reason)
