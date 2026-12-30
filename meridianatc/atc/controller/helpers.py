@@ -866,13 +866,33 @@ class HelpersMixin:
                 session.expected_fix = True
                 return Reply(p.unable_unknown_fix(aircraft), station)
             return Reply(p.unable_direct(aircraft, heard), station)
+        route = getattr(self, "route", None)
+        index = -1
         if state is not None and getattr(state, "has_position", False):
-            track = course_over_ground(state)
-            if track is None:
-                track = float(getattr(state, "heading_true", 0.0) or 0.0)
-            bearing = bearing_deg(state.latitude, state.longitude, best.lat, best.lon)
-            off = abs(((bearing - track) + 540.0) % 360.0 - 180.0)
-            if off > 90.0:
+            # "Behind" is a place on the plan, not an angle off the nose:
+            # a flight deviated or tracking the wrong leg turns -- hard,
+            # maybe past ninety degrees -- to the fix that is still ahead
+            # in the route's order. The off-nose test is kept only where
+            # the plan cannot order the fix at all.
+            progress = (route.progress(state.latitude, state.longitude,
+                                       float(getattr(
+                                           state, "ground_speed_kt", 0.0)
+                                           or 0.0),
+                                       hint=getattr(
+                                           session, "route_direct_index", -1))
+                        if route is not None else None)
+            if progress is not None:
+                index = route.fix_index(best.ident, after=progress.leg)
+            if progress is not None and index >= 0:
+                behind = index < progress.leg
+            else:
+                track = course_over_ground(state)
+                if track is None:
+                    track = float(getattr(state, "heading_true", 0.0) or 0.0)
+                bearing = bearing_deg(state.latitude, state.longitude,
+                                      best.lat, best.lon)
+                behind = abs(((bearing - track) + 540.0) % 360.0 - 180.0) > 90.0
+            if behind:
                 decision("enroute_direct", station=station.callsign,
                          fix=best.ident, event="direct refused", granted=False,
                          reason=f"{best.ident} is already behind the flight")
@@ -888,9 +908,7 @@ class HelpersMixin:
         # The index is a hint to route.fix_index, which works on the
         # route's own list: resolved there first, since plan_fixes and the
         # route do not number their fixes alike.
-        index = -1
-        route = getattr(self, "route", None)
-        if route is not None:
+        if index < 0 and route is not None:
             index = route.fix_index(best.ident)
         session.route_direct_index = (index if index >= 0
                                       else self.plan_fixes.index(best))

@@ -9216,6 +9216,67 @@ def test_a_route_adopted_from_the_sim_feeds_the_centre_directs():
     assert [f.ident for f in engine.brain.plan_fixes] == ["LEMD", "LECO"]
 
 
+def test_a_direct_to_a_fix_still_ahead_is_not_refused_as_behind():
+    """LEMD→LECO live: tracking northeast toward a mis-resolved NVS put
+    every real route fix past ninety degrees off the nose, and the
+    off-track angle read as "already behind" -- LOMDA and ZMR, still
+    ahead in the plan's own order, were all refused. "Behind" is a place
+    on the plan, not an angle: the direct to a downstream fix is the way
+    the flight rejoins."""
+    from meridianatc.atc.intents import Intent, ParsedIntent
+    from meridianatc.atc.phraseology import Aircraft
+    from meridianatc.atc.route import Route, RouteFix
+    from meridianatc.atc.session import FlightSession
+    from meridianatc.atc.speech import parse_callsign
+    from meridianatc.navdata.db import Station
+
+    brain = _ground_brain()
+    brain.navdb.service_hours.return_value = ""
+    station = Station("LECM", "CTR", 118.28, "Madrid Control")
+    session = FlightSession(Aircraft(parse_callsign("ECMGG")))
+    session.ifr = True
+    route = Route(
+        fixes=(
+            RouteFix("LEMD", 40.4934, -3.5722, kind="apt"),
+            RouteFix("MD802", 40.3351, -3.3961),
+            RouteFix("NVS", 47.0029, 3.1131),
+            RouteFix("ZMR", 41.5302, -5.6397),
+            RouteFix("LOMDA", 42.8528, -7.2960),
+            RouteFix("ENONU", 43.5086, -8.2070),
+            RouteFix("LECO", 43.3021, -8.3773, kind="apt")),
+        origin="LEMD", destination="LECO", source="string")
+    brain.route = route
+    from meridianatc.integrations.simbrief import PlanFix
+    brain.plan_fixes = [PlanFix(f.ident, "", f.lat, f.lon)
+                        for f in route.fixes]
+    p = brain.for_station(station)
+    # Northeast-bound off the bad fix: LOMDA bears more than ninety
+    # degrees left, but it is two legs ahead of the one being flown.
+    state = SimpleNamespace(on_ground=False, has_position=True,
+                            latitude=40.9673, longitude=-2.6341,
+                            heading_true=32.0, track_true=40.0,
+                            ground_speed_kt=278.0)
+
+    parsed = ParsedIntent(Intent.REQUEST_DIRECT,
+                          normalized="request direct lomda",
+                          values={"fix": "LOMDA"})
+    reply = brain._radar(parsed, session, station, None, p, state)
+    assert "unable" not in reply.text.lower()
+    assert "direct" in reply.text.lower()
+    assert "lomda" in reply.text.lower()
+    assert session.route_direct == "LOMDA"
+
+    # A fix the flight actually passed is still refused: MD802 is behind
+    # in the plan's order too, so the answer does not move.
+    session2 = FlightSession(Aircraft(parse_callsign("ECMGG")))
+    session2.ifr = True
+    parsed = ParsedIntent(Intent.REQUEST_DIRECT,
+                          normalized="request direct md802",
+                          values={"fix": "MD802"})
+    reply = brain._radar(parsed, session2, station, None, p, state)
+    assert "unable" in reply.text.lower()
+
+
 def test_the_expected_call_is_quoted_not_spliced():
     """"Mike Golf Golf, expecting with you" was the check-in call's own
     words spliced into the sentence. The call is quoted after a verb that
