@@ -550,6 +550,23 @@ class CabinMixin:
         self._watch_landing(previous, state, session)
         self._run_callouts(previous, state, session)
         self._run_notices(previous, state, session)
+        self._relay_notes(session, state)
+
+    def _relay_notes(self, session, state) -> None:
+        """What the controller's watches want said in the cockpit.
+
+        The watches queue (cue, substitutions) pairs on the session's
+        ``crew_notes`` when they see something coming -- a conflict
+        predicted, a number in the queue, the tower at the hold. One is
+        fired a pass so they pace like speech rather than a burst, and
+        ``again=True`` because "number two" becoming "number three" is a
+        new remark, not a repeat.
+        """
+        notes = getattr(session, "crew_notes", None)
+        if not notes:
+            return
+        cue, extra = notes.pop(0)
+        self._fire(cue, session, state, again=True, extra=extra)
 
     def _watch_switches(self, state) -> None:
         """Keep the aeroplane itself, and note which switches it really has.

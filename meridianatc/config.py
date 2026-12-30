@@ -1726,6 +1726,14 @@ class ControllerRealismConfig:
     # descent" before it is due ("expect lower in N minutes"), each a
     # clearance or "unable" with the reason. Off, they are not understood.
     pilot_requests: bool = True
+    # The controller looking ahead (atc/foresight.py): a predicted conflict
+    # gets an early vector on a centre or an early traffic call on
+    # advisories, the arrival's place in the queue is said and re-said when
+    # it moves, a departure held at the runway hears the traffic it waits
+    # for, taxi crossings are granted before the bars when the strip is
+    # clear, and Ground passes the flight to the tower as it reaches the
+    # hold. Off, none of it is said unprompted, as before.
+    foresight: bool = True
 
 
 describe(
@@ -1738,7 +1746,7 @@ describe(
         "plan_steps", "shortcuts", "off_route_watch", "deviations",
         "approach_areas", "approach_catalogue", "star_final", "vectors",
         "speed_control", "go_around_vectors", "tower_continue",
-        "holds", "pilot_requests")},
+        "holds", "pilot_requests", "foresight")},
 )
 
 

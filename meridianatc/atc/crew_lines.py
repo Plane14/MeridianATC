@@ -2438,6 +2438,83 @@ NOTICE_NEEDS: dict[str, str] = {
 }
 NOTICE_PATIENCE_S = 30.0
 
+# --------------------------------------------------------------------------
+# what the first officer passes on from the controller's foresight
+# --------------------------------------------------------------------------
+#
+# Not a condition the FO noticed but an event the watch saw coming: a
+# conflict predicted, a place in the queue, the tower handoff at the hold.
+# The watches push these onto session.crew_notes and the cabin fires them
+# like notices -- the remark of a colleague who is reading the same
+# frequency. UNVERIFIED: the wording is this program's, in every language.
+# "{number}" is the queue position, "{runway}" the runway designator.
+
+HEADSUP_WORDS: dict[str, dict[str, str]] = {
+    "en": {
+        "heads_up_conflict": "Traffic converging ahead, expect them to "
+                             "vector us.",
+        "heads_up_sequence": "We're number {number} for the approach.",
+        "heads_up_hold": "Looks like they'll keep us waiting a while.",
+        "heads_up_descent": "They'll start bringing us down soon.",
+        "heads_up_tower": "Nearly at the hold, they'll pass us to the "
+                          "tower.",
+        "heads_up_crossing": "Runway {runway} crossing ahead, expect to "
+                             "hold.",
+        "heads_up_taxi": "Traffic taxiing into our path ahead, we'll be "
+                         "giving way.",
+    },
+    "fr": {
+        "heads_up_conflict": "Un trafic converge devant, ils vont nous "
+                             "vectoriser.",
+        "heads_up_sequence": "On est numéro {number} pour l'approche.",
+        "heads_up_hold": "On dirait qu'ils vont nous faire patienter.",
+        "heads_up_descent": "Ils vont bientôt nous faire descendre.",
+        "heads_up_tower": "On arrive au point d'arrêt, ils vont nous "
+                          "passer la tour.",
+        "heads_up_crossing": "Croisement de la piste {runway} devant, on "
+                             "va s'arrêter.",
+        "heads_up_taxi": "Un trafic au sol converge devant, on va lui "
+                         "céder le passage.",
+    },
+    "de": {
+        "heads_up_conflict": "Voraus konvergiert ein Flugzeug, die werden "
+                             "uns vektorisieren.",
+        "heads_up_sequence": "Wir sind Nummer {number} für den Anflug.",
+        "heads_up_hold": "Sieht so aus, als würden sie uns warten lassen.",
+        "heads_up_descent": "Die bringen uns bald runter.",
+        "heads_up_tower": "Fast am Haltepunkt, die übergeben uns an den "
+                          "Turm.",
+        "heads_up_crossing": "Bahn {runway} Kreuzung voraus, wohl halten.",
+        "heads_up_taxi": "Bodenverkehr konvergiert voraus, wir lassen "
+                         "ihn wohl vor.",
+    },
+    "nl": {
+        "heads_up_conflict": "Voor ons komt verkeer dichterbij, verwacht "
+                             "vectoren.",
+        "heads_up_sequence": "We zijn nummer {number} voor de nadering.",
+        "heads_up_hold": "Het lijkt erop dat ze ons laten wachten.",
+        "heads_up_descent": "Ze laten ons binnenkort dalen.",
+        "heads_up_tower": "Bijna bij het wachtpunt, ze schakelen ons over "
+                          "naar de toren.",
+        "heads_up_crossing": "Baan {runway} kruising voor ons, verwacht "
+                             "te wachten.",
+        "heads_up_taxi": "Grondverkeer komt op ons af, we geven voorrang.",
+    },
+}
+
+# Heads-ups are event-driven; the condition only keeps a stale one from
+# being said after the moment passed (an airborne remark on the tarmac).
+HEADSUP_NEEDS: dict[str, str] = {
+    "heads_up_conflict": "airborne",
+    "heads_up_sequence": "airborne",
+    "heads_up_hold": "airborne",
+    "heads_up_descent": "airborne",
+    "heads_up_tower": "rolling",
+    "heads_up_crossing": "rolling",
+    "heads_up_taxi": "rolling",
+}
+HEADSUP_PATIENCE_S = 45.0
+
 
 # The first officer's own words back to the pilot: an acknowledgement, and
 # what was set. "{v1}" and the rest are figures said digit by digit.
@@ -2805,13 +2882,25 @@ for _language, _calls in NOTICE_WORDS.items():
         CUE_GROUPS[_cue] = "notices"
 del _language, _calls, _cue, _text
 
+# The heads-ups, in the same "notices" group: they are the FO's voice,
+# not a readout, and stay on where notices stay on.
+for _language, _calls in HEADSUP_WORDS.items():
+    for _cue, _text in _calls.items():
+        SCRIPTS[_language][_cue] = ((Line(
+            FIRST_OFFICER, _text, INTERCOM,
+            needs=HEADSUP_NEEDS.get(_cue, ""),
+            patience_s=HEADSUP_PATIENCE_S),),)
+        CUE_GROUPS[_cue] = "notices"
+del _language, _calls, _cue, _text
+
 
 __all__ = [
     "Line", "SCRIPTS", "ANSWERS", "EN", "FR", "DE", "NL", "CUE_GROUPS",
     "GROUP_SIDE", "CUE_RECORDINGS", "RECORDED_ONLY",
     "CHECKLIST_WORDS", "CHECKLIST_STATES", "CHECKLIST_DIGITS",
     "CALLOUT_WORDS", "CALLOUT_NEEDS", "DEVIATION_CUES", "FIRST_OFFICER_WORDS",
-    "NOTICE_WORDS", "NOTICE_NEEDS", "FIRST_OFFICER_ANSWERS", "LEG_WORDS",
+    "NOTICE_WORDS", "NOTICE_NEEDS", "HEADSUP_WORDS", "HEADSUP_NEEDS",
+    "FIRST_OFFICER_ANSWERS", "LEG_WORDS",
     "FIRST_OFFICER", "CAPTAIN", "PURSER", "CABIN", "GROUND", "INTERCOM",
     "CABIN_PA",
 ]

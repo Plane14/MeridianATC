@@ -167,6 +167,15 @@ class WatchRunnerMixin:
                               session, station, state, language=spoken),
                           staffed=False)
 
+    def _watch_foresight(self, state: AircraftState,
+                         session: FlightSession) -> None:
+        """The controller looking ahead: the predicted conflict, the queue
+        number, the traffic a departure waits for
+        (:class:`~meridianatc.atc.foresight.ForesightWatch`)."""
+        self._say_watched(state, session, "foresight",
+                          lambda station, spoken: self.foresight.look(
+                              session, station, state, language=spoken))
+
     def _watch_runway(self, state: AircraftState, session: FlightSession) -> None:
         """The runway in use changing with the wind
         (:class:`~meridianatc.atc.watch.RunwayWatch`)."""

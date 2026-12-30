@@ -507,6 +507,11 @@ class Engine(RuntimeMixin, SetupMixin, SimLinkMixin, RealTrafficMixin, SessionMi
         from ..atc.trafficinfo import TrafficWatch
 
         self.traffic_watch = TrafficWatch(self.brain, advisor=self.decisions)
+        # The controller's forward look: predicted conflicts, the queue
+        # number, the next frequency (atc/foresight.py).
+        from ..atc.foresight import ForesightWatch
+
+        self.foresight = ForesightWatch(self.brain, self.navdb)
         self.simtraffic = SimTraffic(
             enabled=self.config.traffic.enabled
             and self.config.traffic.in_simulator,

@@ -317,6 +317,7 @@ class SituationMixin:
             self._watch_transponder(state, session)
             self._watch_deviation(state, session)
             self._watch_traffic(state, session)
+            self._watch_foresight(state, session)
             self._watch_runway(state, session)
             self._watch_points(state, session)
         if not self.stand_down:

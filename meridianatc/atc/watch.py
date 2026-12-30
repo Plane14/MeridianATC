@@ -791,6 +791,18 @@ class TaxiWatch:
     # said before it is met, whatever either aeroplane is doing.
     CONFLICT_CORRIDOR_M = 30.0
     GIVE_WAY_M = 150.0
+    # The same call made on a prediction instead of a corridor: an
+    # aeroplane off the route whose track still meets ours inside this
+    # window gets the give-way while there is room to mean it. The miss
+    # is narrower than a parallel taxiway's spacing, the reach short
+    # enough that a stopped aeroplane's heading still means something.
+    CONVERGING_S = 75.0
+    CONVERGING_MISS_NM = 50.0 / 1852.0
+    CONVERGING_NEAR_M = 600.0
+    # This close to the end of the cleared route outbound is "at the
+    # holding point": the tower is handed over before the aeroplane sits
+    # there on the wrong frequency.
+    TOWER_HANDOFF_M = 350.0
 
     def __init__(self, navdb: NavDB, brain: ControllerBrain):
         self.navdb = navdb
@@ -818,7 +830,9 @@ class TaxiWatch:
         # way to, and its passing answered with "continue taxi".
         if self._off_route_nm(state, path) <= self.OFF_ROUTE_NM:
             self._off_since = None
-            return self._give_way(session, station, state, path, language)
+            return (self._give_way(session, station, state, path, language)
+                    or self._approaching_the_hold(session, station, state,
+                                                  path, language))
         if (getattr(state, "ground_speed_kt", 0.0) or 0.0) < self.MOVING_KT:
             return None
         now = time.monotonic()
@@ -876,18 +890,137 @@ class TaxiWatch:
             decision("taxi_give_way", station=station.callsign,
                      traffic=key,
                      ahead_m=round(relevant[0][1]))
-            crossing = ""
-            try:
-                crossing = _crossing_direction(state, contact)
-            except Exception:
-                pass
-            return Reply(p.give_way(session.aircraft,
-                                    contact.describe(language),
-                                    crossing), station)
+            return Reply(p.give_way(
+                session.aircraft, contact.describe(language),
+                self._crossing(state, contact)), station)
+        # Nothing on the corridor: the forward look still counts -- an
+        # aeroplane off the route converging with it is the same call
+        # made early, and the conflict already advised for is a reason
+        # not to say "continue taxi" just because the corridor is empty.
+        foreseen = self._converging(state) \
+            if getattr(self.brain.realism, "foresight", False) else None
+        if foreseen is not None:
+            contact, distance_m = foreseen
+            key = getattr(contact, "written", "") or repr(id(contact))
+            if key not in self._advised:
+                self._advised.add(key)
+                getattr(session, "crew_notes", []).append(
+                    ("heads_up_taxi", {}))
+                decision("taxi_give_way", station=station.callsign,
+                         traffic=key, ahead_m=round(distance_m),
+                         early=True)
+                return Reply(p.give_way(
+                    session.aircraft, contact.describe(language),
+                    self._crossing(state, contact)), station)
         if self._advised:
+            if foreseen is not None:
+                # The corridor is clear but the aeroplane it was said
+                # for is still coming: hold, do not release it.
+                return None
             self._advised.clear()
             return Reply(p.continue_taxi(session.aircraft), station)
         return None
+
+    def _converging(self, state):
+        """The nearest aeroplane whose track meets ours on the ground.
+
+        ``(contact, distance_m)`` or ``None``: the same straight-line
+        extrapolation the air probe runs, flattened to the tarmac -- a
+        moving aeroplane inside six hundred metres, ahead of the nose,
+        whose closest approach to ours is inside fifty metres within
+        seventy-five seconds. An aeroplane behind us catching up does
+        not count: the following aircraft gives way, not the leader.
+        """
+        from .trafficinfo import closest_approach
+
+        contacts = getattr(self.brain, "contacts", None)
+        if contacts is None:
+            return None
+        own_speed = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        own_track = float(getattr(state, "track_true", 0.0)
+                          or getattr(state, "heading_true", 0.0) or 0.0)
+        best = None
+        for contact in contacts():
+            if not getattr(contact, "on_ground", False) \
+                    or (getattr(contact, "ground_speed_kt", 0.0) or 0.0) \
+                    < 3.0:
+                continue
+            distance_m = state.distance_to(
+                contact.latitude, contact.longitude) * 1852.0
+            if distance_m > self.CONVERGING_NEAR_M:
+                continue
+            relative = state.relative_bearing(
+                contact.latitude, contact.longitude)
+            if 60.0 < relative < 300.0:
+                continue
+            track = float(getattr(contact, "track_deg", 0.0)
+                          or getattr(contact, "heading_deg", 0.0)
+                          or getattr(contact, "heading", 0.0) or 0.0)
+            try:
+                miss, seconds, _vertical = closest_approach(
+                    state.latitude, state.longitude, 0.0,
+                    own_track, own_speed,
+                    contact.latitude, contact.longitude, 0.0, track,
+                    float(getattr(contact, "ground_speed_kt", 0.0)
+                          or 0.0),
+                    horizon_s=self.CONVERGING_S)
+            except Exception:
+                continue
+            if 0.0 < seconds <= self.CONVERGING_S \
+                    and miss <= self.CONVERGING_MISS_NM \
+                    and (best is None or distance_m < best[1]):
+                best = (contact, distance_m)
+        return best
+
+    @staticmethod
+    def _crossing(state, contact) -> str:
+        """"left to right" for the give-way, "" when it cannot be known."""
+        try:
+            return _crossing_direction(state, contact)
+        except Exception:
+            return ""
+
+    def _approaching_the_hold(self, session: FlightSession, station: Station,
+                              state, path, language: str) -> Reply | None:
+        """"contact tower" as the cleared route runs out at the runway.
+
+        The taxi clearance ends at the holding point and so does ground's
+        say: the next call the flight owes is the tower's, and an
+        aeroplane that sits there on the ground frequency waits for a
+        release nobody on it can give. Said once, only when the route is
+        genuinely done -- a crossing still pending or the second half of
+        a split route means the hold is still ground's business.
+        """
+        if not getattr(self.brain.realism, "foresight", False):
+            return None
+        if session.phase is not Phase.TAXI_OUT:
+            return None
+        if getattr(session, "taxi_rest", None) \
+                or getattr(session, "pending_crossing", str)() \
+                or getattr(session, "crossing_granted", ""):
+            return None
+        if getattr(session, "handoff_pending", None) is not None:
+            return None
+        if state.distance_to(path[-1][0], path[-1][1]) * 1852.0 \
+                > self.TOWER_HANDOFF_M:
+            return None
+        tower = self.brain.controller_at(
+            station.ident, "TWR",
+            runway=getattr(session, "departure_runway", ""))
+        if tower is None or not tower.mhz:
+            return None
+        if not session.advise_once("taxi:contact_tower"):
+            return None
+        p = self.brain.for_station(station, language)
+        session.aircraft.language = language_of(p)
+        getattr(session, "crew_notes", []).append(("heads_up_tower", {}))
+        decision("taxi_tower_handoff", station=station.callsign,
+                 tower=tower.callsign, mhz=tower.mhz)
+        return Reply(
+            p.handoff(session.aircraft,
+                      self.brain._station_name(tower, p, short=True),
+                      tower.mhz),
+            station, handoff_to=tower)
 
     @staticmethod
     def _off_route_nm(state, path) -> float:

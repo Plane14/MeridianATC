@@ -552,6 +552,11 @@ class GroundControlMixin:
     # points sit seventy to a hundred metres off the centreline; inside this
     # the next thing the aeroplane does is be on it.
     AT_CROSSING_M = 150.0
+    # From how far out the watch may already answer it: a clear strip is
+    # granted on the approach so the aircraft never has to stop, a blocked
+    # one earns the hold-short while there is still room to brake
+    # (atc/foresight -- the taxi half of looking ahead).
+    EARLY_CROSSING_M = 450.0
     # How long before anybody lands the runway must still be free for a
     # crossing to be granted -- the margin the AI traffic leaves for its own
     # runway crossings (traffic.x_running_them).
@@ -653,7 +658,11 @@ class GroundControlMixin:
 
         apart = taxiplan.distance_to_line(
             layout, line, state.latitude, state.longitude)
-        if not asked and apart > self.AT_CROSSING_M:
+        # The watch asks from EARLY_CROSSING_M out, not only at the bars:
+        # a strip that is clear is granted while the aircraft still rolls
+        # up to it -- no reason to make it stop first -- and a blocked one
+        # earns the hold-short early rather than at the last metres.
+        if not asked and apart > self.EARLY_CROSSING_M:
             return None
         why = self._crossing_blocked(session, layout, line, runway,
                                      time.monotonic())
