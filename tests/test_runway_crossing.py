@@ -588,6 +588,58 @@ def _fo_crossing_harness():
     return fo, calls
 
 
+def test_a_taxiway_under_the_extended_centreline_is_not_the_runway():
+    """The hold-off corridor is not the pavement beyond the strip's ends.
+
+    LEMD's taxiway A12 passes within 36 m of the 36L centreline 1.3 km
+    before the threshold, on plain taxiway edges. The old ``first_on``
+    scan read that node as "reached the runway", so the taxi ended at the
+    A11 bars 1.5 km short and the line-up leg swallowed the rest of the
+    drive -- including a runway crossing -- as a six-minute wander up the
+    extended centreline. "On the runway" has to sit within the strip's
+    own span, the same bound ``strip_edges`` gives its box.
+    """
+    from meridianatc.atc.ground import PATH_RUNWAY, PATH_TAXI, GroundLayout
+    from meridianatc.atc.taxi import RunwayLine, plan_departure
+
+    # Departure runway 18/36 runs north at x=0 from the threshold at
+    # (0, 0). Taxiway A dog-legs through the extended centreline at
+    # (30, -800) -- inside the 45 m corridor, 800 m short of the strip --
+    # then parallels north to the real connector at (0, 800).
+    points = [(0, 0, x, z) for x, z in (
+        (100, -1000), (30, -800), (100, -600), (100, 0), (100, 400),
+        (100, 780), (50, 800), (0, 800))]
+    paths = []
+
+    def add(kind, a, b):
+        paths.append((kind, 0, 0, 0, a, b, 0))
+
+    for kind, a, b in (
+            (PATH_TAXI, 0, 1), (PATH_TAXI, 1, 2), (PATH_TAXI, 2, 3),
+            (PATH_TAXI, 3, 4), (PATH_TAXI, 4, 5),
+            (PATH_RUNWAY, 5, 6), (PATH_RUNWAY, 6, 7)):
+        add(kind, a, b)
+    layout = GroundLayout("TEST", 42.0, -8.0, points, [], paths, ["A"])
+    layout.runway_nodes = {("p", 6), ("p", 7)}
+    lines = [RunwayLine(("18", "36"), (0.0, 0.0), (0.0, 1000.0), 15.0)]
+
+    start = layout.to_latlon(100.0, -1000.0)
+    plan, why = plan_departure(layout, *start, "18", lines, busy={"18"})
+    assert plan is not None, why
+    # The hold is the connector's base at (50, 800), not the corridor
+    # touch at (30, -800) a runway-length before the pavement.
+    assert ("p", 6) in plan.nodes
+    assert ("p", 1) not in plan.nodes[plan.nodes.index(("p", 6)):]
+    assert plan.nodes[-1] == ("p", 6)
+    # And the line-up leg is the connector alone -- the strip entry and
+    # a little past it -- not the whole second half of the taxi.
+    assert len(plan.lineup) <= 4
+    on_strip = [p for p in plan.lineup
+                if layout.runway_frame(*layout.to_xy(*p), (0.0, 0.0),
+                                       0.0)[0] >= 0.0]
+    assert on_strip
+
+
 def test_first_officer_reports_a_crossing_vacated_on_the_far_side():
     fo, calls = _fo_crossing_harness()
     for state in (HOLD, ON, OFF):

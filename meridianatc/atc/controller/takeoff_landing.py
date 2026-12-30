@@ -282,10 +282,21 @@ class TakeoffLandingMixin:
         # present position does not taxi to the runway first.
         rotorcraft = classify(getattr(session.aircraft, "type_code", "")).name in (
             HELICOPTER, POWERED_LIFT)
+        at_hold = session.phase is Phase.HOLDING_SHORT
         if (state is not None and getattr(state, "has_position", False)
                 and airport is not None and not session.lined_up
                 and not rotorcraft
-                and session.phase is not Phase.HOLDING_SHORT):
+                # A declared holding-short is trusted -- up to a point. A
+                # truncated taxi plan can end the route well short of the
+                # strip (LEMD's once ended at the 14R bars, 1.5 km from
+                # 36L) and the phase still reads HOLDING_SHORT; past
+                # fifteen hundred feet of slack the position says
+                # otherwise, and a takeoff clearance there is an
+                # aeroplane rolled onto the approach path.
+                and (not at_hold or not self.navdb.at_the_runway(
+                    airport.ident, runway,
+                    state.latitude, state.longitude,
+                    margin_ft=1500.0, past_end_ft=1500.0))):
             standing = self.navdb.runway_at(
                 airport.ident, state.latitude, state.longitude,
                 heading=getattr(state, "heading_true", None))

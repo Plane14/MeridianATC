@@ -840,8 +840,8 @@ class GroundLayout:
             first_on = len(nodes) - 1
             first_foreign = None
             for position, node in enumerate(nodes):
-                _, across = self.runway_frame(*self.xy[node],
-                                              threshold, heading)
+                along_node, across = self.runway_frame(
+                    *self.xy[node], threshold, heading)
                 if node in self.runway_nodes \
                         and abs(across) >= HOLD_OFF_CENTRELINE_M \
                         and first_foreign is None \
@@ -859,7 +859,13 @@ class GroundLayout:
                     # marked edges do reach this strip are its connectors;
                     # apt.dat marks those as runway segments too.
                     first_foreign = position
-                if abs(across) < HOLD_OFF_CENTRELINE_M:
+                if abs(across) < HOLD_OFF_CENTRELINE_M \
+                        and -50.0 <= along_node <= length_m + 50.0:
+                    # The corridor test alone is not "on the runway": a
+                    # taxiway passing under the extended centreline far
+                    # short of the strip (LEMD's A12 crosses it 1.3 km
+                    # before the 36L threshold) sits inside it without a
+                    # metre of pavement. The strip's own span bounds it.
                     first_on = position
                     break
             # Walk back from the runway to the last node far enough off the
