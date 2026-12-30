@@ -534,6 +534,9 @@ class FlightSession:
     wind_at_clearance: tuple = ()
     # The point a VFR departure was released by and has not yet reported.
     expected_exit: str = ""
+    # "Say again the fix" was the last thing this flight was asked: the
+    # next transmission is the fix, named on its own.
+    expected_fix: bool = False
     # The station whose busy frequency let this flight's first call go
     # unanswered; the next call there is answered.
     first_call_missed: str = ""
@@ -716,6 +719,13 @@ class FlightSession:
     # Advisories already given. A controller says "you departed without a
     # clearance" once, not once per poll of the simulator.
     advisories: set[str] = field(default_factory=set)
+    # The queue position last said on the frequency (foresight.ForesightWatch):
+    # "number two" is repeated only when it becomes a different number.
+    sequence_said: int = 0
+    # What the watches want told in the cockpit rather than on the radio:
+    # (cue, {substitutions}) pairs the crew director drains one a pass --
+    # the first officer's "looks like we'll be number two".
+    crew_notes: list = field(default_factory=list)
 
     # An emergency or an urgency the pilot has declared, which every position
     # answers and which outranks whatever else was being discussed.

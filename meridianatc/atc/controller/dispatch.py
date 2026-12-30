@@ -113,6 +113,19 @@ class DispatchMixin:
                 and self._mentions(parsed, session.expected_exit, p)):
             parsed.intent = Intent.POSITION_REPORT
 
+        # "Say again the fix" is answered by the fix alone ("LECO"): the
+        # word is the direct the pilot asked for, re-read as the request.
+        # Any understood transmission -- or a bare word read as the fix --
+        # ends the expectation.
+        if getattr(session, "expected_fix", False):
+            fix = _fix_answer(parsed, session.aircraft)
+            if fix and not getattr(parsed, "understood", True):
+                parsed.intent = Intent.REQUEST_DIRECT
+                parsed.values["fix"] = fix
+                parsed.confidence = 0.6
+            if fix or parsed.understood:
+                session.expected_fix = False
+
         # The rules the pilot says they are flying under, to any station.
         self._note_rules(session, parsed)
 
@@ -442,4 +455,32 @@ class DispatchMixin:
         decision("atis_letter_old", airport=field.ident, heard=heard,
                  current=report.letter)
         return p.information_current(report.letter, pressure)
+
+
+# Words that are not the fix, when the fix is the answer to "say again the
+# fix": the grammar of the answer, and the words of the question.
+_FIX_ANSWER_WORDS = frozenset(
+    "a again an and are at be by did do does for from has have i in is it "
+    "me my no not now of oh on or our please said say so that the their "
+    "then there they this to was we what who will with you your".split())
+
+
+def _fix_answer(parsed: ParsedIntent, aircraft) -> str:
+    """The fix a pilot names answering "say again the fix", on its own.
+
+    The parser only reads a fix out of a "direct ..." phrasing; the answer
+    to the controller's question is the bare word, so it is found here --
+    the last word left once the callsign and the grammar are removed.
+    """
+    heard = (parsed.get("fix") or "").strip()
+    if heard:
+        return heard.upper()
+    text = f" {parsed.normalized or ''} "
+    for form in getattr(aircraft, "variants", lambda: ())() or ():
+        form = form.lower()
+        if form:
+            text = text.replace(f" {form} ", " ")
+    words = [w for w in re.findall(r"\b[^\W\d_]{2,7}\b", text)
+             if w not in _FIX_ANSWER_WORDS]
+    return words[-1].upper() if words else ""
 

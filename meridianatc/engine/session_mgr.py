@@ -585,6 +585,17 @@ class SessionMixin:
         """Take a route as the flight's, and say so in the transcript."""
         self.route = route if route else None
         self.brain.route = self.route
+        # What a centre can grant a direct to: the fixes on the route
+        # being flown, whatever its source. A SimBrief OFP still
+        # overwrites with the navlog's richer names in apply_flight_plan.
+        from ..integrations.simbrief import PlanFix
+        from ..atc.route import _RUNWAY_FIX
+
+        self.brain.plan_fixes = [
+            PlanFix(f.ident, f.ident, f.lat, f.lon)
+            for f in (self.route.fixes if self.route is not None else ())
+            if f.ident and f.ident.upper() not in ("TOC", "TOD")
+            and not _RUNWAY_FIX.match(f.ident)]
         self.route_progress = self.brain.route_progress = None
         if self.route is not None:
             # Whatever the plan filed or was cleared for: the field's

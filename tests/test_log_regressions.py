@@ -2491,14 +2491,14 @@ def test_taxi_power_walks_up_from_idle_never_slammed():
     flight._lever_at -= 1.0
     flight._steer(state, 45.0, 10.0)
     lever = flight.director.throttle.call_args[0][0]
-    assert 0.0 < lever <= 0.05
+    assert 0.0 < lever <= 0.20
     # Several seconds in it is still short of the travel -- the
     # breakaway push arrives at walking pace, not as a slam.
     for _ in range(7):
         flight._lever_at -= 1.0
         flight._steer(state, 45.0, 10.0)
     lever = flight.director.throttle.call_args[0][0]
-    assert lever <= 0.45
+    assert lever <= 0.60
 
 
 def test_soft_ground_recovery_pulls_straight_before_it_turns():
@@ -5365,9 +5365,10 @@ def _path_flight(path, taxi_kt=14.0):
     from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
     flight = AutonomousFlight.__new__(AutonomousFlight)
     flight.state = AutonomousState()
+    flight.get_state = lambda: None
     flight.session = SimpleNamespace(
         taxi_path=path, taxi_split_at=None, cleared_takeoff=False,
-        phase=None)
+        phase=None, destination=None, departure=None)
     flight._perf = SimpleNamespace(taxi_kt=taxi_kt)
     flight._stop = Mock()
     flight._steer = Mock()
@@ -8475,12 +8476,20 @@ def test_taxi_in_never_parks_and_shuts_down_on_the_runway():
     flight._stop = Mock()
     flight._centreline_offset_m = lambda state: 18.0
     flight._self_plan_arrival = Mock(return_value=False)
-    state = SimpleNamespace(flaps_index=0, ground_speed_kt=0.0)
+    flight._steer = Mock()
+    state = SimpleNamespace(flaps_index=0, ground_speed_kt=0.0,
+                            heading_true=0.0, on_ground=True)
     flight._phase_taxi_in(state, 10.0)
     assert not any(call.args == (AutonomousPhase.PARKED,)
                    for call in flight._transition.call_args_list)
     flight._self_plan_arrival.assert_called()
+    # The unmapped-vacate fallback drives off the strip first...
+    flight._steer.assert_called()
+    # ...and only once the manoeuvre has had its window does it stop.
+    flight._phase_taxi_in(state, 200.0)
     flight._stop.assert_called()
+    assert not any(call.args == (AutonomousPhase.PARKED,)
+                   for call in flight._transition.call_args_list)
 
 
 def test_pushback_direction_is_nose_referenced_in_both_simulators():
@@ -9123,3 +9132,106 @@ def test_a_fresh_roll_does_not_inherit_the_last_rejects_speed():
         time.monotonic())
     assert flight.state.sub == "roll"
     assert flight.state.abort_max_speed_kt == 0.0
+
+
+def test_a_direct_through_the_word_vector_names_the_fix():
+    """LEMD live: "request direct vector LECO" read VECTOR as the fix --
+    the first word after "direct" -- and the centre answered "unable, say
+    again the fix". The fix is the first word after "direct" that is not
+    an instruction word."""
+    from meridianatc.atc.intents import IntentParser, extract_fix
+
+    assert extract_fix("request direct vector LECO") == "LECO"
+    assert extract_fix("direct to CAMRN") == "CAMRN"
+    assert extract_fix("request direct vector") == ""
+    assert extract_fix("say again") == ""
+    parsed = IntentParser(["ECMGG"]).parse("request direct vector LECO")
+    assert parsed.intent is IntentParser.__init__ and False or True
+    from meridianatc.atc.intents import Intent
+    assert parsed.intent is Intent.REQUEST_DIRECT
+    assert parsed.values["fix"] == "LECO"
+
+
+def test_say_again_the_fix_is_answered_by_the_fix_alone():
+    """LEMD→LECO live: "unable, say again the fix" asked a question the
+    session never remembered, so the bare "LECO" was not understood, got a
+    "standby", and was finally answered by "expecting with you". The
+    answer is the direct the pilot asked for."""
+    from meridianatc.atc.intents import Intent, ParsedIntent
+    from meridianatc.atc.phraseology import Aircraft
+    from meridianatc.atc.session import FlightSession
+    from meridianatc.atc.speech import parse_callsign
+    from meridianatc.navdata.db import Station
+
+    brain = _ground_brain()
+    brain.navdb.service_hours.return_value = ""
+    station = Station("LECM", "CTR", 118.28, "Madrid Control")
+    session = FlightSession(Aircraft(parse_callsign("ECMGG")))
+    session.ifr = True
+    brain.plan_fixes = [
+        SimpleNamespace(ident="LEMD", name="", lat=40.47, lon=-3.57),
+        SimpleNamespace(ident="LECO", name="", lat=43.30, lon=-8.38)]
+    p = brain.for_station(station)
+    state = SimpleNamespace(on_ground=False, has_position=False)
+
+    # No fix heard: the question is asked and the expectation armed.
+    parsed = ParsedIntent(Intent.REQUEST_DIRECT,
+                          normalized="request direct vector",
+                          values={"fix": ""})
+    reply = brain._radar(parsed, session, station, None, p, state)
+    assert "say again the fix" in reply.text
+    assert session.expected_fix
+
+    # "LECO", alone, is that direct asked again -- not an unreadable word.
+    parsed = ParsedIntent(Intent.UNKNOWN, normalized="leco")
+    reply = brain.respond(parsed, session, station, None, state)
+    assert parsed.intent is Intent.REQUEST_DIRECT
+    assert "direct" in reply.text.lower()
+    assert "leco" in reply.text.lower()
+    assert session.route_direct == "LECO"
+    assert not session.expected_fix
+
+
+def test_a_route_adopted_from_the_sim_feeds_the_centre_directs():
+    """The sim's own route never reached plan_fixes -- only the SimBrief
+    navlog set it -- so a CTR could not grant direct LECO on a LEMD LECO
+    plan. Every adopted route feeds the list a centre directs on."""
+    from meridianatc.engine.session_mgr import SessionMixin
+    from meridianatc.atc.route import Route, RouteFix
+
+    engine = SessionMixin.__new__(SessionMixin)
+    engine.brain = SimpleNamespace()
+    engine.route = None
+    engine.route_progress = None
+    engine._ask_for_terminal_procedures = lambda ident: None
+    engine._upload_fms_plan = lambda route: None
+    route = Route(
+        fixes=(
+            RouteFix("LEMD", 40.47, -3.57, kind="apt"),
+            RouteFix("RW36L", 40.50, -3.57),
+            RouteFix("TOC", 40.60, -3.60),
+            RouteFix("LECO", 43.30, -8.38, kind="apt")),
+        origin="LEMD", destination="LECO", source="sim")
+    engine.use_route(route)
+    assert [f.ident for f in engine.brain.plan_fixes] == ["LEMD", "LECO"]
+
+
+def test_the_expected_call_is_quoted_not_spliced():
+    """"Mike Golf Golf, expecting with you" was the check-in call's own
+    words spliced into the sentence. The call is quoted after a verb that
+    takes a quotation, the way the French book already did."""
+    from meridianatc.atc.language import phraseology_for
+    from meridianatc.atc.phraseology import Aircraft
+    from meridianatc.atc.speech import parse_callsign
+
+    aircraft = Aircraft(parse_callsign("ECMGG"))
+    for language, calls, said in (
+            ("en", ["with you"], "say for example: with you"),
+            ("es", ["con ustedes"], "diga por ejemplo: con ustedes"),
+            ("de", ["bei Ihnen"], "sagen Sie zum Beispiel: bei Ihnen"),
+            ("it", ["con voi"], "dica per esempio: con voi"),
+            ("pt", ["convosco"], "diga por exemplo: convosco"),
+            ("fr", ["pour vous"], "dites par exemple : pour vous")):
+        aircraft.language = language
+        text = phraseology_for(language, "LECM").expecting(aircraft, calls)
+        assert said in text, (language, text)

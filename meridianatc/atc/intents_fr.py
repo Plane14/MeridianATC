@@ -364,14 +364,25 @@ def extract_atis_letter_fr(text: str) -> str:
     return ""
 
 
+# The word after "direct" is not always the fix: "direct vecteur LECO"
+# asks for LECO. The instruction words are stepped over, not returned.
+_NOT_A_FIX_FR = frozenset({
+    "au", "aux", "cap", "de", "direct", "du", "en", "et", "la", "le",
+    "les", "piste", "point", "pour", "route", "sur", "vecteur",
+    "vecteurs", "vers",
+})
+
+
 def extract_fix_fr(text: str) -> str:
-    m = re.search(r"\bdirect\s+(?:sur\s+)?([a-z]{3,6})\b", normalize_fr(text))
-    if not m:
+    norm = normalize_fr(text)
+    said = re.search(r"\bdirect\b", norm)
+    if not said:
         return ""
-    word = m.group(1)
-    if word in ("le", "la", "les", "vers", "pour"):
-        return ""
-    return word.upper()
+    for word in re.finditer(r"\b[a-zàâäéèêëïîôùûüç]{2,7}\b",
+                            norm[said.end():]):
+        if word.group(0) not in _NOT_A_FIX_FR:
+            return word.group(0).upper()
+    return ""
 
 
 _ALTERNATION_FR: str = ""

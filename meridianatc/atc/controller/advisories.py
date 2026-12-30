@@ -226,6 +226,10 @@ class AdvisoriesMixin:
             decision("cancel_ifr", station=station.callsign,
                      squawk=p.vfr_squawk)
             return Reply(p.squawk_vfr(session.aircraft), station)
+        if getattr(session, "expected_fix", False):
+            # The question on the table is the fix: ask it again rather
+            # than changing the subject to the calls that were expected.
+            return Reply(p.unable_unknown_fix(session.aircraft), station)
         return Reply(
             p.expecting(session.aircraft,
                         self.expected_calls(session, station, state,

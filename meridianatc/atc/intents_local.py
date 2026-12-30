@@ -384,14 +384,32 @@ def extract_atis_letter(norm: str, grammar: Grammar) -> str:
     return ""
 
 
+# The word after the direct word is not always the fix: "directo vector
+# LECO" asks for LECO. Instruction words in any of the book's languages
+# are stepped over, not returned.
+_NOT_A_FIX = frozenset({
+    "a", "al", "an", "bei", "con", "da", "de", "dem", "den", "der", "die",
+    "directa", "directo", "diretta", "diretti", "diretto", "direto",
+    "direta", "el", "en", "fuer", "für", "il", "la", "las", "le", "los",
+    "mit", "nach", "nos", "para", "per", "pista", "piste", "por", "radar",
+    "radial", "rota", "roto", "rotta", "rumbo", "um", "un", "una", "und",
+    "vecteur", "vectores", "vector", "vetor", "vetores", "vektor",
+    "vektoren", "von", "vor", "zum", "zur",
+})
+
+
 def extract_fix(norm: str, grammar: Grammar) -> str:
-    match = re.search(rf"\b(?:{grammar.direct})\s+([a-z]{{3,6}})\b", norm)
+    match = re.search(rf"\b(?:{grammar.direct})\b", norm)
     if not match:
         return ""
-    word = match.group(1)
-    if num.word_values(grammar.language).get(word) is not None:
-        return ""
-    return word.upper()
+    for word in re.finditer(r"\b[^\W\d_]{2,7}\b", norm[match.end():]):
+        found = word.group(0)
+        if found in _NOT_A_FIX:
+            continue
+        if num.word_values(grammar.language).get(found) is not None:
+            continue
+        return found.upper()
+    return ""
 
 
 _SOULS_WORDS = {

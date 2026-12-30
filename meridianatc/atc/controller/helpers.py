@@ -863,6 +863,7 @@ class HelpersMixin:
                      event="direct refused", granted=False,
                      reason=f"{heard} is not on the flight plan")
             if not heard:
+                session.expected_fix = True
                 return Reply(p.unable_unknown_fix(aircraft), station)
             return Reply(p.unable_direct(aircraft, heard), station)
         if state is not None and getattr(state, "has_position", False):
@@ -884,7 +885,15 @@ class HelpersMixin:
         # same field the controller's own shortcut writes -- a grant
         # that stayed only in the transcript was never flown.
         session.route_direct = best.ident
-        session.route_direct_index = self.plan_fixes.index(best)
+        # The index is a hint to route.fix_index, which works on the
+        # route's own list: resolved there first, since plan_fixes and the
+        # route do not number their fixes alike.
+        index = -1
+        route = getattr(self, "route", None)
+        if route is not None:
+            index = route.fix_index(best.ident)
+        session.route_direct_index = (index if index >= 0
+                                      else self.plan_fixes.index(best))
         spoken = best.name if best.name and best.name.upper() != best.ident else ""
         text = p.direct_to(aircraft, best.ident, fix_spoken=spoken)
         instruction = session.remember(

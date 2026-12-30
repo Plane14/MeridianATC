@@ -2419,11 +2419,12 @@ class Phraseology:
         wanted = [call for call in calls if call]
         if not wanted:
             return self.say_again(aircraft)
-        if len(wanted) == 1:
-            body = f"expecting {wanted[0]}"
-        else:
-            body = "expecting " + ", or ".join(wanted)
-        return _join(aircraft.spoken(True), body) + "."
+        # The calls are the pilot's own words, so they are quoted after a
+        # verb that takes a quotation: "say for example: with you". After
+        # "expecting" they were not English -- "expecting with you" was the
+        # phrase the check-in call produced.
+        return _join(aircraft.spoken(True),
+                     "say for example: " + ", or ".join(wanted)) + "."
 
     def roger(self, aircraft: Aircraft) -> str:
         # "Roger", only: "roger that" is not phraseology (CAP 413 2.4,

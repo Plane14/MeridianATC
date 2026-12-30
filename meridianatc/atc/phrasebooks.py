@@ -274,7 +274,7 @@ SPANISH = Phrasebook(
         "emergency_gear": "podemos ver el tren desde la torre, ¿desea una pasada baja primero?",
         "emergency_fuel": "sin demora",
         "report_ready_for_departure": "notifique listo para la salida",
-        "expecting": "espero {calls}",
+        "expecting": "diga por ejemplo: {calls}",
         "or_else": "o",
         # insisting on a readback
         "read_back_all": "colacione el mensaje completo",
@@ -655,7 +655,7 @@ GERMAN = Phrasebook(
         "emergency_gear": "wir sehen das Fahrwerk vom Turm, möchten Sie zuerst einen tiefen Überflug?",
         "emergency_fuel": "keine Verzögerung",
         "report_ready_for_departure": "melden Sie startbereit",
-        "expecting": "erwarte {calls}",
+        "expecting": "sagen Sie zum Beispiel: {calls}",
         "or_else": "oder",
         # insisting on a readback
         "read_back_all": "wiederholen Sie die vollständige Freigabe",
@@ -1032,7 +1032,7 @@ ITALIAN = Phrasebook(
         "emergency_gear": "vediamo il carrello dalla torre, desidera una prima passata bassa?",
         "emergency_fuel": "nessun ritardo",
         "report_ready_for_departure": "riporti pronto alla partenza",
-        "expecting": "attendo {calls}",
+        "expecting": "dica per esempio: {calls}",
         "or_else": "o",
         # insisting on a readback
         "read_back_all": "riporti l'intero messaggio",
@@ -1410,7 +1410,7 @@ PORTUGUESE = Phrasebook(
         "emergency_gear": "podemos ver o trem de aterragem da torre, deseja uma passagem baixa primeiro?",
         "emergency_fuel": "sem demora",
         "report_ready_for_departure": "reporte pronto para a descolagem",
-        "expecting": "aguardo {calls}",
+        "expecting": "diga por exemplo: {calls}",
         "or_else": "ou",
         # insisting on a readback
         "read_back_all": "colacione a mensagem completa",

@@ -863,15 +863,30 @@ def extract_altimeter(text: str) -> float | None:
     return None
 
 
+# The word after "direct" is not always the fix: "direct vector LECO" and
+# "direct heading LECO" both ask for LECO. Instruction and grammar words
+# between "direct" and the name are stepped over, not returned.
+_NOT_A_FIX = frozenset({
+    *_NUMBER_WORDS,
+    "a", "an", "and", "arrival", "at", "be", "by", "climb", "course",
+    "descend", "direct", "fix", "fixes", "for", "from", "heading", "is",
+    "it", "its", "my", "navaid", "now", "of", "on", "our", "over", "point",
+    "points", "please", "radar", "route", "runway", "that", "the", "then",
+    "this", "to", "track", "vector", "vectors", "via", "waypoint",
+    "waypoints", "with", "you", "your",
+})
+
+
 def extract_fix(text: str) -> str:
     """A named waypoint the pilot asked for, e.g. "direct CAMRN"."""
-    m = re.search(r"\bdirect\s+(?:to\s+)?([a-z]{3,6})\b", normalize(text))
-    if not m:
+    norm = normalize(text)
+    said = re.search(r"\bdirect\b", norm)
+    if not said:
         return ""
-    word = m.group(1)
-    if word in _NUMBER_WORDS or word in ("the", "for", "and"):
-        return ""
-    return word.upper()
+    for word in re.finditer(r"\b[a-z]{2,7}\b", norm[said.end():]):
+        if word.group(0) not in _NOT_A_FIX:
+            return word.group(0).upper()
+    return ""
 
 
 # --------------------------------------------------------------------------

@@ -273,6 +273,7 @@ class RadarDepartureMixin:
             fix = parsed.get("fix", "")
             resolved, spoken = self._resolve_fix(fix, state)
             if not resolved:
+                session.expected_fix = True
                 return Reply(p.unable_unknown_fix(aircraft), station)
             text = p.direct_to(aircraft, resolved, fix_spoken=spoken)
             instruction = session.remember(
