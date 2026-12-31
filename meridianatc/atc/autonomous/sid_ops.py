@@ -81,6 +81,15 @@ class SidOpsMixin:
             procs, name, runway, transition, self._route_idents())
         if trans is None:
             return None
+        from ..procedure_eligibility import transition_eligible
+        type_code = self._type_code_now(state) if hasattr(self, "_type_code_now") else ""
+        rnav_evidence = bool(getattr(state, "gps_drives_nav1", False)
+                             or getattr(self.brain, "fms_idents", ()) or ())
+        ok, _why = transition_eligible(
+            proc, trans, type_code,
+            rnav_capable=True if rnav_evidence else None)
+        if not ok:
+            return None
         key = (ident, proc.name, trans.name, trans.runway, runway)
         if getattr(self.state, "sid_done_key", ()) == key:
             return None
@@ -139,6 +148,15 @@ class SidOpsMixin:
         proc, trans = procedure_legs.choose_star(
             procs, name, runway, transition, self._route_idents())
         if trans is None:
+            return None
+        from ..procedure_eligibility import transition_eligible
+        type_code = self._type_code_now(state) if hasattr(self, "_type_code_now") else ""
+        rnav_evidence = bool(getattr(state, "gps_drives_nav1", False)
+                             or getattr(self.brain, "fms_idents", ()) or ())
+        ok, _why = transition_eligible(
+            proc, trans, type_code,
+            rnav_capable=True if rnav_evidence else None)
+        if not ok:
             return None
         key = (ident, proc.name, trans.name, trans.runway, runway)
         if getattr(self.state, "star_done_key", ()) == key:

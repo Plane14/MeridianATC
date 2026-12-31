@@ -376,3 +376,132 @@ def test_navfiles_skip_a_mismatched_earth_pair(tmp_path):
     fixes, navaids = CifpSource([custom, default])._navfiles()
     assert fixes.resolve("ALPHA") == (3.0, 3.0)
     assert navaids.resolve("TST") == (4.0, 4.0)
+
+
+def test_rnav_requirements_are_decoded_per_transition(tree):
+    procs = CifpSource([tree]).procedures("TEST")
+    sid = procs.departures["ALPH1A"]
+    star = procs.arrivals["GAMA1E"]
+    assert sid.transitions and not sid.transitions[0].requires_rnav
+    # The STAR's common legs are coded under ARINC route type 5: RNAV.
+    assert star.transitions and star.transitions[0].requires_rnav
+    assert star.requires_rnav
+
+
+def test_rnav_procedure_eligibility_is_aircraft_specific(tree):
+    procs = CifpSource([tree]).procedures("TEST")
+    # A conventional-taildragger type is not given the RNAV STAR; the
+    # common glass-cockpit C172 is.
+    blocked = select_star(procs, "GAMA1E", runway="09L", type_code="PA18")
+    assert blocked.status == "not_eligible"
+    allowed = select_star(procs, "GAMA1E", runway="09L", type_code="C172")
+    assert allowed.ok
+    # The conventional SID remains available to the same non-RNAV type.
+    conventional = select_sid(procs, "ALPH1A", runway="09L", type_code="PA18")
+    assert conventional.ok
+    # Helicopters do not get fixed-wing terminal procedures even where
+    # their avionics are modern.
+    rotary = select_sid(procs, "ALPH1A", runway="09L", type_code="H160")
+    assert rotary.status == "not_eligible"
+
+
+def test_pick_star_skips_ineligible_procedures(tree):
+    procs = CifpSource([tree]).procedures("TEST")
+    chosen = pick_star(procs, runway="09L", at=(51.0, -1.0),
+                       toward=(50.0, -2.0), type_code="PA18")
+    assert not chosen.ok
+    chosen = pick_star(procs, runway="09L", at=(51.0, -1.0),
+                       toward=(50.0, -2.0), type_code="C172")
+    assert chosen.ok and chosen.name == "GAMA1E"
+
+
+def test_rf_leg_requires_rnp_ar():
+    from meridianatc.atc.procedure_eligibility import transition_eligible
+    from meridianatc.atc.procedure_legs import (
+        ProcedureLeg,
+        ProcedureTransition,
+        TerminalProcedure,
+    )
+
+    rf = ProcedureLeg(0, path="RF", fix_ident="ARCFX", rnp_m=300.0)
+    transition = ProcedureTransition(legs=(rf,))
+    proc = TerminalProcedure("RNPX1A", "sid", [transition])
+    ok, why = transition_eligible(proc, transition, "C172")
+    assert not ok and "RNP AR" in why
+    ok, _why = transition_eligible(proc, transition, "A320")
+    assert ok
+
+
+def test_approach_eligibility_is_aircraft_specific():
+    from meridianatc.atc.approaches import UNABLE, Approach, FieldApproaches
+    from meridianatc.atc.procedure_select import select_approach
+
+    known = FieldApproaches("TEST")
+    known.add_procedure(Approach("RNAV", "09L"))
+    chosen = select_approach(known, "09L", airliner=False, type_code="PA18")
+    assert chosen.kind == UNABLE
+    chosen = select_approach(known, "09L", airliner=False, type_code="C172")
+    assert chosen.kind == "RNAV"
+
+    known = FieldApproaches("TEST")
+    known.add_procedure(Approach("RNP", "09L"))
+    chosen = select_approach(known, "09L", airliner=False, type_code="C172")
+    assert chosen.kind == UNABLE
+    chosen = select_approach(known, "09L", airliner=True, type_code="A320")
+    assert chosen.kind == "RNP"
+
+
+def test_fms_leg_sequence_infers_procedure_names(tree):
+    from meridianatc.atc.procedure_infer import infer_sid, infer_star
+
+    procs = CifpSource([tree]).procedures("TEST")
+    proc, trans = infer_sid(procs, ["TEST", "RW09L", "T111A", "ALPHA", "FARFIX"], runway="09L")
+    assert proc is not None and proc.name == "ALPH1A"
+    assert trans is not None and trans.runway == "09L"
+
+    proc, trans = infer_star(procs, ["ENRT1", "ENTRY", "MIDPT", "TST", "TEST"], runway="09L")
+    assert proc is not None and proc.name == "GAMA1E"
+    assert trans is not None and trans.name == "ENTRY"
+
+
+def test_fms_inference_does_not_invent_from_one_shared_fix(tree):
+    from meridianatc.atc.procedure_infer import infer_sid
+
+    procs = CifpSource([tree]).procedures("TEST")
+    proc, trans = infer_sid(procs, ["TEST", "ALPHA", "OTHER"], runway="09L")
+    assert proc is None and trans is None
+
+
+def test_procedure_level_rnav_summary_does_not_infect_conventional_transition():
+    from meridianatc.atc.procedure_eligibility import transition_eligible
+    from meridianatc.atc.procedure_legs import ProcedureTransition, TerminalProcedure
+
+    conventional = ProcedureTransition(name="VOR", runway="09")
+    rnav = ProcedureTransition(name="GPS", runway="09", requires_rnav=True)
+    proc = TerminalProcedure("MIXD1A", "sid", [conventional, rnav],
+                             requires_rnav=True)
+    ok, why = transition_eligible(proc, conventional, "PA18")
+    assert ok, why
+    ok, why = transition_eligible(proc, rnav, "PA18")
+    assert not ok and "RNAV" in why
+
+
+def test_async_procedure_load_recovers_fms_procedure_names(tree):
+    from types import SimpleNamespace
+
+    from meridianatc.atc.route import Route, RouteFix
+    from meridianatc.engine.ground_service import GroundServiceMixin
+
+    procs = CifpSource([tree]).procedures("TEST")
+    route = Route(
+        fixes=(RouteFix("TEST", 50.8, -1.0, kind="apt"),
+               RouteFix("T111A", 51.001, -1.05),
+               RouteFix("ALPHA", 51.0, -1.0),
+               RouteFix("LAND", 52.0, -0.8, kind="apt")),
+        origin="TEST", destination="LAND", source="sim")
+    brain = SimpleNamespace(route=None)
+    engine = SimpleNamespace(route=route, brain=brain)
+    GroundServiceMixin._infer_sim_route_procedures(engine, "TEST", procs)
+    assert engine.route.sid == "ALPH1A"
+    assert engine.route.sid_runway == "09L"
+    assert brain.route is engine.route

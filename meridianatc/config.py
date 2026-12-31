@@ -1678,6 +1678,11 @@ class ControllerRealismConfig:
     shortcuts: bool = True
     off_route_watch: bool = True
     deviations: bool = True
+    # Restricted/prohibited/danger volumes on the route: the centre does
+    # not clear a shortcut through one and deviates the flight round it
+    # before entry. The open data carries no reliable activation calendar,
+    # so a coded volume is treated as active.
+    protected_airspace: bool = True
     # The IFR plan, Phase 3. The approach areas (navdata.approach_areas):
     # departure hands a flight to the centre out of its field's area or
     # above it, and the centre hands an arrival to approach inside the
@@ -1744,7 +1749,7 @@ describe(
         "reporting_points", "congestion", "readback_items", "atis_briefing",
         "ifr_departure", "climb_steps", "sid_watch", "ifr_descent",
         "plan_steps", "shortcuts", "off_route_watch", "deviations",
-        "approach_areas", "approach_catalogue", "star_final", "vectors",
+        "protected_airspace", "approach_areas", "approach_catalogue", "star_final", "vectors",
         "speed_control", "go_around_vectors", "tower_continue",
         "holds", "pilot_requests", "foresight")},
 )

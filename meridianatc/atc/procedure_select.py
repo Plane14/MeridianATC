@@ -30,6 +30,7 @@ from ..navdata.build import bearing_deg
 from ..navdata.db import normalize_runway
 from .approaches import Choice
 from .approaches import plan as _approach_plan
+from .procedure_eligibility import procedure_copy_eligible
 from .procedure_legs import (
     AirportProcedures,
     ProcedureTransition,
@@ -44,7 +45,7 @@ class Selected(NamedTuple):
 
     procedure: TerminalProcedure | None
     transition: ProcedureTransition | None
-    status: str                       # "ok" | "not_found" | "no_transition"
+    status: str        # "ok" | "not_found" | "no_transition" | "not_eligible"
     name: str = ""                    # the procedure's name, for speech
     transition_name: str = ""         # the transition's, when it has one
 
@@ -53,15 +54,58 @@ class Selected(NamedTuple):
         return self.procedure is not None and self.transition is not None
 
 
+def _eligible_procedure(procedure: TerminalProcedure | None,
+                        type_code: str, aircraft_class: str,
+                        rnav_capable: bool | None,
+                        rnp_ar_capable: bool | None):
+    if procedure is None:
+        return None, False, ""
+    return procedure_copy_eligible(
+        procedure, type_code, aircraft_class,
+        rnav_capable=rnav_capable, rnp_ar_capable=rnp_ar_capable)
+
+
+def _choose_from(airport: AirportProcedures, original: TerminalProcedure,
+                 filtered: TerminalProcedure, kind: str, runway: str,
+                 preferred: str, route_fix_idents: Iterable[str]) -> tuple:
+    """Choose inside the eligibility-filtered procedure without inventing
+    a second data source: the airport object is copied only because the
+    chooser looks the procedure up by name."""
+    proxy = AirportProcedures(airport.ident, lat=airport.lat,
+                              lon=airport.lon, alt_ft=airport.alt_ft)
+    if kind == "sid":
+        proxy.departures[original.name] = filtered
+        proc, trans = choose_sid(
+            proxy, original.name, runway=runway, preferred=preferred,
+            route_fix_idents=route_fix_idents)
+    else:
+        proxy.arrivals[original.name] = filtered
+        proc, trans = choose_star(
+            proxy, original.name, runway=runway, preferred=preferred,
+            route_fix_idents=route_fix_idents)
+    # The chosen object is the filtered copy; report the published
+    # procedure while keeping the eligibility-filtered transition.
+    return original if proc is not None else None, trans
+
+
 def select_sid(procedures: AirportProcedures | None, name: str,
                runway: str = "", preferred: str = "",
-               route_fix_idents: Iterable[str] = ()) -> Selected:
-    """The SID ``name`` to fly, validated against the data."""
+               route_fix_idents: Iterable[str] = (),
+               type_code: str = "", aircraft_class: str = "",
+               rnav_capable: bool | None = None,
+               rnp_ar_capable: bool | None = None) -> Selected:
+    """The SID ``name`` to fly, validated against the data and aircraft."""
     if procedures is None:
         return Selected(None, None, "not_found", name)
-    proc, trans = choose_sid(procedures, name, runway=runway,
-                             preferred=preferred,
-                             route_fix_idents=route_fix_idents)
+    original = procedures.departures.get((name or "").upper())
+    if original is None:
+        return Selected(None, None, "not_found", name)
+    filtered, blocked, _why = _eligible_procedure(
+        original, type_code, aircraft_class, rnav_capable, rnp_ar_capable)
+    if blocked:
+        return Selected(original, None, "not_eligible", original.name)
+    proc, trans = _choose_from(procedures, original, filtered, "sid",
+                               runway, preferred, route_fix_idents)
     if proc is None:
         return Selected(None, None, "not_found", name)
     if trans is None:
@@ -72,13 +116,22 @@ def select_sid(procedures: AirportProcedures | None, name: str,
 
 def select_star(procedures: AirportProcedures | None, name: str,
                 runway: str = "", preferred: str = "",
-                route_fix_idents: Iterable[str] = ()) -> Selected:
-    """The STAR ``name`` to fly, validated against the data."""
+                route_fix_idents: Iterable[str] = (),
+                type_code: str = "", aircraft_class: str = "",
+                rnav_capable: bool | None = None,
+                rnp_ar_capable: bool | None = None) -> Selected:
+    """The STAR ``name`` to fly, validated against the data and aircraft."""
     if procedures is None:
         return Selected(None, None, "not_found", name)
-    proc, trans = choose_star(procedures, name, runway=runway,
-                              preferred=preferred,
-                              route_fix_idents=route_fix_idents)
+    original = procedures.arrivals.get((name or "").upper())
+    if original is None:
+        return Selected(None, None, "not_found", name)
+    filtered, blocked, _why = _eligible_procedure(
+        original, type_code, aircraft_class, rnav_capable, rnp_ar_capable)
+    if blocked:
+        return Selected(original, None, "not_eligible", original.name)
+    proc, trans = _choose_from(procedures, original, filtered, "star",
+                               runway, preferred, route_fix_idents)
     if proc is None:
         return Selected(None, None, "not_found", name)
     if trans is None:
@@ -103,7 +156,10 @@ def _direction_score(at: tuple[float, float],
 def pick_sid(procedures: AirportProcedures | None, runway: str = "",
              route_fix_idents: Iterable[str] = (),
              at: tuple[float, float] | None = None,
-             toward: tuple[float, float] | None = None) -> Selected:
+             toward: tuple[float, float] | None = None,
+             type_code: str = "", aircraft_class: str = "",
+             rnav_capable: bool | None = None,
+             rnp_ar_capable: bool | None = None) -> Selected:
     """The most appropriate departure when nobody filed one.
 
     The runway's own transitions are the only ones a clearance can name;
@@ -117,7 +173,10 @@ def pick_sid(procedures: AirportProcedures | None, runway: str = "",
     best_score = -1.0
     for name in sorted(procedures.departures):
         chosen = select_sid(procedures, name, runway=runway,
-                            route_fix_idents=route_fix_idents)
+                            route_fix_idents=route_fix_idents,
+                            type_code=type_code, aircraft_class=aircraft_class,
+                            rnav_capable=rnav_capable,
+                            rnp_ar_capable=rnp_ar_capable)
         if chosen.transition is None:
             continue
         trans = chosen.transition
@@ -138,7 +197,10 @@ def pick_sid(procedures: AirportProcedures | None, runway: str = "",
 def pick_star(procedures: AirportProcedures | None, runway: str = "",
               route_fix_idents: Iterable[str] = (),
               at: tuple[float, float] | None = None,
-              toward: tuple[float, float] | None = None) -> Selected:
+              toward: tuple[float, float] | None = None,
+              type_code: str = "", aircraft_class: str = "",
+              rnav_capable: bool | None = None,
+              rnp_ar_capable: bool | None = None) -> Selected:
     """The most appropriate arrival when nobody filed one.
 
     The STAR whose entry fix is on the side the flight is coming from:
@@ -152,7 +214,10 @@ def pick_star(procedures: AirportProcedures | None, runway: str = "",
     best_score = -1.0
     for name in sorted(procedures.arrivals):
         chosen = select_star(procedures, name, runway=runway,
-                             route_fix_idents=route_fix_idents)
+                             route_fix_idents=route_fix_idents,
+                             type_code=type_code, aircraft_class=aircraft_class,
+                             rnav_capable=rnav_capable,
+                             rnp_ar_capable=rnp_ar_capable)
         if chosen.transition is None:
             continue
         trans = chosen.transition
@@ -170,13 +235,19 @@ def select_approach(known, runway: str, weather=None, *,
                     requested: str = "", airliner: bool = True,
                     region: str = "icao",
                     runway_headings: dict | None = None,
-                    ils: bool | None = None) -> Choice:
+                    ils: bool | None = None,
+                    type_code: str = "", aircraft_class: str = "",
+                    rnav_capable: bool | None = None,
+                    rnp_ar_capable: bool | None = None) -> Choice:
     """The approach a controller names, the same answer for the user,
     the traffic and the FO: ``approaches.plan`` is the policy already,
     this is the seam everything goes through."""
     return _approach_plan(known, runway, weather, requested=requested,
                           airliner=airliner, region=region,
-                          runway_headings=runway_headings, ils=ils)
+                          runway_headings=runway_headings, ils=ils,
+                          type_code=type_code, aircraft_class=aircraft_class,
+                          rnav_capable=rnav_capable,
+                          rnp_ar_capable=rnp_ar_capable)
 
 
 __all__ = [

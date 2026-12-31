@@ -1034,8 +1034,15 @@ def register(app: FastAPI, engine: Engine) -> None:
             return {"ok": True, "running": False}
         if action == "start":
             try:
-                min_nm = float(30 if body.get("min_nm") is None else body["min_nm"])
-                max_nm = float(150 if body.get("max_nm") is None else body["max_nm"])
+                # Zero in both bounds is the automatic aircraft-performance
+                # band. A custom maximum without a custom minimum keeps the
+                # mission builder's ordinary 30 NM floor.
+                min_missing = body.get("min_nm") is None
+                max_missing = body.get("max_nm") is None
+                min_nm = float(0 if min_missing else body["min_nm"])
+                max_nm = float(0 if max_missing else body["max_nm"])
+                if min_missing and not max_missing:
+                    min_nm = 30.0
                 service_minutes = int(
                     30 if body.get("service_minutes") is None
                     else body["service_minutes"])

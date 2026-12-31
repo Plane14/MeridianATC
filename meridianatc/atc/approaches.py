@@ -479,7 +479,10 @@ def matches_request(approach: Approach, requested: str, *,
 def plan(known: FieldApproaches | None, runway: str, weather=None, *,
          requested: str = "", airliner: bool = True, region: str = "icao",
          runway_headings: dict | None = None,
-         ils: bool | None = None, allow_visual: bool = True) -> Choice:
+         ils: bool | None = None, allow_visual: bool = True,
+         type_code: str = "", aircraft_class: str = "",
+         rnav_capable: bool | None = None,
+         rnp_ar_capable: bool | None = None) -> Choice:
     """The approach to name for landing on ``runway``.
 
     ``known`` None is a field the simulator has said nothing about: the
@@ -498,11 +501,28 @@ def plan(known: FieldApproaches | None, runway: str, weather=None, *,
         # instrument approach the runway has instead, never a clearance the
         # weather forbids.
         requested = ""
+    from . import aircraft_class as ac
+    from .procedure_eligibility import nav_capability
+
+    class_name = aircraft_class or (ac.AIRLINER if airliner else ac.PISTON_SINGLE)
+    # A generic non-airliner in the simulator is the modern GA case (GPS
+    # in the panel); once a concrete type is known the type/class table
+    # decides instead. Positive caller evidence always wins.
+    generic_rnav = rnav_capable
+    if generic_rnav is None and not type_code and not airliner:
+        generic_rnav = True
+    capability = nav_capability(
+        type_code, class_name, rnav_capable=generic_rnav,
+        rnp_ar_capable=rnp_ar_capable)
+
     if known is None:
         if not requested and ils is False:
             # UNVERIFIED: an end with no ILS ident read as having none.
-            return Choice(Approach("RNAV", runway), runway,
-                          why="the simulator's runway has no ILS")
+            if capability.fixed_wing_terminal and capability.rnav:
+                return Choice(Approach("RNAV", runway), runway,
+                              why="the simulator's runway has no ILS")
+            return Choice(Approach(UNABLE, runway), runway,
+                          why="no ILS and the aircraft cannot fly RNAV")
         kind = requested or "ILS"
         return Choice(Approach(kind, runway), runway,
                       why=("the simulator's runway has an ILS" if ils
@@ -511,7 +531,11 @@ def plan(known: FieldApproaches | None, runway: str, weather=None, *,
     category = "C" if airliner else "A"
 
     def usable(approach):
-        if approach.kind == RNP and not airliner:
+        if not capability.fixed_wing_terminal:
+            return None
+        if approach.kind in ("RNAV", RNP) and not capability.rnav:
+            return None
+        if approach.kind == RNP and not capability.rnp_ar:
             return None
         height, vis, line = approach.minima(flown)
         return (height, vis, line) if line else None

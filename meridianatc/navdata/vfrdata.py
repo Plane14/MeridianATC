@@ -235,7 +235,7 @@ class Volume:
 def _volume(r: dict) -> Volume | None:
     shape = (r.get("shape") or "").strip().lower()
     cls = (r.get("class") or "").strip().upper()[:1]
-    if cls not in "ABCDEFG" or not cls:
+    if cls not in "ABCDEFGPQR" or not cls:
         return None
     lower_ref = (r.get("lower_ref") or "MSL").strip().upper()
     upper_ref = (r.get("upper_ref") or "MSL").strip().upper()

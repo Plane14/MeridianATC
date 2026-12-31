@@ -23,15 +23,19 @@ weather" was not understood. Four things, each switched under
   (``ControllerBrain._approve_deviation``, ``deviations``); this module ends
   them when the flight is back on its route.
 
-Reroutes round an active restricted area are not here: ``airspace.csv``
-carries the classes A to G and no restricted, prohibited or danger area to
-reroute round.
+Restricted, prohibited and danger volumes are also protected here: coded
+volumes are treated as active because the open data has no dependable
+activation calendar, direct shortcuts that would enter one are refused,
+and a route about to penetrate one gets an executable deviation round it.
 """
 
 from __future__ import annotations
 
+import math
+from typing import NamedTuple
+
 from ..logs import decision
-from ..navdata.build import haversine_nm
+from ..navdata.build import bearing_deg, haversine_nm
 from ..navdata.db import Station
 from .controller import ControllerBrain, Reply
 from .phraseology import language_of
@@ -63,6 +67,132 @@ DIRECT_REACHED_NM = 2.0
 # past the weather, usually (after LocalTC: 40 nm).
 DEVIATION_REJOIN_NM = 40.0
 
+# Restricted, prohibited and danger volumes are looked this far down the
+# route, sampled finely enough not to step over a small circle. The volume
+# data has no dependable activation calendar, so a coded volume is treated
+# as active; the controller's answer is conservative rather than late.
+PROTECTED_CLASSES = frozenset({"R", "P", "Q"})
+PROTECTED_SCAN_NM = 80.0
+PROTECTED_SAMPLE_NM = 4.0
+PROTECTED_DEVIATION_DEG = 30
+
+
+class ProtectedConflict(NamedTuple):
+    """The first protected volume a path or route enters."""
+
+    volume: object
+    lat: float
+    lon: float
+    altitude_ft: float
+    distance_nm: float
+    leg_index: int = 0
+
+
+def _protected_at(navdb, lat: float, lon: float, altitude_ft: float):
+    try:
+        volumes = navdb.airspace_at(lat, lon, altitude_ft)
+    except Exception:
+        return None
+    return next((v for v in volumes if getattr(v, "cls", "") in PROTECTED_CLASSES),
+                None)
+
+
+def protected_path_conflict(navdb, lat1: float, lon1: float,
+                            lat2: float, lon2: float,
+                            alt1_ft: float, alt2_ft: float,
+                            *, leg_index: int = 0,
+                            distance_before_nm: float = 0.0
+                            ) -> ProtectedConflict | None:
+    """The first R/P/Q volume a straight path enters, if it enters one.
+
+    Altitude is interpolated between the ends. The sample spacing is a
+    compromise: small enough for terminal-area circles, coarse enough that
+    one centre tick does not walk hundreds of polygon tests.
+    """
+    distance = haversine_nm(lat1, lon1, lat2, lon2)
+    steps = max(1, int(math.ceil(distance / PROTECTED_SAMPLE_NM)))
+    for step in range(steps + 1):
+        fraction = step / steps
+        lat = lat1 + (lat2 - lat1) * fraction
+        lon = lon1 + (lon2 - lon1) * fraction
+        if alt1_ft > 0 and alt2_ft > 0:
+            altitude = alt1_ft + (alt2_ft - alt1_ft) * fraction
+        else:
+            altitude = alt2_ft or alt1_ft
+        volume = _protected_at(navdb, lat, lon, altitude)
+        if volume is not None:
+            return ProtectedConflict(
+                volume, lat, lon, altitude,
+                distance_before_nm + distance * fraction, leg_index)
+    return None
+
+
+def route_protected_conflict(route, progress, state, navdb,
+                             scan_nm: float = PROTECTED_SCAN_NM
+                             ) -> ProtectedConflict | None:
+    """The first protected volume the remaining route penetrates.
+
+    The active leg starts at the aircraft rather than its nominal origin:
+    the question is what the flight will actually enter from here. Fix
+    constraint altitudes are used where the plan has them; otherwise the
+    route's cruise level stands in, so a volume vertically below or above
+    the planned path does not produce a spurious avoidance turn.
+    """
+    if not route or progress is None or state is None or navdb is None:
+        return None
+    fixes = list(getattr(route, "fixes", ()) or ())
+    if len(fixes) < 2 or not (0 < progress.leg < len(fixes)):
+        return None
+    current_alt = float(getattr(state, "altitude_ft", 0.0) or 0.0)
+    cruise = float(getattr(route, "cruise_ft", 0.0) or current_alt)
+    lat, lon = float(state.latitude), float(state.longitude)
+    previous_alt = current_alt
+    travelled = 0.0
+    for index in range(progress.leg, len(fixes)):
+        target = fixes[index]
+        leg_nm = haversine_nm(lat, lon, target.lat, target.lon)
+        if travelled > scan_nm:
+            break
+        target_alt = float(getattr(target, "alt_ft", 0.0) or 0.0) or cruise
+        hit = protected_path_conflict(
+            navdb, lat, lon, target.lat, target.lon,
+            previous_alt, target_alt, leg_index=index,
+            distance_before_nm=travelled)
+        if hit is not None:
+            return hit
+        travelled += leg_nm
+        lat, lon = target.lat, target.lon
+        previous_alt = target_alt
+    return None
+
+
+def _protected_center(volume, fallback: tuple[float, float]) -> tuple[float, float]:
+    """A representative centre for choosing which side to deviate."""
+    if getattr(volume, "shape", "") == "circle" and (volume.lat or volume.lon):
+        return float(volume.lat), float(volume.lon)
+    ring = list(getattr(volume, "ring", ()) or ())
+    if ring:
+        return (sum(float(p[0]) for p in ring) / len(ring),
+                sum(float(p[1]) for p in ring) / len(ring))
+    return fallback
+
+
+def protected_rejoin_fix(route, conflict: ProtectedConflict, volume=None):
+    """The first later route fix outside the volume, else the route end."""
+    volume = volume or conflict.volume
+    fixes = list(getattr(route, "fixes", ()) or ())
+    for fix in fixes[max(conflict.leg_index, 1):]:
+        if getattr(fix, "is_marker", False):
+            continue
+        altitude = float(getattr(fix, "alt_ft", 0.0) or conflict.altitude_ft)
+        try:
+            inside = volume.contains(fix.lat, fix.lon, altitude)
+        except Exception:
+            inside = False
+        if not inside:
+            return fix
+    return fixes[-1] if fixes else None
+
 # The first descent has been cleared (atc/arrival.py): the cruise is over.
 _DESCENDING_KEY = "arrival:descent_cleared"
 
@@ -91,7 +221,9 @@ class RouteWatch:
             return None
         p = brain.for_station(station, language)
         session.aircraft.language = language_of(p)
-        return (self._off_route(session, station, state, progress, now, p)
+        return (self._protected_airspace(session, station, state, route,
+                                         progress, now, p)
+                or self._off_route(session, station, state, progress, now, p)
                 or self._plan_step(session, station, state, route, progress, p)
                 or self._shortcut(session, station, state, route, progress,
                                   now, p))
@@ -122,6 +254,76 @@ class RouteWatch:
             decision("route", event="back on course",
                      leg=progress.leg_name,
                      cross_track_nm=round(progress.cross_track_nm, 1))
+
+    def _protected_airspace(self, session, station, state, route, progress,
+                            now, p):
+        """Keep the route out of restricted/prohibited/danger airspace.
+
+        A centre does not wait for an infringement and then shout about it:
+        seeing the filed line enter an active area, it moves the flight off
+        that line early enough to remain clear. The executable form is the
+        same lateral clearance the weather-deviation machinery already
+        understands -- an approved deviation with a fix to rejoin at.
+        """
+        if not getattr(self.brain.realism, "protected_airspace", True):
+            return None
+        if session.deviating or session.route_direct \
+                or session.assigned_heading is not None:
+            return None
+        conflict = route_protected_conflict(
+            route, progress, state, self.brain.navdb)
+        if conflict is None:
+            return None
+        groundspeed = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        # About five minutes before entry, never closer-in than fifteen
+        # miles: a protected-area reroute is coordinated earlier than an
+        # ordinary weather deviation, not left to the boundary.
+        lead_nm = max(15.0, groundspeed * 5.0 / 60.0)
+        if conflict.distance_nm > lead_nm:
+            return None
+        volume = conflict.volume
+        key = f"airspace:{getattr(volume, 'id', '') or getattr(volume, 'name', '')}"
+        if key in session.advisories:
+            return None
+        session.advise_once(key)
+
+        centre = _protected_center(volume, (conflict.lat, conflict.lon))
+        course = float(getattr(state, "track_true", 0.0)
+                       or getattr(state, "heading_true", 0.0) or 0.0)
+        bearing = bearing_deg(state.latitude, state.longitude,
+                              centre[0], centre[1])
+        relative = (bearing - course + 540.0) % 360.0 - 180.0
+        # Turn away from the volume's centre. Exactly ahead defaults left;
+        # without terrain/peer-traffic knowledge there is no better side.
+        side = "right" if relative < -1.0 else "left"
+        degrees = PROTECTED_DEVIATION_DEG
+        fix = protected_rejoin_fix(route, conflict)
+
+        session.deviating = "approved"
+        session.assigned_heading = None
+        session.weather_deviation_side = side
+        session.weather_deviation_degrees = degrees
+        session.weather_deviation_miles_nm = max(
+            15, int(math.ceil(abs(float(degrees)) * 0.75 / 5.0) * 5))
+        session.weather_deviation_rejoin = getattr(fix, "ident", "") or ""
+        session.weather_deviation_at = now
+        session.weather_deviation_course = course
+        session.weather_deviation_urgent = conflict.distance_nm <= 12.0
+
+        name = getattr(volume, "name", "") or getattr(volume, "id", "") \
+            or "protected airspace"
+        decision("airspace", event="protected avoidance", volume=name,
+                 cls=getattr(volume, "cls", ""), side=side, degrees=degrees,
+                 distance_nm=round(conflict.distance_nm, 1),
+                 rejoin=getattr(fix, "ident", None),
+                 station=station.callsign)
+        text = p.deviation_approved(session.aircraft, degrees, side,
+                                    getattr(fix, "ident", ""))
+        values = {"fix": fix.ident} if fix is not None else {}
+        instruction = session.remember(Instruction(
+            "deviation", station_key(station), text, values,
+            readback_required=False))
+        return Reply(text, station, instruction=instruction)
 
     def _off_route(self, session, station, state, progress, now, p):
         if not self.brain.realism.off_route_watch:
@@ -222,6 +424,7 @@ class RouteWatch:
         star = {f.ident for f in route.procedure(route.star, DSC)[1:]} \
             if route.star else set()
         best = None
+        blocked = None
         along = progress.to_next_nm          # along the route to fixes[i]
         for j in range(i + 1, end):
             a, b = fixes[j - 1], fixes[j]
@@ -235,10 +438,28 @@ class RouteWatch:
             direct = state.distance_to(fix.lat, fix.lon)
             if direct > SHORTCUT_MAX_NM:
                 break
+            if getattr(self.brain.realism, "protected_airspace", True):
+                cruise = float(getattr(route, "cruise_ft", 0.0)
+                               or getattr(state, "altitude_ft", 0.0) or 0.0)
+                hit = protected_path_conflict(
+                    self.brain.navdb, state.latitude, state.longitude,
+                    fix.lat, fix.lon,
+                    float(getattr(state, "altitude_ft", 0.0) or cruise),
+                    float(getattr(fix, "alt_ft", 0.0) or cruise),
+                    leg_index=j)
+                if hit is not None:
+                    blocked = hit
+                    continue
             saves = along - direct
             if saves >= SHORTCUT_SAVES_NM and (best is None or saves > best[0]):
                 best = (saves, j, fix, direct)
         if best is None:
+            if blocked is not None:
+                decision("airspace", event="shortcut refused",
+                         fix=fixes[blocked.leg_index].ident,
+                         volume=getattr(blocked.volume, "name", ""),
+                         cls=getattr(blocked.volume, "cls", ""),
+                         why="the direct path enters protected airspace")
             return None
         saves, index, fix, direct = best
         session.advise_once(key)
