@@ -100,7 +100,8 @@ program. On top of everything above it adds:
 * **A voice trainer**: keyterms the recogniser should listen harder for,
   and "when you heard X, I meant Y" corrections applied to every transcript.
 * **Continuous flights / Mission Builder**: land, and the engine picks the
-  next destination inside your range band and builds the next leg.
+  next destination inside your range band — or, by default, a band derived
+  from the aircraft's own performance — and builds the next leg.
 * **A guidance advisor**: a non-authoritative "what to say next" hint that
   can never grant or change a clearance.
 * **An opt-in decision advisor** (`ai.decisions`): the model may *propose*

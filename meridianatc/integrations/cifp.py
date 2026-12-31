@@ -497,7 +497,11 @@ def _compose(reader: _LegReader,
              common_rows: list[list[str]],
              all_runway_rows: list[list[str]],
              enroute_groups: dict[str, list[list[str]]],
-             runway_first: bool) -> list[ProcedureTransition]:
+             runway_first: bool,
+             runway_rnav: dict[str, bool] | None = None,
+             common_rnav: bool = False,
+             all_runway_rnav: bool = False,
+             enroute_rnav: dict[str, bool] | None = None) -> list[ProcedureTransition]:
     """Each transition as a complete flyable path.
 
     A ProcedureNavigator flies one transition's leg list, so the decoded
@@ -518,6 +522,8 @@ def _compose(reader: _LegReader,
     out: list[ProcedureTransition] = []
     enroutes = enroute_groups or {"": []}
     runways = runway_groups or {"": []}
+    runway_rnav = runway_rnav or {}
+    enroute_rnav = enroute_rnav or {}
     for en_name, en_rows in enroutes.items():
         for rw_name, rw_rows in runways.items():
             en_legs, rw_legs = decode(en_rows), decode(rw_rows)
@@ -525,8 +531,17 @@ def _compose(reader: _LegReader,
                 else [*en_legs, *shared, *rw_legs]
             if not legs:
                 continue
+            # RF legs are the RNP-AR shape; an RNP value below 0.3 NM
+            # (about 556 m) is likewise an authorization-required
+            # procedure rather than ordinary RNAV 1/2 operation.
+            rnp_ar = any(leg.path == "RF" or 0.0 < leg.rnp_m < 556.0
+                         for leg in legs)
+            rnav = (rnp_ar or runway_rnav.get(rw_name, False)
+                    or common_rnav or all_runway_rnav
+                    or enroute_rnav.get(en_name, False))
             out.append(ProcedureTransition(
-                name=en_name, runway=rw_name, legs=tuple(legs)))
+                name=en_name, runway=rw_name, legs=tuple(legs),
+                requires_rnav=bool(rnav), requires_rnp_ar=bool(rnp_ar)))
     return out
 
 
@@ -544,39 +559,55 @@ def _terminal_procedures(af: _AirportFile, fixes: _FixIndex,
             if not proc_name or not rtype.isdigit():
                 continue
             number = int(rtype)
-            parts = by_proc.setdefault(proc_name, {"runway": {},
-                                                   "enroute": {},
-                                                   "common": [],
-                                                   "all": []})
+            parts = by_proc.setdefault(proc_name, {
+                "runway": {}, "enroute": {}, "common": [], "all": [],
+                "runway_rnav": {}, "enroute_rnav": {},
+                "common_rnav": False, "all_rnav": False})
             runway_set, enroute_set, common_set = (
                 (_SID_RUNWAY, _SID_ENROUTE, _SID_COMMON)
                 if kind == "sid"
                 else (_STAR_RUNWAY, _STAR_ENROUTE, _STAR_COMMON))
             raw = [f for _p, f in rows]
             rw_name = _runway_name(trans)
+            is_rnav = number in RNAV_TYPES
             if number in runway_set or (number in common_set and rw_name):
                 if rw_name:
                     for one in _expand_runway(rw_name, af):
                         parts["runway"].setdefault(one, []).extend(raw)
+                        parts["runway_rnav"][one] = bool(
+                            parts["runway_rnav"].get(one, False) or is_rnav)
                 else:
                     parts["all"].extend(raw)
+                    parts["all_rnav"] = bool(parts["all_rnav"] or is_rnav)
             elif number in enroute_set:
                 name = "" if trans in ("", "ALL") else trans
                 parts["enroute"].setdefault(name, []).extend(raw)
+                parts["enroute_rnav"][name] = bool(
+                    parts["enroute_rnav"].get(name, False) or is_rnav)
             else:
                 # Common legs ("ALL"/blank), named enroute transitions
                 # encoded under the common type, and unknown types.
                 if trans in ("", "ALL"):
                     parts["common"].extend(raw)
+                    parts["common_rnav"] = bool(
+                        parts["common_rnav"] or is_rnav)
                 else:
                     parts["enroute"].setdefault(trans, []).extend(raw)
+                    parts["enroute_rnav"][trans] = bool(
+                        parts["enroute_rnav"].get(trans, False) or is_rnav)
         for proc_name, parts in by_proc.items():
             proc = table.setdefault(proc_name, TerminalProcedure(
                 name=proc_name, kind=kind))
             transitions = _compose(
                 reader, parts["runway"], parts["common"], parts["all"],
-                parts["enroute"], runway_first=(kind == "sid"))
+                parts["enroute"], runway_first=(kind == "sid"),
+                runway_rnav=parts["runway_rnav"],
+                common_rnav=parts["common_rnav"],
+                all_runway_rnav=parts["all_rnav"],
+                enroute_rnav=parts["enroute_rnav"])
             proc.transitions.extend(transitions)
+            proc.requires_rnav = any(t.requires_rnav for t in proc.transitions)
+            proc.requires_rnp_ar = any(t.requires_rnp_ar for t in proc.transitions)
         for proc in table.values():
             proc.transitions.sort(key=lambda t: (t.runway, t.name))
     if not airport.departures and not airport.arrivals:

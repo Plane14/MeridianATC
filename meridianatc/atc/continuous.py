@@ -27,7 +27,7 @@ MAX_SCANNED = 250
 class MissionRequest:
     """What a continuous mission may do: range band, turnaround, reserve."""
     min_nm: float = 30.0
-    max_nm: float = 150.0
+    max_nm: float = 150.0       # 0: derive the band from the aircraft type
     service_minutes: int = 30
     reserve_factor: float = 1.2
     flight_rules: str = "ifr"
@@ -40,15 +40,20 @@ class MissionRequest:
                 errors.append(f"{name} must be a finite number")
         if errors:
             return errors
-        if self.min_nm < 1:
+        automatic = self.min_nm == 0 and self.max_nm == 0
+        if self.min_nm < 0:
+            errors.append("min range cannot be negative")
+        elif self.min_nm < 1 and not automatic:
             errors.append("min range must be at least 1 NM")
-        if self.max_nm <= self.min_nm:
+        if self.max_nm < 0:
+            errors.append("max range cannot be negative")
+        if self.max_nm and self.max_nm <= self.min_nm:
             errors.append("max range must exceed min range")
         if self.service_minutes < 5:
             errors.append("service time must be at least 5 minutes")
         if self.reserve_factor < 1.0:
             errors.append("reserve factor must be at least 1.0")
-        elif self.max_nm / self.reserve_factor < self.min_nm:
+        elif self.max_nm and self.max_nm / self.reserve_factor < self.min_nm:
             errors.append("reserve-adjusted range must reach the minimum range")
         if self.flight_rules not in ("ifr", "vfr"):
             errors.append("flight rules must be ifr or vfr")
@@ -66,6 +71,37 @@ class Leg:
 
     def summary(self) -> str:
         return f"{self.departure} \u2192 {self.destination}"
+
+
+def automatic_mission_band(aircraft_type: str) -> tuple[float, float]:
+    """A plausible leg-length band for the type, before reserves.
+
+    The performance table's still-air range is the outer envelope, not a
+    mission anybody plans to the last drop. Eighty percent leaves the
+    ordinary diversion/contingency portion even before the mission's own
+    reserve factor; the lower end is class-dependent because a helicopter's
+    thirty-mile repositioning and an airliner's thirty-mile hop are not the
+    same kind of operation.
+    """
+    from . import aircraft_class as ac
+    from . import perftable
+
+    reach = perftable.range_for(aircraft_type)
+    cls = ac.classify(aircraft_type).name
+    minimum = {
+        ac.HELICOPTER: 10.0,
+        ac.POWERED_LIFT: 15.0,
+        ac.PISTON_SINGLE: 25.0,
+        ac.PISTON_TWIN: 30.0,
+        ac.TURBOPROP_SINGLE: 40.0,
+        ac.TURBOPROP_TWIN: 50.0,
+        ac.BUSINESS_JET: 80.0,
+        ac.AIRLINER: 150.0,
+    }.get(cls, 30.0)
+    maximum = max(40.0, reach * 0.8)
+    if maximum <= minimum:
+        minimum = max(5.0, maximum * 0.35)
+    return minimum, maximum
 
 
 class ContinuousFlights:
@@ -140,22 +176,36 @@ class ContinuousFlights:
                 or not -90 <= at_lat <= 90 or not -180 <= at_lon <= 180):
             log.warning("cannot plan a leg without a valid aircraft position")
             return None
-        max_nm = request.max_nm / request.reserve_factor
+        configured_min = request.min_nm
+        configured_max = request.max_nm
+        if configured_max <= 0.0:
+            automatic_min, automatic_max = automatic_mission_band(aircraft_type)
+            configured_max = automatic_max
+            if configured_min <= 0.0:
+                configured_min = automatic_min
+        elif configured_min <= 0.0:
+            configured_min = 1.0
+        max_nm = configured_max / request.reserve_factor
         candidates = self.navdb.nearest_airports(
             at_lat, at_lon, limit=MAX_SCANNED, max_nm=max_nm,
             require_runway=True)
         current = (current_ident or "").strip().upper()
         eligible = [(ap, nm) for ap, nm in candidates
                     if ap.ident.upper() != current
-                    and request.min_nm <= nm <= max_nm
+                    and configured_min <= nm <= max_nm
                     and self._can_take(aircraft_type, ap, floats)]
         if not eligible:
             log.warning("no destination inside %.0f-%.0f NM",
-                        request.min_nm, max_nm)
+                        configured_min, max_nm)
             return None
-        # Nearest-first is deterministic; a little shuffle over the nearest
-        # few keeps a mission from repeating the same field every leg.
-        pool = eligible[:min(5, len(eligible))]
+        # Choose around the type's useful leg length rather than always the
+        # nearest field. Explicit bands use their midpoint; automatic bands
+        # aim a little under half the usable maximum, the ordinary mission
+        # rather than a ferry leg.
+        ideal = (configured_min + max_nm) * 0.5 if request.max_nm > 0.0 \
+            else configured_min + (max_nm - configured_min) * 0.45
+        ranked = sorted(eligible, key=lambda pair: abs(pair[1] - ideal))
+        pool = ranked[:min(5, len(ranked))]
         with self._lock:
             if generation != self._generation:
                 return None
@@ -185,4 +235,4 @@ class ContinuousFlights:
             on_floats=floats)
 
 
-__all__ = ["ContinuousFlights", "Leg", "MissionRequest"]
+__all__ = ["ContinuousFlights", "Leg", "MissionRequest", "automatic_mission_band"]

@@ -402,7 +402,8 @@ class GroundOpsMixin:
             choice = select_approach(
                 known, flight.runway, self.field.weather,
                 airliner=flight.operator is not None,
-                region=vfr_region(self.field.ident))
+                region=vfr_region(self.field.ident),
+                type_code=flight.type_code)
             flight.approach = choice.approach.name
             # And the path it will actually fly: the instrument segment's
             # legs, where the approach data decodes them (the CIFP feed
@@ -417,7 +418,7 @@ class GroundOpsMixin:
 
         if arriving:
             chosen = pick_star(procedures, runway=flight.runway, at=at,
-                               toward=toward)
+                               toward=toward, type_code=flight.type_code)
             if chosen.ok:
                 flight.star = chosen.name
                 flight.star_transition = chosen.transition.name
@@ -425,7 +426,7 @@ class GroundOpsMixin:
                                          chosen.transition)
         else:
             chosen = pick_sid(procedures, runway=flight.runway, at=at,
-                              toward=toward)
+                              toward=toward, type_code=flight.type_code)
             if chosen.ok:
                 flight.sid = chosen.name
                 # The enroute transition's name is part of the clearance;

@@ -9,7 +9,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from meridianatc.atc.continuous import ContinuousFlights, MissionRequest
+from meridianatc.atc.continuous import (
+    ContinuousFlights,
+    MissionRequest,
+    automatic_mission_band,
+)
 from meridianatc.atc.guidance import for_session
 from meridianatc.atc.session import FlightSession, Phase
 from meridianatc.atc.trainer import VoiceTrainer
@@ -284,6 +288,7 @@ class TestTrainer:
 class _Airport:
     def __init__(self, ident, lat, lon):
         self.ident, self.lat, self.lon = ident, lat, lon
+        self.type = "small_airport"
 
 
 class _DB:
@@ -292,6 +297,10 @@ class _DB:
         return [(_Airport("KBBB", lat + 0.5, lon), 30.0),
                 (_Airport("KCCC", lat + 1.0, lon), 60.0),
                 (_Airport("KAAA", lat, lon), 0.0)]
+
+    def runways(self, ident):
+        from types import SimpleNamespace
+        return [SimpleNamespace(length_ft=4000.0, surface="ASP", is_hard=True)]
 
 
 class TestContinuous:
@@ -328,6 +337,23 @@ class TestContinuous:
         assert cf.running
         cf.stop()
         assert not cf.running
+
+    def test_automatic_band_is_aircraft_tailored(self):
+        c172 = automatic_mission_band("C172")
+        a320 = automatic_mission_band("A320")
+        helicopter = automatic_mission_band("H160")
+        assert c172[0] < a320[0]
+        assert c172[1] < a320[1]
+        assert helicopter[0] <= c172[0]
+
+    def test_automatic_mission_uses_type_range(self):
+        cf = ContinuousFlights(_DB(), seed=1)
+        cf.start(MissionRequest(min_nm=0, max_nm=0))
+        leg = cf.plan_next_leg(40.0, -74.0, "KAAA", "N123",
+                               aircraft_type="C172")
+        assert leg is not None
+        minimum, maximum = automatic_mission_band("C172")
+        assert minimum <= leg.distance_nm <= maximum / 1.2
 
     def test_leg_skips_a_field_the_type_cannot_use(self):
         """A jet's next leg is only to a field with a runway for it."""

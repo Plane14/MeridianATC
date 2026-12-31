@@ -164,7 +164,8 @@ class RadarArrivalMixin:
             region=("faa" if ident.upper().startswith("C")
                     else vfr_region(ident)),
             runway_headings=headings,
-            ils=self._sim_ils(ident, runway))
+            ils=self._sim_ils(ident, runway),
+            type_code=getattr(getattr(session, "aircraft", None), "type_code", ""))
         if session is not None:
             session.approach_choice = choice
             session.approach_key = key

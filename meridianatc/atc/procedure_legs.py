@@ -133,6 +133,12 @@ class ProcedureTransition:
     name: str = ""
     runway: str = ""
     legs: tuple[ProcedureLeg, ...] = ()
+    # ARINC route types 4-6 are the RNAV coding of the same procedure;
+    # RF legs and explicit RNP values demand more than an ordinary RNAV
+    # box. Kept per transition because one procedure can have mixed
+    # conventional and RNAV transitions in real data.
+    requires_rnav: bool = False
+    requires_rnp_ar: bool = False
 
     @property
     def first_fix(self) -> ProcedureLeg | None:
@@ -151,6 +157,8 @@ class TerminalProcedure:
     kind: str                          # "sid" or "star"
     transitions: list[ProcedureTransition] = field(default_factory=list)
     direct_legs: tuple[ProcedureLeg, ...] = ()
+    requires_rnav: bool = False
+    requires_rnp_ar: bool = False
 
 
 @dataclass

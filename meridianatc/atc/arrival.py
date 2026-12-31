@@ -1323,7 +1323,8 @@ class ArrivalWatch:
         from .approaches import plan
         return plan(known, runway, weather, region="icao",
                     airliner=bool(getattr(session.profile, "airliner", True)),
-                    allow_visual=False)
+                    allow_visual=False,
+                    type_code=getattr(session.aircraft, "type_code", ""))
 
     @staticmethod
     def _magnetic(true_heading: float, state) -> float:

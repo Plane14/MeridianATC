@@ -105,7 +105,7 @@ class GroundControlMixin:
                 )
             # No delivery here, so ground issues it, which is what a small
             # field actually does.
-            return self._issue_clearance(session, station, weather, p)
+            return self._issue_clearance(session, station, weather, p, state=state)
 
         if parsed.intent in (Intent.REQUEST_TAXI, Intent.CHECK_IN):
             if session.phase in (Phase.LANDED, Phase.TAXI_IN):
@@ -511,8 +511,8 @@ class GroundControlMixin:
         if state is None or not getattr(state, "has_position", False):
             return plausible[0]
         try:
-            from ..ground import GroundLayout
             from .. import taxi as taxiplan
+            from ..ground import GroundLayout
             layout = GroundLayout(airport.ident, airport.lat, airport.lon,
                                   [], [], [], [])
             lines = taxiplan.runway_lines(

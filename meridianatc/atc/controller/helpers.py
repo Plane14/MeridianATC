@@ -897,6 +897,23 @@ class HelpersMixin:
                          fix=best.ident, event="direct refused", granted=False,
                          reason=f"{best.ident} is already behind the flight")
                 return Reply(p.unable_direct(aircraft, best.ident), station)
+        if state is not None and getattr(state, "has_position", False) \
+                and getattr(self.realism, "protected_airspace", True):
+            from ..routing import protected_path_conflict
+            cruise = float(getattr(route, "cruise_ft", 0.0)
+                           or getattr(state, "altitude_ft", 0.0) or 0.0)
+            conflict = protected_path_conflict(
+                self.navdb, state.latitude, state.longitude,
+                best.lat, best.lon,
+                float(getattr(state, "altitude_ft", 0.0) or cruise),
+                float(getattr(best, "alt_ft", 0.0) or cruise))
+            if conflict is not None:
+                decision("enroute_direct", station=station.callsign,
+                         fix=best.ident, event="direct refused", granted=False,
+                         volume=getattr(conflict.volume, "name", ""),
+                         cls=getattr(conflict.volume, "cls", ""),
+                         reason="the direct path enters protected airspace")
+                return Reply(p.unable_direct(aircraft, best.ident), station)
         decision("enroute_direct", station=station.callsign, fix=best.ident,
                  event="direct granted", granted=True,
                  reason=f"{best.ident} is ahead on the flight plan")

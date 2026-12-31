@@ -63,7 +63,7 @@ class ClearanceMixin:
             # the phrasebook: it is released, not cleared to a destination.
             if not session.ifr:
                 return self._issue_vfr_release(session, station, p, parsed, weather)
-            return self._issue_clearance(session, station, weather, p)
+            return self._issue_clearance(session, station, weather, p, state=state)
 
         if parsed.intent is Intent.REQUEST_VFR_DEPARTURE:
             return self._issue_vfr_release(session, station, p, parsed, weather)
@@ -131,7 +131,7 @@ class ClearanceMixin:
 
         return self._not_understood(session, station, p, state, parsed=parsed)
 
-    def _issue_clearance(self, session, station, weather, p) -> Reply:
+    def _issue_clearance(self, session, station, weather, p, state=None) -> Reply:
         airport = self.navdb.airport(station.ident)
         destination = session.destination
         dest_name = (
@@ -163,10 +163,12 @@ class ClearanceMixin:
         worked = self.realism.ifr_departure
         if worked:
             if not sid:
-                sid = self._fms_sid(airport, runway)
+                sid = self._fms_sid(airport, runway, session=session, state=state)
             initial, expect_minutes = self._departure_altitudes(
                 session, airport, sid, runway, cruise)
             sid = self._sid_for_runway(airport, sid, runway, weather)
+            if sid:
+                sid = self._eligible_sid(airport, sid, runway, session, state)
         else:
             initial, expect_minutes = session.initial_altitude_ft or 5000.0, 10
         session.initial_altitude_ft = float(initial)
@@ -294,7 +296,7 @@ class ClearanceMixin:
                                "route" if route else "rate"))
         return initial, minutes
 
-    def _fms_sid(self, airport, runway: str) -> str:
+    def _fms_sid(self, airport, runway: str, session=None, state=None) -> str:
         """The SID the box has loaded, when the plan never said one.
 
         A procedure typed into the FMS never reaches ``plan_runways`` --
@@ -319,9 +321,20 @@ class ClearanceMixin:
         if not head:
             return ""
         best, best_key = "", None
+        type_code = getattr(getattr(session, "aircraft", None), "type_code", "")
+        # A loaded FMS route is itself positive RNAV evidence; an aircraft
+        # with no usable area-navigation box could not have loaded it there.
+        rnav_evidence = True
+        from ..procedure_eligibility import transition_eligible
         for name, proc in procs.departures.items():
             trans = procedure_legs._transition_for(
                 proc, "sid", runway, "", head)
+            if trans is not None:
+                ok, _why = transition_eligible(
+                    proc, trans, type_code,
+                    rnav_capable=True if rnav_evidence else None)
+                if not ok:
+                    continue
             if trans is None:
                 continue
             fixes = [leg.fix_ident.upper() for leg in trans.legs
@@ -351,6 +364,40 @@ class ClearanceMixin:
                      cleared=best, runway=runway,
                      why="the FMS's loaded legs walk its transition")
         return best
+
+    def _eligible_sid(self, airport, sid: str, runway: str, session,
+                      state=None) -> str:
+        """The named SID only where this aircraft may fly it.
+
+        A plan can ask for an RNAV departure in an aeroplane whose box
+        cannot fly one. A controller does not clear that combination; the
+        clearance becomes radar vectors and the decision log says why.
+        GPS driving the HSI, or a loaded FMS plan, is accepted as positive
+        RNAV evidence; otherwise the type/class table answers.
+        """
+        procs = getattr(self, "terminal_procedures", {}).get(
+            getattr(airport, "ident", ""))
+        if procs is None or not sid:
+            return sid
+        type_code = getattr(getattr(session, "aircraft", None), "type_code", "")
+        rnav_evidence = bool(
+            getattr(state, "gps_drives_nav1", False) if state else False)
+        if not rnav_evidence:
+            rnav_evidence = bool(getattr(self, "fms_idents", ()) or ())
+        from ..procedure_select import select_sid
+        found = select_sid(
+            procs, sid, runway=runway,
+            route_fix_idents=self._plan_idents(), type_code=type_code,
+            rnav_capable=True if rnav_evidence else None)
+        if found.status in ("not_eligible", "no_transition"):
+            decision("sid", airport=getattr(airport, "ident", ""), filed=sid,
+                     runway=runway, cleared="radar vectors",
+                     aircraft_type=type_code or None,
+                     why=("the aircraft is not eligible for the procedure"
+                          if found.status == "not_eligible"
+                          else "no eligible transition serves the runway in use"))
+            return ""
+        return sid
 
     def _sid_for_runway(self, airport, sid: str, runway: str, weather) -> str:
         """The plan's SID while its runway is the one in use; said why not.

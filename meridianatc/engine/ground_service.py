@@ -361,6 +361,55 @@ class GroundServiceMixin:
                  ", ".join(str(r) for r in roots))
         return self._cifp
 
+    def _infer_sim_route_procedures(self, ident: str, procedures) -> None:
+        """Recover SID/STAR names from a simulator FMS leg readback.
+
+        X-Plane's FMS entries carry fixes but not procedure metadata. Once
+        the airport's decoded procedures arrive, ordered legs can be matched
+        back to the published transition the pilot loaded. This fills only
+        fields the route did not already know; it never replaces a procedure
+        named by a flight-plan file or by the pilot.
+        """
+        route = getattr(self, "route", None)
+        if (route is None or getattr(route, "source", "") != "sim"
+                or procedures is None):
+            return
+        from ..atc.procedure_infer import infer_sid, infer_star
+
+        ident = (ident or "").upper()
+        idents = [f.ident for f in getattr(route, "fixes", ()) or ()]
+        updates = {}
+        if (ident == (getattr(route, "origin", "") or "").upper()
+                and not getattr(route, "sid", "")):
+            proc, trans = infer_sid(
+                procedures, idents[:14], getattr(route, "sid_runway", ""))
+            if proc is not None and trans is not None:
+                updates["sid"] = proc.name
+                updates["sid_transition"] = trans.name or getattr(
+                    route, "sid_transition", "")
+                updates["sid_runway"] = trans.runway or getattr(
+                    route, "sid_runway", "")
+        if (ident == (getattr(route, "destination", "") or "").upper()
+                and not getattr(route, "star", "")):
+            proc, trans = infer_star(
+                procedures, idents[-14:], getattr(route, "star_runway", ""))
+            if proc is not None and trans is not None:
+                updates["star"] = proc.name
+                updates["star_transition"] = trans.name or getattr(
+                    route, "star_transition", "")
+                updates["star_runway"] = trans.runway or getattr(
+                    route, "star_runway", "")
+        if not updates:
+            return
+        current = getattr(self, "route", None)
+        if current is not route:
+            return
+        self.route = replace(route, **updates)
+        self.brain.route = self.route
+        decision("route", event="FMS procedure inferred", airport=ident,
+                 sid=updates.get("sid", ""), star=updates.get("star", ""),
+                 why="the FMS legs walk the published transition")
+
     def _ask_for_terminal_procedures(self, ident: str) -> None:
         """The SIDs and STARs an airport publishes, once per field.
 
@@ -391,6 +440,7 @@ class GroundServiceMixin:
                 return
             if found is not None:
                 self.brain.terminal_procedures[ident] = found
+                self._infer_sim_route_procedures(ident, found)
                 log.info("%s: terminal procedures from %s: "
                          "%d departures, %d arrivals",
                          ident, src_name,
