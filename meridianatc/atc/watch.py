@@ -72,6 +72,17 @@ WRONG_SURFACE_NM = 5.0
 WRONG_SURFACE_CONE_DEG = 15.0
 WRONG_SURFACE_ALIGNED_DEG = 20.0
 
+# A landing runway may be swapped while the arrival is already on the way
+# in -- a wind shift, a blocked strip. The reposition then holds the
+# aeroplane nearer the end it was cleared from than the one it was
+# cleared to for minutes, which is not a wrong-surface lineup: the
+# accusation waits the reposition out. Except right over the vacated
+# threshold, where an aeroplane that never turned away is landing on the
+# old runway, not circuiting -- the call stands there.
+RUNWAY_CHANGE_GRACE_S = 300.0
+RUNWAY_CHANGE_NEAR_NM = 1.0
+RUNWAY_CHANGE_LOW_FT = 500.0
+
 
 def _runway_preference(session: FlightSession | None) -> str:
     """The strip the session is working, for overlap ties."""
@@ -263,10 +274,14 @@ class SurfaceWatch:
         # told and given control instructions. A go-around is the positive
         # control instruction available here; merely saying nothing is how
         # wrong-surface landings happen.
+        self._note_arrival_runway(session)
         if (not state.on_ground and station.position == "TWR"
                 and session.cleared_landing and session.arrival_runway):
             wrong = self._wrong_surface_runway(
                 airport.ident, session.arrival_runway, state, previous)
+            if wrong and self._runway_change_grace(
+                    airport.ident, wrong, session, state):
+                wrong = ""
             if wrong and session.advise_once(f"wrong_surface:{wrong}"):
                 reason = p.aligned_wrong_runway()
                 decision("wrong_surface", airport=airport.ident,
@@ -379,6 +394,67 @@ class SurfaceWatch:
             return None
         # distance() answers in nautical miles; the verdict wants metres.
         return (was - now) * 1852.0 / dt
+
+    @staticmethod
+    def _note_arrival_runway(session: FlightSession) -> None:
+        """Record a landing-runway change and the end it replaced.
+
+        Written every sweep, not only where the answer is used: the swap
+        arrives on the tower frequency while the clearance did, and a
+        change noticed only once the accusation is already due would have
+        no before to measure the reposition from.
+        """
+        seen = getattr(session, "_arrival_runway_seen", "")
+        current = getattr(session, "arrival_runway", "") or ""
+        if current == seen:
+            return
+        if seen:
+            session.arrival_runway_prev = seen
+            session.arrival_runway_at = time.monotonic()
+        session._arrival_runway_seen = current
+
+    def _runway_change_grace(self, ident: str, wrong: str,
+                             session: FlightSession, state) -> bool:
+        """Whether the lineup the scan found is the runway the flight was
+        cleared from moments ago -- the reposition a mid-approach runway
+        change demands -- rather than a landing on a runway it never had.
+
+        A swap to the reciprocal end puts the aeroplane geometrically on
+        the old final for the whole of the trip around to the new one;
+        the live LECO change to 21 was called a wrong-surface lineup two
+        minutes into that manoeuvre, on the very centreline it had just
+        been waved off. The grace is for the end the flight held, and it
+        ends where that end's own ground does: inside the last mile and
+        low, an aeroplane that never turned is landing on the vacated
+        runway, not positioning.
+        """
+        prev = getattr(session, "arrival_runway_prev", "") or ""
+        changed_at = float(getattr(session, "arrival_runway_at", 0.0) or 0.0)
+        if not prev or not changed_at:
+            return False
+        if time.monotonic() - changed_at > RUNWAY_CHANGE_GRACE_S:
+            return False
+        from ..navdata.db import normalize_runway
+        if normalize_runway(wrong) != normalize_runway(prev):
+            return False
+        from .final import final_for
+        final = final_for(self.navdb, ident, prev)
+        if final is not None \
+                and final.distance(state) <= RUNWAY_CHANGE_NEAR_NM:
+            agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+            if agl <= 0.0:
+                # No AGL channel: height over the vacated threshold from
+                # the altitude and the end's own elevation, which is the
+                # same question asked differently. Neither answering is
+                # the conservative read -- low.
+                from .final import threshold_elevation_ft
+                alt = getattr(state, "altitude_ft", None)
+                elev = threshold_elevation_ft(self.navdb, ident, prev)
+                if alt is not None and elev is not None:
+                    agl = max(0.0, float(alt) - float(elev))
+            if agl <= RUNWAY_CHANGE_LOW_FT:
+                return False
+        return True
 
     def _runway_under(self, ident: str, state,
                       session: FlightSession | None = None) -> str:

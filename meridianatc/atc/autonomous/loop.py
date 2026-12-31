@@ -11,6 +11,7 @@ from ._shared import (
     threading,
     time,
 )
+from .autopilot_guard import _HAND_FLOWN_SUBS
 
 
 class LoopMixin:
@@ -812,6 +813,9 @@ class LoopMixin:
         else:
             travelled = delta
         if abs(travelled) >= 15.0:
+            if self._trim_fight_disengage(state):
+                self._trim_fight = (now, trim, trim, 0.0)
+                return
             if now - getattr(self, "_trim_fight_warned_at", 0.0) >= 60.0:
                 self._trim_fight_warned_at = now
                 self._emit(
@@ -824,6 +828,47 @@ class LoopMixin:
             self._trim_fight = (now, trim, trim, 0.0)
             return
         self._trim_fight = (started, ref, trim, travelled)
+
+    def _trim_fight_disengage(self, state) -> bool:
+        """Switch off the autopilot a runaway found fighting the First
+        Officer's own hands.
+
+        During the hand-flown subs -- rotation, the initial climb, the
+        flare, the go-around, a stall or upset recovery -- the elevator
+        is the FO's, and an AP still engaged is a second pilot winding
+        the stabiliser against it: the axis cannot be shared, so the AP
+        is switched rather than warned about. A leg the sim AP is flying
+        on the FO's own request keeps the warning instead: the winding
+        there is the autopilot's ordinary autotrim, and whose else the
+        motion might be remains the pilot's call.
+        """
+        sub = str(getattr(self.state, "sub", "") or "").lower()
+        hand_flown = (sub in _HAND_FLOWN_SUBS
+                      or getattr(self.state, "upset_active", False)
+                      or getattr(self.state, "stall_recovering", False)
+                      or getattr(self.state, "ap_fallback_active", False))
+        ap_on = (bool(getattr(state, "autopilot", False))
+                 or bool(getattr(self.state, "ap_master", False)))
+        d = getattr(self, "director", None)
+        if not (hand_flown and ap_on) or d is None:
+            return False
+        d.autopilot(False)
+        d.approach(False)
+        d.localizer(False)
+        d.vs_hold(False)
+        d.alt_hold(False)
+        if getattr(self, "_ap_mode", "managed") == "managed":
+            d.level_change(False)
+        self.state.ap_master = False
+        self.state.ap_apr_mode = False
+        self.state.ap_vs_mode = False
+        self.state.ap_alt_mode = False
+        self._emit(
+            "warning",
+            "Pitch trim is winding on its own: autopilot disengaged -- "
+            "it was trimming against the First Officer's controls",
+            "autonomous.trim.fight_off")
+        return True
 
     def _manage_transponder(self, state, now: float) -> None:
         """Keep altitude reporting selected once the aeroplane is airborne."""

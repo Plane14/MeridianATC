@@ -716,6 +716,13 @@ class FlightSession:
     conditional_lineup_behind: str = ""
     cleared_runway: str = ""
     occupying_runway: str = ""
+    # The runway end the arrival was cleared to before ``arrival_runway``
+    # last changed, and when the watch saw the change: a mid-approach
+    # runway swap means the aeroplane is repositioning nearer the old end
+    # than the new one for minutes, which is not a wrong-surface lineup.
+    arrival_runway_prev: str = ""
+    arrival_runway_at: float = 0.0
+    _arrival_runway_seen: str = ""
     # Advisories already given. A controller says "you departed without a
     # clearance" once, not once per poll of the simulator.
     advisories: set[str] = field(default_factory=set)

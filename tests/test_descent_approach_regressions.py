@@ -762,6 +762,85 @@ def test_the_tower_does_not_call_the_cleared_final_wrong():
     brain.go_around.assert_not_called()
 
 
+def test_a_mid_final_runway_change_does_not_accuse_the_reposition():
+    """The live LECO sequence: cleared 03, the tower swapped to 21 six
+    miles out, and the aeroplane was still nearer the 03 centreline for
+    the whole of the trip around to the new final. Geometry alone calls
+    that a wrong-surface lineup -- the change's own reposition."""
+    import time
+
+    from meridianatc.navdata.build import project
+    from meridianatc.sim.state import AircraftState
+
+    watch, session, station, brain, threshold = _wrong_surface_fixture()
+    end03 = project(*threshold, 210.0, 1.5)
+    session.arrival_runway = "03"
+    lat, lon = project(*end03, 210.0, 2.0)  # two miles out for runway 03
+    state = AircraftState(latitude=lat, longitude=lon, on_ground=False,
+                          ground_speed_kt=140.0, track_true=30.0,
+                          heading_true=30.0,
+                          altitude_agl_ft=1200.0)
+    assert watch.look(session, station, state, state) is None
+    # The tower swaps the landing runway; the reposition has the aircraft
+    # still on the vacated final's side.
+    session.arrival_runway = "21"
+    assert session._arrival_runway_seen == "03"
+    assert watch.look(session, station, state, state) is None
+    brain.go_around.assert_not_called()
+    assert session.arrival_runway_prev == "03"
+    assert 0.0 < session.arrival_runway_at <= time.monotonic()
+
+
+def test_the_runway_change_grace_ends_over_the_vacated_threshold():
+    """The grace is for repositioning, not for landing there anyway:
+    inside the last mile and low on the vacated final, the call stands."""
+    from meridianatc.navdata.build import project
+    from meridianatc.sim.state import AircraftState
+
+    watch, session, station, brain, threshold = _wrong_surface_fixture()
+    end03 = project(*threshold, 210.0, 1.5)
+    session.arrival_runway = "03"
+    assert watch.look(session, station, AircraftState(
+        latitude=end03[0], longitude=end03[1], on_ground=False,
+        ground_speed_kt=140.0, track_true=30.0, heading_true=30.0,
+        altitude_agl_ft=1200.0), AircraftState(
+        latitude=end03[0], longitude=end03[1], on_ground=False,
+        ground_speed_kt=140.0, track_true=30.0, heading_true=30.0)) is None
+    session.arrival_runway = "21"
+    lat, lon = project(*end03, 210.0, 0.6)  # short final for runway 03
+    state = AircraftState(latitude=lat, longitude=lon, on_ground=False,
+                          ground_speed_kt=140.0, track_true=30.0,
+                          heading_true=30.0,
+                          altitude_agl_ft=300.0)
+    reply = watch.look(session, station, state, state)
+    assert reply is not None
+    assert brain.go_around.call_args.kwargs["told"] is True
+
+
+def test_a_third_runway_during_the_grace_still_accuses():
+    """Only the end the flight was cleared from gets the grace: lined up
+    with a runway it was never given, the answer is the call."""
+    from meridianatc.navdata.build import project
+    from meridianatc.sim.state import AircraftState
+
+    watch, session, station, brain, threshold = _wrong_surface_fixture()
+    session.arrival_runway = "03"
+    assert watch.look(session, station, AircraftState(
+        latitude=threshold[0], longitude=threshold[1], on_ground=False,
+        ground_speed_kt=140.0, track_true=30.0, heading_true=30.0),
+        AircraftState(
+        latitude=threshold[0], longitude=threshold[1], on_ground=False,
+        ground_speed_kt=140.0, track_true=30.0, heading_true=30.0)) is None
+    session.arrival_runway = "21"
+    lat, lon = project(*threshold, 120.0, 2.0)  # two miles out for runway 30
+    state = AircraftState(latitude=lat, longitude=lon, on_ground=False,
+                          ground_speed_kt=140.0, track_true=300.0,
+                          heading_true=300.0)
+    reply = watch.look(session, station, state, state)
+    assert reply is not None
+    assert brain.go_around.call_args.kwargs["told"] is True
+
+
 def test_a_close_parallel_is_not_wrong_when_the_correct_final_is_ambiguous():
     """The KBOS no-sim case: close parallels share a course, and a few
     hundred feet of threshold displacement can put the wrong centreline
@@ -2257,3 +2336,65 @@ def test_intermediate_final_flap_never_exceeds_the_landing_stage():
     fo._configure_final(state)
 
     assert [call.args[1] for call in fo._set_flaps.call_args_list] == [0.5]
+
+
+def _trim_fight_fo(sub: str, ap_master: bool):
+    """An FO mid-flight with a mock director, for the trim-fight watch."""
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.state.sub = sub
+    fo.state.ap_master = ap_master
+    director = Mock()
+    director.sim = None
+    fo._dir = director
+    fo._emit = Mock()
+    return fo, director
+
+
+def _trim_state(trim_pct: float, ap_on: bool):
+    return SimpleNamespace(elevator_trim_pct=trim_pct, on_ground=False,
+                           autopilot=ap_on)
+
+
+def test_a_trim_runaway_while_hand_flying_disengages_the_autopilot():
+    """The live LECO fight: a sim AP left engaged winds the stabiliser
+    against the FO's hand-flown leg. The watch now switches it off
+    rather than only saying so."""
+    fo, director = _trim_fight_fo("initial_climb", ap_master=True)
+    fo._watch_trim_fight(_trim_state(20.0, True), 100.0)
+    fo._watch_trim_fight(_trim_state(36.0, True), 105.0)
+
+    director.autopilot.assert_called_once_with(False)
+    director.approach.assert_called_once_with(False)
+    director.vs_hold.assert_called_once_with(False)
+    director.alt_hold.assert_called_once_with(False)
+    assert fo.state.ap_master is False
+    keys = [call.args[2] for call in fo._emit.call_args_list]
+    assert "autonomous.trim.fight_off" in keys
+
+
+def test_a_trim_runaway_on_an_ap_flown_leg_only_warns():
+    """A leg the sim AP is flying by the FO's own request: the winding
+    is its ordinary autotrim -- a warning, not a disengage the very next
+    pass would have to take back."""
+    fo, director = _trim_fight_fo("final", ap_master=True)
+    fo._watch_trim_fight(_trim_state(20.0, True), 100.0)
+    fo._watch_trim_fight(_trim_state(36.0, True), 105.0)
+
+    director.autopilot.assert_not_called()
+    assert fo.state.ap_master is True
+    keys = [call.args[2] for call in fo._emit.call_args_list]
+    assert "autonomous.trim.fight" in keys
+
+
+def test_a_trim_runaway_with_no_ap_to_switch_still_warns():
+    """Hand-flying with the AP already off: the winding belongs to an
+    autotrim system the watch cannot reach -- the pilot is told."""
+    fo, director = _trim_fight_fo("initial_climb", ap_master=False)
+    fo._watch_trim_fight(_trim_state(20.0, False), 100.0)
+    fo._watch_trim_fight(_trim_state(36.0, False), 105.0)
+
+    director.autopilot.assert_not_called()
+    keys = [call.args[2] for call in fo._emit.call_args_list]
+    assert "autonomous.trim.fight" in keys

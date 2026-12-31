@@ -2240,6 +2240,13 @@ class Config:
         object.__setattr__(config, "_path", path)
         # What was read, so a save writes only what this run changed.
         object.__setattr__(config, "_saved", asdict(config))
+        # The First Officer's enable is session state, not a preference:
+        # an ``autonomous_flight: true`` an older version or a panel save
+        # left in either file must not have the next launch flying
+        # itself. Every start is hand-flown; the panel engages it per
+        # flight. Forced after the ``_saved`` baseline so the next save
+        # writes the correction back over the file's stale ``true``.
+        config.immersion.autonomous_flight = False
         return config
 
     def override(self, path: str, value: Any) -> None:
@@ -2299,12 +2306,27 @@ class Config:
             for key in keys[:-1]:
                 where = where[key]
             where[keys[-1]] = value
+        # The First Officer's enable is session state: a launch always
+        # starts hand-flown, so the file keeps ``false`` whatever this
+        # run has engaged -- after ``kept``, because a local overlay's
+        # stale ``true`` is exactly what must not come back.
+        immersion = data.get("immersion")
+        if isinstance(immersion, dict) and "autonomous_flight" in immersion:
+            immersion["autonomous_flight"] = False
         saved = self.__dict__.get("_saved")
         own_file = Path(path) == Path(getattr(self, "_path", ""))
         if saved is not None and own_file and path.exists():
             changed = _changed(data, saved)
             for keys, _value in kept:
                 changed = _without(changed, keys)
+            # ``autonomous_flight`` is scrubbed rather than left to the
+            # diff: a held or local-file key is stripped from ``changed``
+            # entirely, which would leave a stale ``true`` in the file
+            # untouched for ever.
+            if isinstance(immersion, dict) \
+                    and "autonomous_flight" in immersion:
+                changed.setdefault("immersion", {})[
+                    "autonomous_flight"] = False
             _write_keeping_comments(path, changed, fallback=data)
         else:
             _write_keeping_comments(path, data)

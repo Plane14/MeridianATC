@@ -1901,6 +1901,16 @@ class PhasesAirMixin:
             # the leg is hand-flown by the rate-damped, energy-governed
             # climb controller with trim offload and a continuous-hold
             # stability gate before autopilot handover.
+            # A sim AP still engaged here is a second pilot on the
+            # elevator the controller is flying -- the TO/GA press arms
+            # one on the models that have it, and the roll's release is
+            # a write the sim may never have taken. Asked for every pass
+            # for the same reason the roll's is: its autotrim winding the
+            # stabiliser against the pull is the "pitch trim winding"
+            # the watch keeps finding.
+            if getattr(state, "autopilot", False) or self.state.ap_master:
+                d.autopilot(False)
+            self.state.ap_master = bool(getattr(state, "autopilot", False))
             if state.on_ground:
                 # This substate is entered only after liftoff was confirmed.
                 # Weight back on the wheels is therefore a takeoff that

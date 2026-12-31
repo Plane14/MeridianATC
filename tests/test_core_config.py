@@ -56,6 +56,29 @@ def test_blank_sections_keep_defaults_and_do_not_mask_later_saves(tmp_path):
     assert yaml.safe_load(path.read_text(encoding="utf-8"))["sim"]["xplane_host"] == "192.0.2.1"
 
 
+def test_autonomous_flight_never_loads_or_saves_as_enabled(tmp_path):
+    """Session state, not a preference: a launch always starts
+    hand-flown, and a panel save of an enabled run writes ``false``
+    rather than having the next launch fly itself."""
+    path = tmp_path / "config.yaml"
+    path.write_text("immersion:\n  autonomous_flight: true\n  verbosity: chatty\n",
+                    encoding="utf-8")
+    settings = config.Config.load(path)
+    assert settings.immersion.autonomous_flight is False
+    # Even a local overlay cannot arm it at startup.
+    path.with_name(config.LOCAL_NAME).write_text(
+        "immersion:\n  autonomous_flight: true\n", encoding="utf-8")
+    settings = config.Config.load(path)
+    assert settings.immersion.autonomous_flight is False
+    # A runtime enable never reaches the file.
+    settings.immersion.autonomous_flight = True
+    settings.flight.callsign = "N123"
+    settings.save()
+    written = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert written["immersion"]["autonomous_flight"] is False
+    assert written["flight"]["callsign"] == "N123"
+
+
 def test_saving_a_copy_does_not_advance_the_original_files_baseline(tmp_path):
     path = tmp_path / "config.yaml"
     path.write_text("# keep this\nflight:\n  callsign: OLD\n", encoding="utf-8")
