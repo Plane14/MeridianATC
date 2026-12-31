@@ -2398,3 +2398,80 @@ def test_a_trim_runaway_with_no_ap_to_switch_still_warns():
     director.autopilot.assert_not_called()
     keys = [call.args[2] for call in fo._emit.call_args_list]
     assert "autonomous.trim.fight" in keys
+
+
+def _landing_swap_fo(cleared: str, locked: str, sub: str = "flare"):
+    """An FO in the landing phase, locked on ``locked`` while the
+    session's clearance reads ``cleared``."""
+    from meridianatc.atc.autonomous import (
+        AutonomousFlight, AutonomousPhase, AutonomousState)
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.state.phase = AutonomousPhase.LANDING
+    fo.state.sub = sub
+    fo.state.landing_runway = locked
+    fo.session = SimpleNamespace(arrival_runway=cleared)
+    fo.sim = None
+    director = Mock()
+    director.sim = None
+    fo._dir = director
+    fo._refresh_speeds = lambda *_a, **_k: None
+    fo._controller_go_around = lambda: False
+    fo._clear_flare_sink = Mock()
+    fo._start_go_around = Mock()
+    return fo
+
+
+def _airborne():
+    return SimpleNamespace(on_ground=False, landing_light=True)
+
+
+def test_a_runway_swap_below_the_flare_gate_is_a_go_around():
+    """The live LECO change: cleared 03, committed to its flare, then
+    the tower re-cleared 21. A swap under five hundred feet cannot be
+    repositioned for -- the FO goes around on its own call rather than
+    waiting to be caught on the vacated centreline."""
+    fo = _landing_swap_fo("21", "03")
+    fo._phase_landing(_airborne(), 10.0)
+    fo._start_go_around.assert_called_once()
+    fo._clear_flare_sink.assert_called_once()
+
+
+def test_a_runway_swap_once_down_is_the_rollout():
+    """The same re-clearance after touchdown is just the rollout: the
+    clearance moved, but the landing it was judging is already done."""
+    fo = _landing_swap_fo("21", "03", sub="vacate")
+    fo._phase_landing(
+        SimpleNamespace(on_ground=True, landing_light=True), 10.0)
+    fo._start_go_around.assert_not_called()
+
+
+def test_an_unchanged_clearance_lands():
+    """Locked and cleared on the same end: nothing to answer."""
+    fo = _landing_swap_fo("03", "03", sub="vacate")
+    fo._phase_landing(_airborne(), 10.0)
+    fo._start_go_around.assert_not_called()
+
+
+def test_the_lock_is_the_clearance_at_the_handover():
+    """``_transition`` snapshots what the session held when the flare
+    was handed the aeroplane -- the before a later swap is measured
+    against, not whichever end the approach first planned."""
+    from meridianatc.atc.autonomous import (
+        AutonomousFlight, AutonomousPhase, AutonomousState)
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.session = SimpleNamespace(arrival_runway="36L")
+    fo.on_event = Mock()
+    fo._transition(AutonomousPhase.LANDING)
+    assert fo.state.landing_runway == "36L"
+
+
+def test_a_late_first_clearance_locks_then_compares():
+    """No runway at handover (the clearance was still coming): the
+    first pass takes what the session then says as the lock rather
+    than going around on the difference."""
+    fo = _landing_swap_fo("21", "", sub="vacate")
+    fo._phase_landing(_airborne(), 10.0)
+    fo._start_go_around.assert_not_called()
+    assert fo.state.landing_runway == "21"

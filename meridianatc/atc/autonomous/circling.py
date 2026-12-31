@@ -1360,6 +1360,11 @@ class CirclingMixin:
         # keeping it would send the next pass around the moment it sank
         # below sixty feet.
         self.state.flare_at = 0.0
+        # So does the strip the flare was locked on: the missed re-joins
+        # for whatever the tower clears next, and the swap check inside
+        # the landing phase must compare against that clearance, not the
+        # runway just gone around from.
+        self.state.landing_runway = ""
         # So does the speed plan's anchor: the restriction it was built
         # on is gone around with the aeroplane, and the next pass starts
         # its own schedule from whatever is assigned then.

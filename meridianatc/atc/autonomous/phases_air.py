@@ -2871,6 +2871,24 @@ class PhasesAirMixin:
             self._start_go_around(state)
             return
 
+        # A landing-runway swap after the handover cannot be flown to:
+        # the aeroplane is committed to the end it aligned on, and below
+        # the flare gate there is no repositioning. The tower's new
+        # clearance is a go-around even when it is not called one --
+        # waiting to be caught aligned on the vacated strip lands on it.
+        # The live LECO 03-to-21 change arrived committed to 03's flare.
+        from ...navdata.db import normalize_runway
+        cleared = normalize_runway(
+            getattr(self.session, "arrival_runway", "") or "")
+        locked = getattr(self.state, "landing_runway", "") or ""
+        if not locked:
+            self.state.landing_runway = cleared
+        elif cleared and cleared != locked \
+                and not getattr(state, "on_ground", False):
+            self._clear_flare_sink()
+            self._start_go_around(state)
+            return
+
         if sub == "flare":
             self._run_checklist_for_phase("before_landing")
             self._run_checklist_for_phase("landing")

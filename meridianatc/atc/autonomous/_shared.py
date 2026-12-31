@@ -178,6 +178,11 @@ class AutonomousState:
     clearance_asked_at: float = 0.0
     departure_runway: str = ""
     arrival_runway: str = ""
+    # The runway the landing phase was entered for -- the session's
+    # ``arrival_runway`` as it stood at the handover. A tower swap after
+    # the aeroplane is committed cannot be repositioned for, so it is a
+    # go-around the FO calls itself.
+    landing_runway: str = ""
     assigned_altitude_ft: float = 0.0
     assigned_heading: float = 0.0
     assigned_speed_kt: float = 0.0

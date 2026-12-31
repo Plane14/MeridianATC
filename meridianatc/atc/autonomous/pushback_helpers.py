@@ -155,6 +155,16 @@ class PushbackHelpersMixin:
             self.director.strobes(False)
             self.director.landing_light(False)
             self.director.taxi_light(False)
+        if new_phase == AutonomousPhase.LANDING:
+            # The strip this landing was committed to, locked at the
+            # handover: the session's clearance can still move -- a
+            # tower re-clears the reciprocal end on a wind shift -- and
+            # the landing phase reads the difference as a go-around.
+            from ...navdata.db import normalize_runway
+            session = getattr(self, "session", None)
+            self.state.landing_runway = normalize_runway(
+                getattr(session, "arrival_runway", "") or "") \
+                if session is not None else ""
         self.state.sub = ""
         self.state.sub_entered_at = time.monotonic()
         # A blank sub is read by the phase handler as its default sub
